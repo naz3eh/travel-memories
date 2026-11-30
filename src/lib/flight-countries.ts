@@ -30,16 +30,17 @@ export function getLandedCountries(
 ): LandedCountry[] {
   const excluded = new Set([homeCountryCode, ...visitedCountries.map((entry) => entry.countryCode)]
     .map((code) => code.toUpperCase()));
-  const flights = legs.filter((leg) => leg.mode === "flight" && !leg.isHidden);
-  const departures = new Map<string, JourneyLeg[]>();
-  for (const leg of flights) {
+  const flights = legs.filter((leg) => leg.mode === "flight" && !leg.isHidden)
+    .sort((a, b) => a.departureDate.localeCompare(b.departureDate));
+  const departures = new Map<string, number[]>();
+  for (const [index, leg] of flights.entries()) {
     const key = airportKey(leg.originCode);
     const bucket = departures.get(key);
-    if (bucket) bucket.push(leg);
-    else departures.set(key, [leg]);
+    if (bucket) bucket.push(index);
+    else departures.set(key, [index]);
   }
   const arrivals = new Map<string, LandedCountry>();
-  for (const leg of flights) {
+  for (const [index, leg] of flights.entries()) {
     const destination = leg.divertedToCode || leg.destinationCode;
     const airport = findAirport(destination);
     const country = getCountryByCode(airport?.countryCode ??
@@ -50,9 +51,12 @@ export function getLandedCountries(
     if (leg.departureDate > airportLocalDate(now, findAirport(leg.originCode)) ||
         arrival.date > airportLocalDate(now, airport)) continue;
     const year = Number(arrival.date.slice(0, 4));
-    const layover = departures.get(airportKey(destination))?.some((next) => {
+    const layover = departures.get(airportKey(destination))?.some((nextIndex) => {
+      const next = flights[nextIndex];
       if (next === leg) return false;
-      if (!arrival.time || !next.departureTime) return next.departureDate === arrival.date;
+      if (!arrival.time || !next.departureTime) {
+        return nextIndex > index && next.departureDate === arrival.date;
+      }
       const arrived = `${arrival.date}T${arrival.time}`;
       const departed = `${next.departureDate}T${next.departureTime}`;
       const arrivalInstant = flightInstant(arrived, airport);

@@ -39,11 +39,19 @@ describe("landed countries", () => {
   it("uses the same date when times are missing and ignores hidden connections", () => {
     const arrival = flight("BOM", "LHR", "2024-05-01");
     const next = flight("LHR", "BOM", "2024-05-01", { departureTime: "12:00" });
-    expect(getLandedCountries([next, arrival], "IN", [])[0].layoverOnly).toBe(true);
+    expect(getLandedCountries([arrival, next], "IN", [])[0].layoverOnly).toBe(true);
     expect(getLandedCountries([arrival, { ...next, departureDate: "2024-05-02" }], "IN", [])[0].layoverOnly).toBe(false);
     expect(getLandedCountries([arrival, { ...next, isHidden: true }], "IN", [])[0].layoverOnly).toBe(false);
     const timedDeparture = { ...arrival, departureTime: "08:00", durationMin: 540 };
     expect(getLandedCountries([timedDeparture, { ...next, departureDate: "2024-05-02", departureTime: "06:00" }], "IN", [])[0].layoverOnly).toBe(false);
+  });
+
+  it("does not use an earlier same-day departure as an untimed round trip's onward flight", () => {
+    const csv = "Date,From,To,Flight_Number\n2024-05-01,LHR,BOM,BA139\n2024-05-01,BOM,LHR,BA138";
+    const flights = prepareFlightImport(parseFlightCsv(csv), []).unique;
+    expect(getLandedCountries(flights, "SG", []).map(({ country, layoverOnly }) => [country.code, layoverOnly]))
+      .toEqual([["IN", true], ["GB", false]]);
+    expect(getLandedCountries([flight("LHR", "LHR", "2024-05-01")], "SG", [])[0].layoverOnly).toBe(false);
   });
 
   it("finds an onward departure that sorts before the inbound across the date line", () => {
