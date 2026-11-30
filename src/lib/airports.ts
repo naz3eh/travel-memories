@@ -183,7 +183,13 @@ for (const [iata, icao, , city, countryCode, lat, lng] of AIRPORT_OVERRIDES) {
 }
 
 export const AIRPORTS = [...airports.values()];
-const BY_ICAO = new Map<string, AirportInfo>(AIRPORTS.filter((a) => a.icao).map((a) => [a.icao, a]));
+const BY_ICAO = new Map<string, AirportInfo>();
+for (const [iata, icao] of catalog as CatalogAirport[]) {
+  if (icao) BY_ICAO.set(icao, airports.get(iata)!);
+}
+for (const airport of AIRPORTS) {
+  if (airport.icao) BY_ICAO.set(airport.icao, airport);
+}
 
 export function findAirport(code?: string | null): AirportInfo | undefined {
   if (!code) return undefined;

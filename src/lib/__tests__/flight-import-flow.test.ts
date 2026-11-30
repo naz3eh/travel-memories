@@ -82,6 +82,15 @@ describe("Frequent flyer import", () => {
 });
 
 describe("Imported flight stats, score and globe", () => {
+  it("imports catalog and legacy ICAO aliases for airports with overrides", () => {
+    expect(findAirport("OKKK")).toBe(findAirport("OKBK"));
+    expect(findAirport("UZTT")).toBe(findAirport("UTTT"));
+    const [leg] = legsFor(parseFlightCsv("Date,From,To,Flight_Number\n2025-01-01,OKKK,UZTT,123"));
+    expect(leg).toMatchObject({ originCode: "KWI", destinationCode: "TAS" });
+    expect(leg.distanceKm).toBeGreaterThan(0);
+    expect(collectFlightArcs([leg]).routes.has("KWI|TAS")).toBe(true);
+  });
+
   it("uses deduplicated legs, canonical airlines and known flight times", () => {
     expect(summarizeFlights(merged)).toMatchObject({
       totalFlights: 44,
