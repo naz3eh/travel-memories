@@ -105,15 +105,8 @@ export function FlightsTab({
   };
 
   const handleExportOpenFlights = () => {
-    const legsToExport =
-      profile.hideExactDates && !canEdit
-        ? visibleLegs.map((leg) => ({
-            ...leg,
-            departureDate: leg.departureDate.slice(0, 4),
-            departureTime: undefined,
-          }))
-        : visibleLegs;
-    const csv = exportToOpenFlightsCsv(legsToExport);
+    if (!canEdit) return;
+    const csv = exportToOpenFlightsCsv(visibleLegs);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -186,13 +179,15 @@ export function FlightsTab({
             </>
           ) : null}
         </div>
-        <button
-          type="button"
-          onClick={handleExportOpenFlights}
-          className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink-soft)] hover:text-[var(--ink)]"
-        >
-          <Download className="h-3.5 w-3.5" /> Export OpenFlights CSV
-        </button>
+        {canEdit ? (
+          <button
+            type="button"
+            onClick={handleExportOpenFlights}
+            className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink-soft)] hover:text-[var(--ink)]"
+          >
+            <Download className="h-3.5 w-3.5" /> Export OpenFlights CSV
+          </button>
+        ) : null}
       </div>
 
       {importBanner ? (
