@@ -2,124 +2,146 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { DEMO_LEADERBOARD } from "@/lib/demo-data";
+import { rankLeaderboard, type LeaderboardTimeframe } from "@/lib/leaderboard";
 import { usePassports } from "@/lib/passport-store";
 
-type Scope = "Global" | "India" | "Following";
-type Timeframe = "all" | "year";
+type Scope = "Following" | "India" | "Global";
+
+const SCOPES: { id: Scope; label: string }[] = [
+  { id: "Following", label: "Following" },
+  { id: "India", label: "🇮🇳 India" },
+  { id: "Global", label: "Global" },
+];
 
 export default function LeaderboardsPage() {
-  const { allProfiles } = usePassports();
-  const [scope, setScope] = useState<Scope>("Global");
-  const [timeframe, setTimeframe] = useState<Timeframe>("all");
+  const { allProfiles, activeUsername } = usePassports();
+  const [scope, setScope] = useState<Scope>("Following");
+  const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>("all");
 
-  const entries = useMemo(() => {
-    const list = [...DEMO_LEADERBOARD[scope]];
-    return list.sort((a, b) =>
-      timeframe === "all" ? b.scoreAllTime - a.scoreAllTime : b.scoreThisYear - a.scoreThisYear,
-    );
-  }, [scope, timeframe]);
+  const entries = useMemo(
+    () => rankLeaderboard(DEMO_LEADERBOARD[scope], allProfiles, timeframe, activeUsername),
+    [scope, timeframe, allProfiles, activeUsername],
+  );
+  const you = activeUsername && allProfiles[activeUsername] ? activeUsername : entries.find((e) => e.isCurrentUser)?.username;
+  const friend = entries.find((e) => e.username !== you && allProfiles[e.username]);
+
+  const segment = (pressed: boolean) =>
+    `whitespace-nowrap rounded-full px-[19px] py-2.5 text-xs font-semibold transition ${
+      pressed ? "bg-[var(--ink)] text-white" : "text-[var(--ink)] hover:bg-[var(--paper-warm)]"
+    }`;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-16 pt-10 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <p className="font-mono-code text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
-            OPT-IN LEADERBOARDS
-          </p>
-          <h1 className="font-display text-4xl text-[var(--ink)]">Collector Rankings</h1>
-          <p className="text-sm text-[var(--ink-soft)]">
-            Friendly, opt-in boards across all travellers, your home country, or friends you follow.
-          </p>
+    <main className="mx-auto max-w-4xl px-4 pb-16 pt-10 sm:px-6">
+      <div className="mb-10 flex max-w-[880px] flex-col gap-5">
+        <p className="font-mono-code text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
+          YOUR WORLD, WITH COMPANY
+        </p>
+        <h1 className="font-display text-4xl leading-tight text-[var(--ink)] sm:text-5xl">
+          A well-travelled circle.
+        </h1>
+        <p className="max-w-[650px] text-[var(--ink-soft)]">
+          A little inspiration for the next place on your list. Public profiles, here by choice.
+        </p>
+      </div>
+
+      <div className="mb-9 flex flex-wrap justify-between gap-5">
+        <div
+          className="inline-flex max-w-full gap-1 rounded-full border border-[#ded8cf] bg-[#f8f3ec] p-1"
+          aria-label="Leaderboard scope"
+        >
+          {SCOPES.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={scope === id}
+              onClick={() => setScope(id)}
+              className={segment(scope === id)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-
-        <div className="flex flex-wrap gap-2">
-          <div className="inline-flex rounded-full border border-[var(--line)] bg-[var(--paper-warm)] p-1">
-            {(["Global", "India", "Following"] as Scope[]).map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setScope(item)}
-                className={`font-mono-code rounded-full px-3.5 py-1.5 text-[11px] uppercase tracking-[0.1em] ${
-                  scope === item ? "bg-[var(--ink)] text-[var(--paper)]" : "text-[var(--ink-soft)]"
-                }`}
-              >
-                {item === "India" ? "Home (IN)" : item}
-              </button>
-            ))}
-          </div>
-
-          <div className="inline-flex rounded-full border border-[var(--line)] bg-[var(--paper-warm)] p-1">
-            {(["all", "year"] as Timeframe[]).map((tf) => (
-              <button
-                key={tf}
-                type="button"
-                onClick={() => setTimeframe(tf)}
-                className={`font-mono-code rounded-full px-3 py-1.5 text-[11px] uppercase tracking-[0.1em] ${
-                  timeframe === tf ? "bg-[var(--coral)] text-[#FCF8F2]" : "text-[var(--ink-soft)]"
-                }`}
-              >
-                {tf === "all" ? "All-time" : "This year"}
-              </button>
-            ))}
-          </div>
+        <div
+          className="inline-flex max-w-full gap-1 rounded-full border border-[#ded8cf] bg-[#f8f3ec] p-1"
+          aria-label="Leaderboard period"
+        >
+          {(["all", "year"] as LeaderboardTimeframe[]).map((tf) => (
+            <button
+              key={tf}
+              type="button"
+              aria-pressed={timeframe === tf}
+              onClick={() => setTimeframe(tf)}
+              className={segment(timeframe === tf)}
+            >
+              {tf === "all" ? "All time" : "This year"}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="mt-8 overflow-x-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)]">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-[var(--line)] bg-[var(--paper-warm)]">
-            <tr className="font-mono-code text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-              <th className="px-4 py-3">#</th>
-              <th className="px-4 py-3">Traveller</th>
-              <th className="px-4 py-3">Class</th>
-              <th className="px-4 py-3">Cabin</th>
-              <th className="px-4 py-3 text-right">Countries</th>
-              <th className="px-4 py-3 text-right">Score</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--line)]">
-            {entries.map((entry, idx) => {
-              const displayScore = timeframe === "all" ? entry.scoreAllTime : entry.scoreThisYear;
-              return (
-                <tr key={entry.username} className="hover:bg-[var(--paper-warm)]/60">
-                  <td className="font-mono-code px-4 py-3.5 text-xs text-[var(--ink-soft)]">
-                    {String(idx + 1).padStart(2, "0")}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    {allProfiles[entry.username] && allProfiles[entry.username].profile.visibility !== "private" ? (
-                      <Link
-                        href={`/@${entry.username}`}
-                        className="font-semibold text-[var(--ink)] hover:underline"
-                      >
-                        {entry.flag} {entry.displayName}
-                      </Link>
-                    ) : (
-                      <span className="font-semibold text-[var(--ink)]">
-                        {entry.flag} {entry.displayName}
-                      </span>
-                    )}
-                    <p className="font-mono-code text-[11px] text-[var(--ink-soft)]">
-                      @{entry.username}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3.5 text-xs text-[var(--ink)]">{entry.className}</td>
-                  <td className="px-4 py-3.5">
-                    <span className="font-mono-code rounded-full border border-[var(--line)] bg-[var(--paper-warm)] px-2.5 py-1 text-[10.5px] uppercase text-[var(--ink)]">
-                      {entry.tier}
-                    </span>
-                  </td>
-                  <td className="font-mono-code px-4 py-3.5 text-right text-xs text-[var(--ink)]">
-                    {entry.countries}
-                  </td>
-                  <td className="font-display px-4 py-3.5 text-right text-lg text-[var(--coral)]">
-                    {displayScore.toLocaleString("en-US")}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <ol className="mb-6 list-none p-0" data-testid="leaderboard-list">
+        {entries.map((entry, idx) => {
+          const profile = allProfiles[entry.username];
+          const linkable = profile && profile.profile.visibility !== "private";
+          return (
+            <li
+              key={entry.username}
+              className={`flex items-center gap-4 rounded-xl border-b border-[var(--rule)] px-4 py-5 sm:gap-[22px] sm:px-6 ${
+                entry.isCurrentUser ? "border-transparent bg-[#f6d9c2]" : ""
+              }`}
+            >
+              <span className="font-mono-code w-5 text-xs text-[var(--ink-soft)]">
+                {String(idx + 1).padStart(2, "0")}
+              </span>
+              <img
+                src={entry.mascotAsset}
+                alt={entry.className}
+                className="h-12 w-12 shrink-0 object-contain sm:h-16 sm:w-16"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <strong className="text-[17px] font-semibold text-[var(--ink)]">
+                  {linkable ? (
+                    <Link href={`/@${entry.username}`} className="hover:underline">
+                      {entry.displayName}
+                    </Link>
+                  ) : (
+                    entry.displayName
+                  )}
+                  {entry.isCurrentUser && (
+                    <span className="ml-1.5 rounded-full bg-[#f6c7a8] px-2 py-0.5 text-[10px]">you</span>
+                  )}
+                </strong>
+                <span className="truncate text-[11px] text-[var(--ink-soft)]">
+                  {entry.flag} {entry.className}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 text-right">
+                <strong className="lining-tabular text-[22px] font-semibold tracking-[-0.04em] text-[var(--ink)]">
+                  {entry.score.toLocaleString("en-US")}
+                </strong>
+                <span className="text-[10px] text-[var(--ink-soft)]">{entry.tier}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+
+      <p className="text-xs leading-relaxed text-[var(--ink-soft)]">
+        Demo leaderboard. Scores use self-reported travel plus reviewed ink bonuses.
+        <br />
+        Real leaderboards are opt-in; country ranking uses the home country you choose.
+      </p>
+
+      <div className="mt-8 flex justify-center">
+        <Link
+          href={you && friend ? `/@${you}/vs/@${friend.username}` : "/@demo/vs/@maya"}
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--ink)] px-6 py-3.5 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--ink)] hover:text-white"
+        >
+          Compare with a friend
+          <ArrowRight className="h-4 w-4" />
+        </Link>
       </div>
     </main>
   );
