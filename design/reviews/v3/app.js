@@ -66,7 +66,9 @@ function wire(route){
     const close=()=>{nav.classList.remove('is-open');button.setAttribute('aria-expanded','false');button.setAttribute('aria-label','Open navigation');};
     button.onclick=()=>{const open=button.getAttribute('aria-expanded')!=='true';nav.classList.toggle('is-open',open);button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Close navigation':'Open navigation');};
     $$('a',nav).forEach(a=>{if(a.hash===location.hash)a.setAttribute('aria-current','page');a.addEventListener('click',close);});
-    button.closest('.site-header').addEventListener('keydown',e=>{if(e.key==='Escape'&&button.getAttribute('aria-expanded')==='true'){close();button.focus();}});
+    const header=button.closest('.site-header');
+    header.addEventListener('focusout',e=>{if(!header.contains(e.relatedTarget))close();});
+    header.addEventListener('keydown',e=>{if(e.key==='Escape'&&button.getAttribute('aria-expanded')==='true'){close();button.focus();}});
   });
   $('#create-form')?.addEventListener('submit',e=>{e.preventDefault();toast('Design preview only. No account created and no details stored.');});$('#copy-profile')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText('https://travelmemories.com/@sam');toast('Demo profile link copied. No profile was published.');}catch{toast('Demo link: travelmemories.com/@sam');}});
   if(route==='share')$$('[data-format]').forEach(b=>b.onclick=()=>{$$('[data-format]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('.share-preview').innerHTML=sharePreview(b.dataset.format);$('#download-card').href='exports/travel-memories-'+({wide:'x-wide',square:'x-square',story:'story'}[b.dataset.format])+'.png';});
