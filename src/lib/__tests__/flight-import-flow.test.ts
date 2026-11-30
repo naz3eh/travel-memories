@@ -165,6 +165,18 @@ describe("Supplied frequent-flyer QA exports", () => {
     expect(summarizeFlights(legs)).toMatchObject({ totalMinutes: 10705, flightsWithDuration: 39 });
   });
 
+  it("plans duration repairs on a duplicate-only Flighty reimport without overwriting saved data", () => {
+    const [computed, timed] = first.unique;
+    const saved = { ...computed, durationMin: undefined, notes: "My saved notes", isHidden: true };
+    const alreadyTimed = { ...timed, durationMin: 123 };
+    const prepared = prepareFlightImport(flightyCsv, [saved, alreadyTimed, ...first.unique.slice(2)]);
+    expect(prepared.unique).toEqual([]);
+    expect(prepared.duplicateCount).toBe(40);
+    expect([...prepared.updates!.entries()]).toEqual([[saved, { ...saved, durationMin: computed.durationMin }]]);
+    expect(saved.durationMin).toBeUndefined();
+    expect(prepareFlightImport(flightyCsv, first.unique).updates).toBeUndefined();
+  });
+
   it("leaves missing and invalid durations blank in both the export and hours totals", () => {
     const legs = [
       { ...first.unique[0], durationMin: undefined },

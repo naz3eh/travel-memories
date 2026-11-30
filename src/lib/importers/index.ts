@@ -1,5 +1,6 @@
 import { airlineKey, flightDesignator } from "../airlines";
 import { findAirport } from "../airports";
+import { flightDurationMin } from "../flight-stats";
 import type { JourneyLeg } from "../types";
 import { parseCsvRows } from "./csv";
 import { parseFlightyCsv, type FlightImportResult } from "./flighty";
@@ -73,8 +74,8 @@ export function parseFlightCsv(
 export function deduplicateFlightLegs(
   existing: JourneyLeg[],
   incoming: JourneyLeg[],
-): { unique: JourneyLeg[]; duplicateCount: number } {
-  const seenExternal = new Set<string>();
+): { unique: JourneyLeg[]; duplicateCount: number; updates?: ReadonlyMap<JourneyLeg, JourneyLeg> } {
+  const seenExternal = new Map<string, JourneyLeg>();
   const routeBuckets = new Map<string, JourneyLeg[]>();
   const codeKey = (code: string) => findAirport(code)?.iata ?? code.trim().toUpperCase();
   const routeDateKey = (leg: JourneyLeg) =>
@@ -82,7 +83,7 @@ export function deduplicateFlightLegs(
 
   const record = (leg: JourneyLeg) => {
     if (leg.mode !== "flight") return;
-    if (leg.externalId) seenExternal.add(`${leg.source}:${leg.externalId}`);
+    if (leg.externalId) seenExternal.set(`${leg.source}:${leg.externalId}`, leg);
     const key = routeDateKey(leg);
     const bucket = routeBuckets.get(key);
     if (bucket) bucket.push(leg);
@@ -110,13 +111,28 @@ export function deduplicateFlightLegs(
 
   for (const leg of existing) record(leg);
 
+  const stored = new Set(existing);
+  const updates = new Map<JourneyLeg, JourneyLeg>();
   const unique: JourneyLeg[] = [];
   let duplicateCount = 0;
 
   for (const leg of incoming) {
     const extKey = leg.externalId ? `${leg.source}:${leg.externalId}` : null;
-    if ((extKey && seenExternal.has(extKey)) || routeBuckets.get(routeDateKey(leg))?.some((other) => matches(other, leg))) {
+    const duplicate = (extKey ? seenExternal.get(extKey) : undefined) ??
+      routeBuckets.get(routeDateKey(leg))?.find((other) => matches(other, leg));
+    if (duplicate) {
       duplicateCount += 1;
+      const durationMin = flightDurationMin(leg);
+      if (stored.has(duplicate) && duplicate.source === "flighty" && leg.source === "flighty" &&
+          flightDurationMin(duplicate) === undefined && durationMin !== undefined && !updates.has(duplicate)) {
+        updates.set(duplicate, {
+          ...duplicate,
+          durationMin,
+          departureTime: duplicate.departureTime ?? leg.departureTime,
+          scheduledDepartureTime: duplicate.scheduledDepartureTime ?? leg.scheduledDepartureTime,
+          arrivalTime: duplicate.arrivalTime ?? leg.arrivalTime,
+        });
+      }
       continue;
     }
 
@@ -124,19 +140,16 @@ export function deduplicateFlightLegs(
     unique.push(leg);
   }
 
-  return { unique, duplicateCount };
+  return { unique, duplicateCount, ...(updates.size ? { updates } : {}) };
 }
 
 export function prepareFlightImport(preview: FlightImportResult | null, existing: JourneyLeg[]) {
   const rows = preview?.rows ?? [];
   const incoming = rows.flatMap((row) => row.selected && row.leg ? [row.leg] : []);
-  const { unique, duplicateCount } = incoming.length
-    ? deduplicateFlightLegs(existing, incoming)
-    : { unique: [], duplicateCount: 0 };
-  const ready = new Set(unique);
+  const result = deduplicateFlightLegs(existing, incoming);
+  const ready = new Set(result.unique);
   return {
-    unique,
-    duplicateCount,
+    ...result,
     rows: rows.map((row) => ({
       rowIndex: row.rowIndex,
       flight: row.leg ?? row.flight,

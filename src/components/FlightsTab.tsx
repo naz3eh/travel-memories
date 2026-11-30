@@ -16,7 +16,7 @@ interface FlightsTabProps {
   profile: Profile;
   legs: JourneyLeg[];
   canEdit?: boolean;
-  onAddLegs?: (legs: JourneyLeg[]) => boolean;
+  onAddLegs?: (legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => boolean;
 }
 
 const SAMPLE_FLIGHTY_CSV = `Date,Airline,Flight,From,To,Canceled,Diverted To,PNR,Aircraft Type Name,Seat,Seat Type,Cabin Class,Flight Flighty ID
@@ -57,10 +57,11 @@ export function FlightsTab({
   );
 
   const stats = useMemo(() => summarizeFlights(visibleLegs), [visibleLegs]);
-  const { unique, duplicateCount, rows: previewRows } = useMemo(
+  const { unique, duplicateCount, updates, rows: previewRows } = useMemo(
     () => prepareFlightImport(preview, legs),
     [legs, preview],
   );
+  const updateCount = updates?.size ?? 0;
 
   const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -84,14 +85,15 @@ export function FlightsTab({
   };
 
   const handleConfirmImport = () => {
-    if (!preview || !onAddLegs || !unique.length) return;
-    if (!onAddLegs(unique)) {
+    if (!preview || !onAddLegs || (!unique.length && !updateCount)) return;
+    if (!onAddLegs(unique, updates)) {
       setImportError("Could not save these flights to browser storage.");
       return;
     }
     setImportBanner(
       `Imported ${unique.length} flight(s) from ${preview.format.toUpperCase()}` +
-        (duplicateCount > 0 ? ` · ${duplicateCount} duplicate(s) skipped` : "") +
+        (updateCount > 0 ? ` · updated ${updateCount} saved flight duration(s)` : "") +
+        (duplicateCount > updateCount ? ` · ${duplicateCount - updateCount} duplicate(s) skipped` : "") +
         (preview.pnrStrippedCount > 0 ? ` · ${preview.pnrStrippedCount} PNR code(s) stripped` : ""),
     );
     setImportError(null);
@@ -312,6 +314,7 @@ export function FlightsTab({
                   <span>Ready: <strong>{unique.length}</strong></span>
                   <span>Skipped: <strong>{preview.skippedCount}</strong></span>
                   {duplicateCount > 0 ? <span>Duplicates: <strong>{duplicateCount}</strong></span> : null}
+                  {updateCount > 0 ? <span>Duration updates: <strong>{updateCount}</strong></span> : null}
                   <span>Warnings: <strong>{preview.warningCount}</strong></span>
                   <span className="text-[var(--coral)]">
                     PNRs stripped: <strong>{preview.pnrStrippedCount}</strong>
@@ -345,11 +348,11 @@ export function FlightsTab({
 
                 <button
                   type="button"
-                  disabled={!unique.length}
+                  disabled={!unique.length && !updateCount}
                   onClick={handleConfirmImport}
                   className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
                 >
-                  Import {unique.length} flight(s)
+                  {unique.length || !updateCount ? `Import ${unique.length} flight(s)` : `Update ${updateCount} saved duration(s)`}
                 </button>
               </div>
             ) : null}
