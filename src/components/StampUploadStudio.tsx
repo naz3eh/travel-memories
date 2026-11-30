@@ -93,6 +93,7 @@ export function StampUploadStudio({
   };
 
   const startEditing = (photo: HTMLImageElement, note: string) => {
+    if (sourceImage) setStampedDate("");
     setSourceImage(photo);
     setEditorPreview(null);
     setRegions([]);
