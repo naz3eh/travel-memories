@@ -19,4 +19,10 @@ describe("rankLeaderboard", () => {
     expect(scores).toEqual([...scores].sort((a, b) => b - a));
     expect(ranked.filter((e) => e.isCurrentUser).map((e) => e.username)).toEqual(["maya"]);
   });
+
+  it("leaves private passports off the board", () => {
+    const maya = { ...DEMO_PROFILES.maya, profile: { ...DEMO_PROFILES.maya.profile, visibility: "private" as const } };
+    const ranked = rankLeaderboard(DEMO_LEADERBOARD.Global, { ...DEMO_PROFILES, maya }, "all");
+    expect(ranked.map((e) => e.username)).not.toContain("maya");
+  });
 });

@@ -24,8 +24,8 @@ export default function LeaderboardsPage() {
     () => rankLeaderboard(DEMO_LEADERBOARD[scope], allProfiles, timeframe, activeUsername),
     [scope, timeframe, allProfiles, activeUsername],
   );
-  const you = entries.find((e) => e.isCurrentUser);
-  const friend = entries.find((e) => !e.isCurrentUser && allProfiles[e.username]);
+  const you = activeUsername && allProfiles[activeUsername] ? activeUsername : entries.find((e) => e.isCurrentUser)?.username;
+  const friend = entries.find((e) => e.username !== you && allProfiles[e.username]);
 
   const segment = (pressed: boolean) =>
     `whitespace-nowrap rounded-full px-[19px] py-2.5 text-xs font-semibold transition ${
@@ -136,7 +136,7 @@ export default function LeaderboardsPage() {
 
       <div className="mt-8 flex justify-center">
         <Link
-          href={you && friend ? `/@${you.username}/vs/@${friend.username}` : "/@demo/vs/@maya"}
+          href={you && friend ? `/@${you}/vs/@${friend.username}` : "/@demo/vs/@maya"}
           className="inline-flex items-center gap-2 rounded-full border border-[var(--ink)] px-6 py-3.5 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--ink)] hover:text-white"
         >
           Compare with a friend

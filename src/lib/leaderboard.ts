@@ -15,6 +15,7 @@ export function rankLeaderboard(
   activeUsername?: string | null,
 ): (LeaderboardEntry & { score: number })[] {
   return entries
+    .filter((entry) => profiles[entry.username]?.profile.visibility !== "private")
     .map((entry) => {
       const data = profiles[entry.username];
       const live = data ? calculateTravellerScore(data) : null;
