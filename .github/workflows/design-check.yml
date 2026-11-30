@@ -22,3 +22,4 @@ jobs:
         working-directory: design/reviews/v3
       - run: node --check design/reviews/v3/app.js && node --check design/reviews/v3/globe.js
       - run: python3 scripts/check-v3.py
+      - run: node scripts/check-passport.mjs

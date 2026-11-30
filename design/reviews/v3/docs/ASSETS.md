@@ -29,7 +29,7 @@ Fraunces, Manrope, IBM Plex Mono, Public Sans, Space Mono, Bricolage Grotesque, 
 ## Libraries and original art
 
 - [three.js](https://threejs.org/), pinned 0.180.0, MIT. Local build copies browser modules; licence included. No paid rendering service.
-- [StPageFlip](https://github.com/Nodlik/StPageFlip), pinned 2.0.7, MIT. Used for the interactive page curl; licence included. A narrowly checked local build patch cancels its render loop and removes resize listeners on destroy, including reduced-motion instances; the unmodified 2.0.7 destroy method does not stop its animation-frame loop.
+- [StPageFlip](https://github.com/Nodlik/StPageFlip), pinned 2.0.7, MIT. Used for the interactive page curl; licence included. Narrowly checked local build patches cancel its render loop, remove resize listeners on destroy and position the Previous turn at the actual book corner. Upstream 2.0.7 leaves its RAF loop running, and its fixed x=10 Previous target fails the corner-only gate for portrait pages. Node regression checks exercise the real library corner gate and render-loop cancellation.
 - Original supplied twelve-stamp kit: clearly marked illustrated / TM, no government seals, coats of arms or official security marks. Parameter/motion spec remains in the preserved kit.
 - Twelve original V2 mascot studies are reused. Faces were added to Window Seat and Globetrotter; all use the same circular sky backdrop, ink line and soft blush language.
 - Paper grain and Travel Memories `tm` wordmark/cover treatment are original. The generic cover explicitly says it is not a travel document and does not imitate any country’s passport.
