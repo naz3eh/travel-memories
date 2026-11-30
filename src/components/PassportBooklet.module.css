@@ -1,0 +1,34 @@
+.pages {
+  touch-action: pan-y pinch-zoom;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .forward > :first-child {
+    animation: turn-in 420ms ease-out;
+    transform-origin: left center;
+    --turn-start: 55deg;
+  }
+
+  .backward > :last-child {
+    animation: turn-in 420ms ease-out;
+    transform-origin: right center;
+    --turn-start: -55deg;
+  }
+
+  @media (width >= 48rem) {
+    .forward > :first-child {
+      transform-origin: right center;
+      --turn-start: -55deg;
+    }
+
+    .backward > :last-child {
+      transform-origin: left center;
+      --turn-start: 55deg;
+    }
+  }
+}
+
+@keyframes turn-in {
+  from { transform: perspective(1200px) rotateY(var(--turn-start)); }
+  to { transform: perspective(1200px) rotateY(0); }
+}
