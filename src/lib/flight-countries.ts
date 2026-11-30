@@ -1,7 +1,7 @@
 import { findAirport } from "./airports";
 import { getCountryByCode } from "./countries";
 import { flightDurationMin } from "./flight-stats";
-import { arrivalClock, flightInstant } from "./importers/flight-time";
+import { airportLocalDate, arrivalClock, flightInstant } from "./importers/flight-time";
 import type { CountryInfo, JourneyLeg, VisitedCountry } from "./types";
 
 interface LandedCountry {
@@ -26,6 +26,7 @@ function landingClock(leg: JourneyLeg, airport: ReturnType<typeof findAirport>) 
 
 export function getLandedCountries(
   legs: readonly JourneyLeg[], homeCountryCode: string, visitedCountries: readonly VisitedCountry[],
+  now: Date = new Date(),
 ): LandedCountry[] {
   const excluded = new Set([homeCountryCode, ...visitedCountries.map((entry) => entry.countryCode)]
     .map((code) => code.toUpperCase()));
@@ -46,6 +47,8 @@ export function getLandedCountries(
     if (!country || excluded.has(country.code)) continue;
 
     const arrival = landingClock(leg, airport);
+    if (leg.departureDate > airportLocalDate(now, findAirport(leg.originCode)) ||
+        arrival.date > airportLocalDate(now, airport)) continue;
     const year = Number(arrival.date.slice(0, 4));
     const layover = departures.get(airportKey(destination))?.some((next) => {
       if (next === leg) return false;

@@ -57,6 +57,19 @@ describe("landed countries", () => {
     expect(getLandedCountries([inbound, { ...earlier, destinationCode: "NRT" }], "NZ", []).find((item) => item.country.code === "US")?.layoverOnly).toBe(false);
   });
 
+  it("excludes future departure or landing dates using the airports' local dates", () => {
+    const legs = [
+      flight("AKL", "HNL", "2025-01-03", { arrivalDate: "2025-01-02" }),
+      flight("HNL", "NRT", "2025-01-01", { arrivalDate: "2025-01-03" }),
+      flight("JFK", "LHR", "2025-01-01", { arrivalDate: "2025-01-02" }),
+      flight("LAX", "YVR", "2025-01-03"),
+    ];
+    const now = new Date("2025-01-01T23:00:00Z");
+    expect(getLandedCountries(legs, "NZ", [], now)).toEqual([]);
+    expect(getLandedCountries(legs, "NZ", [], new Date("2025-01-02T01:00:00Z"))
+      .map(({ country }) => country.code)).toEqual(["GB"]);
+  });
+
   it("uses diversion airports, recognizes catalog territories, and ignores canceled Flighty rows", () => {
     const csv = [
       "Date,From,To,Canceled,Diverted To,Gate Arrival (Actual)",

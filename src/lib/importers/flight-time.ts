@@ -56,6 +56,11 @@ function airportZone(airport?: AirportInfo): string | undefined {
   return airport && (catalogZones.get(airport.iata) || AIRPORT_ZONES[airport.iata] || COUNTRY_ZONES[airport.countryCode]);
 }
 
+export function airportLocalDate(now: Date, airport?: AirportInfo): string {
+  const zone = airportZone(airport);
+  return (zone ? new Date(localTimeAsUtc(now.getTime(), zone)) : now).toISOString().slice(0, 10);
+}
+
 export function flightInstant(raw: string, airport?: AirportInfo): number | undefined {
   const match = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:[0-5]\d)(:[0-5]\d)?(Z|[+-]\d{2}:?\d{2})?$/);
   if (!match) return undefined;
