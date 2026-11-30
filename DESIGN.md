@@ -2,7 +2,7 @@
 
 ## Current: V3 revisions
 
-Nazeeh approved the core V3 direction and requested final refinements plus three text-only header choices. The [V3 design specification](design/reviews/v3/docs/DESIGN.md) records three font pairings, five hero taglines, the memories-first landing, original NASA-textured earth, updated cards, class rarity treatments and the passport exploration/recommendation. V1/V2 source and previews remain unchanged. Native editable Auto Layout frames are still pending restored Figma access; an SVG fallback does not satisfy this request. Phase 2 follows the final header choice in a separate build session.
+Nazeeh approved V3 and selected Fraunces italic 500 with SOFT 100 / WONK 0, no mark or trailing full stop, and tracked IBM Plex Mono navigation. The [V3 design specification](design/reviews/v3/docs/DESIGN.md) records the exact type tokens, three explored pairings, five hero taglines, the memories-first landing, original NASA-textured earth, updated cards, class rarity treatments and passport recommendation. V1/V2 source and previews remain unchanged. Native editable Auto Layout frames still need restored Figma access; an SVG fallback does not satisfy that request. Phase 2 is a separate build session.
 
 ## Archived: V2 design approval study
 

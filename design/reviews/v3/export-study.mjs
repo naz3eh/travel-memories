@@ -42,5 +42,21 @@ await page.setViewportSize({width:390,height:844});
 for(const route of ['landing','passport','share','compare','leaderboard','fonts','grid']){
   await load(route);await page.screenshot({path:root+'exports/v3-'+route+'-mobile.png',fullPage:true,scale:'css'});
 }
+await page.setViewportSize({width:1440,height:1000});
+await load('headers');
+for(const [id,name] of [['journal','a-journal'],['ticket','b-ticket'],['modern','c-modern']])await page.locator('.header-option .site-header[data-header="'+id+'"]').screenshot({path:root+'exports/header-'+name+'.png',scale:'css'});
+await load('landing');
+await page.screenshot({path:root+'exports/final-header-desktop.png',fullPage:false,scale:'css'});
+await page.setViewportSize({width:390,height:844});
+await load('landing');
+await page.screenshot({path:root+'exports/final-header-mobile.png',fullPage:false,scale:'css'});
+await page.getByRole('button',{name:'Open navigation'}).click();
+await page.screenshot({path:root+'exports/final-header-mobile-menu.png',fullPage:false,scale:'css'});
+const fontSession=await context.newCDPSession(page);
+await fontSession.send('DOM.enable');await fontSession.send('CSS.enable');
+const {root:documentRoot}=await fontSession.send('DOM.getDocument');
+const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:documentRoot.nodeId,selector:'.site-header .brand'});
+const {fonts:renderedFonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
+console.log('Rendered wordmark:',JSON.stringify({customFraunces:renderedFonts.some(f=>f.isCustomFont&&f.familyName.includes('Fraunces')&&f.glyphCount>0),...await page.locator('.site-header .brand').evaluate(e=>{const s=getComputedStyle(e);return {weight:s.fontWeight,variation:s.fontVariationSettings,size:s.fontSize};})}));
 await context.close();await browser.close();
 console.log('V3 still, screenshots and exact-aspect high-DPI share cards exported.');
