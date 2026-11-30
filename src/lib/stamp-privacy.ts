@@ -65,6 +65,26 @@ export function getCroppedRedactions(regions: RedactionRegion[], crop: StampRect
   });
 }
 
+export function mergeDetectedRedactions(
+  regions: RedactionRegion[],
+  detected: RedactionRegion[],
+): RedactionRegion[] {
+  const coordinates = ["x", "y", "width", "height"] as const;
+  let merged = regions;
+  for (const region of detected) {
+    if (merged.some((existing) =>
+      coordinates.every((key) => Math.abs(existing[key] - region[key]) < 1e-6),
+    )) continue;
+
+    let id = region.id;
+    for (let suffix = 1; merged.some((existing) => existing.id === id); suffix++) {
+      id = `${region.id}-${suffix}`;
+    }
+    merged = [...merged, { ...region, id }];
+  }
+  return merged;
+}
+
 /**
  * Pure pixel-level redaction baked directly into RGBA image data.
  * Works identically in Node tests and browser Canvas ImageData.

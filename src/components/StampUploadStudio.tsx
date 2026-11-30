@@ -6,6 +6,7 @@ import { COUNTRIES } from "@/lib/countries";
 import {
   detectMrzZonesFromPixels,
   drawStampCanvas,
+  mergeDetectedRedactions,
   processStampImageInBrowser,
   rotateStampRect,
   type RedactionMode,
@@ -161,9 +162,9 @@ export function StampUploadStudio({
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const detected = detectMrzZonesFromPixels(data.data, canvas.width, canvas.height);
     if (detected.length > 0) {
-      setRegions((prev) => [...prev.filter((region) => !region.autoDetected), ...detected]);
+      setRegions((prev) => mergeDetectedRedactions(prev, detected));
       invalidateReview();
-      setStatusNote(`Auto-detected ${detected.length} high-contrast text/MRZ band(s) and queued for pixel redaction.`);
+      setStatusNote("Possible MRZ band found. Review the marked areas before saving.");
     } else {
       setStatusNote("No MRZ band auto-detected — please double-check and drag over any numbers or names manually.");
     }

@@ -5,11 +5,31 @@ import {
   detectMrzZonesFromPixels,
   detectSensitiveTextPatterns,
   getCroppedRedactions,
+  mergeDetectedRedactions,
   rotateStampRect,
   stripExifFromJpegBytes,
 } from "../stamp-privacy";
 
 describe("Stamp privacy & pixel redaction pipeline", () => {
+  it("keeps manual and previously detected boxes when a different band is detected after rotation", () => {
+    const manual = { id: "manual", x: 0.1, y: 0.1, width: 0.2, height: 0.3 };
+    const band = { id: "auto-mrz-band", x: 0.02, y: 0.8, width: 0.96, height: 0.1, autoDetected: true };
+    const rotated = rotateStampRect(band, 90);
+    const existing = [manual, rotated];
+    const boxes = mergeDetectedRedactions(existing, [band, band]);
+    expect(boxes).toEqual([manual, rotated, { ...band, id: "auto-mrz-band-1" }]);
+    expect(mergeDetectedRedactions(boxes, [band])).toBe(boxes);
+  });
+
+  it("does not add an empty detection or duplicate geometry with a different ID", () => {
+    const manual = { id: "manual", x: 0.1, y: 0.8, width: 0.8, height: 0.1 };
+    const existing = [manual];
+    expect(mergeDetectedRedactions(existing, [])).toBe(existing);
+    expect(mergeDetectedRedactions(existing, [
+      { ...manual, id: "auto-mrz-band", y: 0.8 + Number.EPSILON, autoDetected: true },
+    ])).toBe(existing);
+  });
+
   it("rotates boxes both ways in normalized image coordinates and preserves their metadata", () => {
     const region = { id: "mrz", x: 0.125, y: 0.5, width: 0.75, height: 0.25, autoDetected: true };
     const clockwise = rotateStampRect(region, 90);
