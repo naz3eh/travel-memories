@@ -17,6 +17,49 @@ const formats = [
   ["story", "Story"],
 ] as const;
 
+function CardPreview({ src, format, alt }: { src: string; format: CardFormat; alt: string }) {
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
+  const { width, height } = CARD_DIMENSIONS[format];
+  const imageUrl = attempt === 0 ? src : `${src}&previewAttempt=${attempt}`;
+
+  return (
+    <div className="mt-4 flex justify-center rounded-2xl bg-[#EDE7DE] p-3 sm:p-5">
+      <div
+        className="relative grid w-full place-items-center overflow-hidden rounded-xl bg-[#FCF5E8]"
+        style={{ aspectRatio: `${width} / ${height}`, maxWidth: `${42 * width / height}dvh` }}
+      >
+        {loadState === "loading" ? <p role="status" className="text-center text-xs text-[#43516C]">Preparing preview…</p> : null}
+        {loadState === "error" ? (
+          <button
+            type="button"
+            onClick={() => {
+              setLoadState("loading");
+              setAttempt((value) => value + 1);
+            }}
+            className="min-h-11 px-3 text-center text-xs font-semibold text-[#43516C] underline underline-offset-4"
+          >
+            Preview couldn’t load. Try again
+          </button>
+        ) : null}
+        {loadState !== "error" ? (
+          <img
+            key={imageUrl}
+            src={imageUrl}
+            width={width}
+            height={height}
+            alt={alt}
+            aria-hidden={loadState !== "ready"}
+            onLoad={() => setLoadState("ready")}
+            onError={() => setLoadState("error")}
+            className={`absolute inset-0 h-full w-full object-contain ${loadState === "ready" ? "" : "invisible"}`}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps) {
   const [format, setFormat] = useState<CardFormat>("og");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "manual">("idle");
@@ -85,14 +128,12 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         ))}
       </div>
 
-      <div className="mt-4 flex justify-center rounded-2xl bg-[#EDE7DE] p-3 sm:p-5">
-        <img
-          src={imagePath}
-          {...CARD_DIMENSIONS[format]}
-          alt={`${card.name}'s Traveller Class card: ${score.travellerClass.name}, ${card.countries} countries`}
-          className="max-h-[42dvh] w-auto max-w-full rounded-xl object-contain"
-        />
-      </div>
+      <CardPreview
+        key={imagePath}
+        src={imagePath}
+        format={format}
+        alt={`${card.name}'s Traveller Class card: ${score.travellerClass.name}, ${card.countries} countries`}
+      />
 
       <div className="mt-4 flex flex-wrap gap-2">
             <a
