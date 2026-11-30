@@ -1,4 +1,5 @@
 import type { AirportInfo } from "../airports";
+import airportTimezones from "../airport-timezones.generated.json";
 
 const COUNTRY_ZONES: Record<string, string> = {
   AE: "Asia/Dubai", AT: "Europe/Vienna", BD: "Asia/Dhaka", BE: "Europe/Brussels",
@@ -34,6 +35,9 @@ const AIRPORT_ZONES: Record<string, string> = {
 };
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
+const catalogZones = new Map(airportTimezones.flatMap(([zone, codes]) =>
+  codes.split(" ").map((code) => [code, zone] as const),
+));
 
 function localTimeAsUtc(timestamp: number, zone: string): number {
   let formatter = formatters.get(zone);
@@ -58,7 +62,7 @@ function flightInstant(raw: string, airport?: AirportInfo): number | undefined {
     const instant = Date.parse(`${date}T${time}${seconds}${offset}`);
     return Number.isFinite(instant) ? instant : undefined;
   }
-  const zone = airport && (AIRPORT_ZONES[airport.iata] || COUNTRY_ZONES[airport.countryCode]);
+  const zone = airport && (catalogZones.get(airport.iata) || AIRPORT_ZONES[airport.iata] || COUNTRY_ZONES[airport.countryCode]);
   if (!zone) return undefined;
 
   const day = 86_400_000;

@@ -18,6 +18,8 @@ No payment method, top-up, subscription or other paid service has been purchased
 
 ## Self-hosted source assets
 
+The generated airport time-zone database, `src/lib/airport-timezones.generated.json`, includes data from [OpenFlights](https://openflights.org/data), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The generated database is distributed under the same license; see `scripts/generate-airport-catalog.py` for source revisions and reproduction steps.
+
 | Asset | Source / licence | Treatment |
 |---|---|---|
 | Brazil exit stamp photo | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Brazil_exit_passport_stamp.png), Monocletophat; [mirror provenance](https://free-images.com/display/brazil_exit_passport_stamp.html) reports public domain/CC0; verify original licence before production | Real historical ink, 24 July 2012; reference sample, not the fictional collector's claimed travel. No names, passport numbers, portrait or MRZ visible. Displayed only as a sample. |

@@ -10,6 +10,17 @@ import {
 } from "../importers";
 
 describe("Flighty CSV importer", () => {
+  it.each([
+    ["PDL", "LIS", "10:00", "13:15", 135],
+    ["LAS", "JFK", "10:00", "18:00", 300],
+  ])("computes offset-free durations from %s to %s in airport-local time", (from, to, dep, arr, minutes) => {
+    const result = parseFlightCsv(
+      "Date,From,To,Gate Departure (Scheduled),Gate Arrival (Scheduled)\n" +
+      `2025-01-15,${from},${to},2025-01-15T${dep},2025-01-15T${arr}`,
+    );
+    expect(result.rows[0].leg?.durationMin).toBe(minutes);
+  });
+
   it("parses standard Flighty export, drops PNR, skips canceled, and routes diverted flights", () => {
     const csv = [
       "Date,Airline,Flight,From,To,Canceled,Diverted To,Gate Departure (Scheduled),Aircraft Type Name,Tail Number,PNR,Seat,Seat Type,Cabin Class,Flight Reason,Notes,Flight Flighty ID",
