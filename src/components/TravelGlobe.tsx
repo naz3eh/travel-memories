@@ -246,7 +246,7 @@ export function TravelGlobe({
       airportDots.push({ mesh: dot, normal });
     }
 
-    let isDragging = false;
+    let dragPointerId: number | null = null;
     let prevX = 0;
     let prevY = 0;
     const raycaster = new THREE.Raycaster();
@@ -278,19 +278,21 @@ export function TravelGlobe({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (!interactive) return;
-      isDragging = true;
+      if (!interactive || !e.isPrimary || e.button !== 0 || dragPointerId !== null) return;
+      renderer.domElement.setPointerCapture(e.pointerId);
+      dragPointerId = e.pointerId;
       prevX = e.clientX;
       prevY = e.clientY;
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
       const rect = renderer.domElement.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
-      if (isDragging) {
+      if (dragPointerId !== null) {
         const dx = e.clientX - prevX;
         const dy = e.clientY - prevY;
         globeGroup.rotation.y += dx * 0.0065;
@@ -314,9 +316,14 @@ export function TravelGlobe({
       }
     };
 
-    const onPointerUp = () => {
-      if (isDragging) {
-        isDragging = false;
+    const onPointerUp = (e: PointerEvent) => {
+      if (dragPointerId !== null) {
+        if (e.pointerId === dragPointerId) {
+          dragPointerId = null;
+          if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+            renderer.domElement.releasePointerCapture(e.pointerId);
+          }
+        }
         return;
       }
       if (!onSelectCountry) return;
@@ -341,13 +348,16 @@ export function TravelGlobe({
       event.preventDefault();
       needsRender = true;
     };
-    const onPointerCancel = () => { isDragging = false; };
+    const onPointerCancel = (e: PointerEvent) => {
+      if (e.pointerId === dragPointerId) dragPointerId = null;
+    };
 
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     container.addEventListener("keydown", onKeyDown);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerCancel);
+    renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointercancel", onPointerCancel);
+    renderer.domElement.addEventListener("lostpointercapture", onPointerCancel);
 
     const onResize = () => {
       if (!container) return;
@@ -379,7 +389,7 @@ export function TravelGlobe({
       const elapsed = Math.min(now - lastFrame, 50);
       lastFrame = now;
       if (!inView || document.hidden) return;
-      if (interactive && !pausedRef.current && !isDragging) {
+      if (interactive && !pausedRef.current && dragPointerId === null) {
         globeGroup.rotation.y += 0.000084 * elapsed;
         needsRender = true;
       }
@@ -396,8 +406,9 @@ export function TravelGlobe({
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       container.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerCancel);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", onPointerCancel);
+      renderer.domElement.removeEventListener("lostpointercapture", onPointerCancel);
       window.removeEventListener("resize", onResize);
       resizeObserver?.disconnect();
       visibilityObserver.disconnect();
