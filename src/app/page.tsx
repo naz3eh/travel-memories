@@ -64,17 +64,17 @@ export default function HomePage() {
         </div>
 
         {/* Hero Visual: Live 3D Globe + Embossed Passport Teaser */}
-        <div className="relative lg:col-span-6">
+        <div className="lg:col-span-6">
           <TravelGlobe
             visitedCountries={DEMO_SAM_DATA.visitedCountries}
             legs={DEMO_SAM_DATA.legs}
             height={420}
           />
 
-          {/* Embossed Original Passport Cover Floating Badge (no real country emblem) */}
+          {/* Embossed Original Passport Cover Teaser (no real country emblem) */}
           <Link
             href="/@demo"
-            className="group absolute -bottom-5 left-4 hidden items-center gap-3.5 rounded-2xl border border-[#F3C9AD]/35 bg-[#202D48] px-5 py-3.5 text-[#FCF8F2] shadow-xl transition hover:-translate-y-0.5 sm:flex"
+            className="group ml-4 mt-2 hidden w-fit items-center gap-3.5 rounded-2xl border border-[#F3C9AD]/35 bg-[#202D48] px-5 py-3.5 text-[#FCF8F2] shadow-xl transition hover:-translate-y-0.5 sm:flex"
           >
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F3C9AD]/40 bg-[#F3C9AD]/10">
               <Globe2 className="h-5 w-5 text-[#F3C9AD]" />
