@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import * as THREE from "three";
 import { getCountryByCode } from "@/lib/countries";
-import { findAirport } from "@/lib/airports";
+import { collectFlightArcs, latLonToUnitVec3 } from "@/lib/flight-arcs";
 import { prefersStaticGlobe } from "@/lib/globe-preferences";
 import type { JourneyLeg, VisitedCountry } from "@/lib/types";
 
@@ -18,14 +18,21 @@ interface TravelGlobeProps {
 const noLegs: JourneyLeg[] = [];
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]";
 
-function latLonToUnitVec3(lat: number, lon: number): THREE.Vector3 {
-  const a = (lat * Math.PI) / 180;
-  const b = (lon * Math.PI) / 180;
-  return new THREE.Vector3(
-    Math.cos(a) * Math.cos(b),
-    Math.sin(a),
-    -Math.cos(a) * Math.sin(b),
-  );
+function fadeRouteAtLimb(material: THREE.MeshBasicMaterial, localCamera: THREE.Vector3) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.routeCamera = { value: localCamera };
+    shader.vertexShader = `varying vec3 routePosition;\n${shader.vertexShader}`.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nroutePosition = position;",
+    );
+    shader.fragmentShader = `varying vec3 routePosition;\nuniform vec3 routeCamera;\n${shader.fragmentShader}`.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+       float facing = dot(normalize(routePosition), routeCamera);
+       if (facing <= 1.04) discard;
+       diffuseColor.a *= smoothstep(1.04, 1.55, facing);`,
+    );
+  };
 }
 
 /**
@@ -178,68 +185,28 @@ export function TravelGlobe({
     }
 
     // Great-circle flight arcs anchored to visible airport points (V3 tube + soft glow)
-    const routeEntries: {
-      a: THREE.Vector3;
-      b: THREE.Vector3;
-      line: THREE.Mesh;
-      glow: THREE.Mesh;
-      lineMat: THREE.MeshBasicMaterial;
-      glowMat: THREE.MeshBasicMaterial;
-    }[] = [];
-    const uniqueRoutes = new Set<string>();
-    const routeEndpoints = new Map<string, THREE.Vector3>();
-    let arcCount = 0;
-
-    for (const leg of legs) {
-      if (arcCount >= 24 || leg.isHidden) continue;
-      const orig = findAirport(leg.originCode);
-      const dest = findAirport(leg.divertedToCode || leg.destinationCode);
-      if (!orig || !dest) continue;
-      const routeKey = [orig.iata, dest.iata].sort().join("-");
-      if (uniqueRoutes.has(routeKey)) continue;
-      uniqueRoutes.add(routeKey);
-      arcCount += 1;
-
-      const a = latLonToUnitVec3(orig.lat, orig.lng);
-      const b = latLonToUnitVec3(dest.lat, dest.lng);
-      routeEndpoints.set(orig.iata, a);
-      routeEndpoints.set(dest.iata, b);
-
-      const lift = Math.min(0.11, a.angleTo(b) * 0.085);
-      const pts: THREE.Vector3[] = [];
-      for (let s = 0; s <= 44; s += 1) {
-        const t = s / 44;
-        pts.push(
-          a
-            .clone()
-            .lerp(b, t)
-            .normalize()
-            .multiplyScalar(1.007 + lift * Math.sin(Math.PI * t)),
-        );
-      }
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const lineMat = new THREE.MeshBasicMaterial({
-        color: 0xe9b298,
-        transparent: true,
-        opacity: 0.92,
-      });
-      const glowMat = new THREE.MeshBasicMaterial({
-        color: 0xe8b7a5,
-        transparent: true,
-        opacity: 0.1,
-        depthWrite: false,
-      });
+    const localCamera = new THREE.Vector3();
+    const { routes, endpoints } = collectFlightArcs(legs);
+    const lineMat = new THREE.MeshBasicMaterial({
+      color: 0xe9b298, transparent: true, opacity: 0.92, depthWrite: false,
+    });
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0xe8b7a5, transparent: true, opacity: 0.1, depthWrite: false,
+    });
+    fadeRouteAtLimb(lineMat, localCamera);
+    fadeRouteAtLimb(glowMat, localCamera);
+    for (const points of routes.values()) {
+      const curve = new THREE.CatmullRomCurve3(points);
       const line = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.0028, 4, false), lineMat);
       const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.0072, 4, false), glowMat);
       globeGroup.add(line, glow);
-      routeEntries.push({ a, b, line, glow, lineMat, glowMat });
     }
 
-    // Anchor dots at flight route endpoints so every visible arc starts and ends on a visible dot
+    // Anchor dots at each route's airport endpoints.
     const airportDotGeo = new THREE.SphereGeometry(0.012, 10, 8);
     const airportDotMat = new THREE.MeshBasicMaterial({ color: 0xffe4c9 });
     const airportDots: { mesh: THREE.Mesh; normal: THREE.Vector3 }[] = [];
-    for (const normal of routeEndpoints.values()) {
+    for (const normal of endpoints.values()) {
       const dot = new THREE.Mesh(airportDotGeo, airportDotMat);
       dot.position.copy(normal).multiplyScalar(1.008);
       globeGroup.add(dot);
@@ -251,21 +218,10 @@ export function TravelGlobe({
     let prevY = 0;
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    const localCamera = new THREE.Vector3();
 
     const updateVisibilityAndRender = () => {
       globeGroup.updateMatrixWorld();
       globeGroup.worldToLocal(localCamera.copy(camera.position));
-
-      // Fade each route smoothly before either endpoint rotates past the visible limb
-      for (const route of routeEntries) {
-        const minDot = Math.min(route.a.dot(localCamera), route.b.dot(localCamera));
-        const alpha = THREE.MathUtils.smoothstep(minDot - 1, 0.04, 0.55);
-        route.line.visible = alpha > 0;
-        route.glow.visible = alpha > 0;
-        route.lineMat.opacity = 0.92 * alpha;
-        route.glowMat.opacity = 0.1 * alpha;
-      }
 
       for (const pin of pinEntries) {
         pin.mesh.visible = pin.normal.dot(localCamera) > 1.04;
@@ -475,7 +431,7 @@ export function TravelGlobe({
       </div>
       <details className="mt-2 text-sm">
         <summary className={`${focusRing} w-fit cursor-pointer rounded px-2 py-1`}>
-          {pinned.length} countries pinned · {legs.length} flights
+          {pinned.length} countries pinned · {legs.filter((leg) => leg.mode === "flight" && !leg.isHidden).length} flights
         </summary>
         {pinned.length > 0 ? (
           <ul className="ml-7 list-disc py-2">

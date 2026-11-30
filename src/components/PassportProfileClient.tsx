@@ -355,7 +355,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             profile={data.profile}
             legs={data.legs}
             canEdit={isOwner}
-            onAddLegs={(newLegs) => addFlightLegs(data.profile.username, newLegs)}
+            onAddLegs={(newLegs, updates) => addFlightLegs(data.profile.username, newLegs, updates)}
           />
         ) : null}
 

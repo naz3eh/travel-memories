@@ -1,3 +1,6 @@
+import { airlineKey, flightDesignator } from "../airlines";
+import { findAirport } from "../airports";
+import { flightDurationMin } from "../flight-stats";
 import type { JourneyLeg } from "../types";
 import { parseCsvRows } from "./csv";
 import { parseFlightyCsv, type FlightImportResult } from "./flighty";
@@ -7,9 +10,11 @@ import { exportToOpenFlightsCsv, parseOpenFlightsCsv } from "./openflights";
 export type CsvFlightFormat = "flighty" | "openflights" | "myfr24";
 
 export function detectFlightCsvFormat(csvText: string): CsvFlightFormat {
-  const rows = parseCsvRows(csvText);
-  if (rows.length === 0) return "flighty";
-  const headerLine = rows[0].map((h) => h.trim().toLowerCase()).join("|");
+  return detectFormat(parseCsvRows(csvText)[0]?.map((h) => h.trim().toLowerCase()) ?? []);
+}
+
+function detectFormat(headers: string[]): CsvFlightFormat {
+  const headerLine = headers.join("|");
 
   if (
     headerLine.includes("flight flighty id") ||
@@ -42,93 +47,118 @@ export function parseFlightCsv(
   csvText: string,
   explicitFormat?: CsvFlightFormat,
 ): FlightImportResult {
-  const format = explicitFormat ?? detectFlightCsvFormat(csvText);
+  let format = explicitFormat ?? "flighty";
+  const errorResult = (error: string): FlightImportResult => ({
+    format, rows: [], importedCount: 0, skippedCount: 0, warningCount: 0, pnrStrippedCount: 0, error,
+  });
+  let rows: string[][];
+  try {
+    rows = parseCsvRows(csvText);
+  } catch (error) {
+    return errorResult(error instanceof Error ? error.message : "Could not read the CSV.");
+  }
+  if (rows.length === 0) return errorResult("This CSV is empty.");
+  const headers = rows[0].map((h) => h.trim().toLowerCase());
+  format = explicitFormat ?? detectFormat(headers);
+  const has = (...names: string[]) => names.some((name) => headers.includes(name));
+  if (!has("from", "origin", "departure airport") || !has("to", "destination", "arrival airport") ||
+      !has("date", "gate departure (actual)", "gate departure (scheduled)", "take off (actual)", "take off (scheduled)")) {
+    return errorResult("Unrecognized flight CSV headers. Choose a Flighty, OpenFlights or myFlightradar24 export.");
+  }
+  if (rows.length < 2) return errorResult("No flight rows were found below the CSV header.");
   if (format === "openflights") return parseOpenFlightsCsv(csvText);
   if (format === "myfr24") return parseMyFr24Csv(csvText);
   return parseFlightyCsv(csvText);
 }
 
-/**
- * Extract numeric flight identifier so ICAO/IATA prefixes (e.g. BAW117 vs BA117) normalize cleanly.
- */
-function extractFlightNumberDigits(serviceNumber?: string): string {
-  if (!serviceNumber) return "";
-  const match = serviceNumber.trim().match(/(\d+)/);
-  return match ? String(Number(match[1])) : "";
-}
-
-/**
- * Deduplicate incoming flight legs against existing legs:
- * - Matching externalId (same source) is always a duplicate.
- * - Distinct externalIds from the same source with blank flight numbers are preserved (same-day repeat flights).
- * - Cross-source duplicates normalize flight digits (BAW117 === BA117 on same date + route).
- */
 export function deduplicateFlightLegs(
   existing: JourneyLeg[],
   incoming: JourneyLeg[],
-): { unique: JourneyLeg[]; duplicateCount: number } {
-  const seenExternal = new Set<string>();
-  const seenNaturalWithNumber = new Set<string>();
-  const seenBlankByRouteDate = new Map<string, Set<string>>();
-
-  const routeDateKey = (l: JourneyLeg) =>
-    `${l.departureDate}|${l.originCode.toUpperCase()}|${(l.divertedToCode || l.destinationCode).toUpperCase()}`;
+): { unique: JourneyLeg[]; duplicateCount: number; updates?: ReadonlyMap<JourneyLeg, JourneyLeg> } {
+  const seenExternal = new Map<string, JourneyLeg>();
+  const routeBuckets = new Map<string, JourneyLeg[]>();
+  const codeKey = (code: string) => findAirport(code)?.iata ?? code.trim().toUpperCase();
+  const routeDateKey = (leg: JourneyLeg) =>
+    `${leg.departureDate}|${codeKey(leg.originCode)}|${codeKey(leg.divertedToCode || leg.destinationCode)}`;
 
   const record = (leg: JourneyLeg) => {
-    if (leg.externalId) seenExternal.add(`${leg.source}:${leg.externalId}`);
-    const digits = extractFlightNumberDigits(leg.serviceNumber);
-    if (digits) {
-      seenNaturalWithNumber.add(`${routeDateKey(leg)}|${digits}`);
-    } else {
-      const k = routeDateKey(leg);
-      const extSet = seenBlankByRouteDate.get(k) ?? new Set<string>();
-      extSet.add(leg.externalId ? `${leg.source}:${leg.externalId}` : "no-ext");
-      seenBlankByRouteDate.set(k, extSet);
+    if (leg.mode !== "flight") return;
+    if (leg.externalId) seenExternal.set(`${leg.source}:${leg.externalId}`, leg);
+    const key = routeDateKey(leg);
+    const bucket = routeBuckets.get(key);
+    if (bucket) bucket.push(leg);
+    else routeBuckets.set(key, [leg]);
+  };
+
+  const matches = (a: JourneyLeg, b: JourneyLeg) => {
+    const serviceA = flightDesignator(a.serviceNumber);
+    const serviceB = flightDesignator(b.serviceNumber);
+    const carrierA = airlineKey(serviceA?.carrier || a.carrierCode, a.carrierName);
+    const carrierB = airlineKey(serviceB?.carrier || b.carrierCode, b.carrierName);
+    if (carrierA && carrierB && carrierA !== carrierB) return false;
+    const sameTime = Boolean(a.departureTime && a.departureTime === b.departureTime);
+    const differentTime = Boolean(a.departureTime && b.departureTime && !sameTime);
+    if (serviceA && serviceB) {
+      return serviceA.number === serviceB.number && (a.source !== b.source || !differentTime);
     }
+    if (a.source === b.source && a.externalId && b.externalId && a.externalId !== b.externalId) return false;
+    if (serviceA || serviceB) return a.source !== b.source && sameTime;
+    return !differentTime || (a.source !== b.source && Boolean(
+      (a.scheduledDepartureTime && a.scheduledDepartureTime === b.departureTime) ||
+      (b.scheduledDepartureTime && b.scheduledDepartureTime === a.departureTime),
+    ));
   };
 
   for (const leg of existing) record(leg);
 
+  const stored = new Set(existing);
+  const updates = new Map<JourneyLeg, JourneyLeg>();
   const unique: JourneyLeg[] = [];
   let duplicateCount = 0;
 
   for (const leg of incoming) {
     const extKey = leg.externalId ? `${leg.source}:${leg.externalId}` : null;
-    if (extKey && seenExternal.has(extKey)) {
+    const duplicate = (extKey ? seenExternal.get(extKey) : undefined) ??
+      routeBuckets.get(routeDateKey(leg))?.find((other) => matches(other, leg));
+    if (duplicate) {
       duplicateCount += 1;
+      const durationMin = flightDurationMin(leg);
+      if (stored.has(duplicate) && duplicate.source === "flighty" && leg.source === "flighty" &&
+          routeDateKey(duplicate) === routeDateKey(leg) &&
+          flightDurationMin(duplicate) === undefined && durationMin !== undefined && !updates.has(duplicate)) {
+        updates.set(duplicate, {
+          ...duplicate,
+          durationMin,
+          departureTime: duplicate.departureTime ?? leg.departureTime,
+          scheduledDepartureTime: duplicate.scheduledDepartureTime ?? leg.scheduledDepartureTime,
+          arrivalTime: duplicate.arrivalTime ?? leg.arrivalTime,
+        });
+      }
       continue;
-    }
-
-    const digits = extractFlightNumberDigits(leg.serviceNumber);
-    if (digits) {
-      const natKey = `${routeDateKey(leg)}|${digits}`;
-      if (seenNaturalWithNumber.has(natKey)) {
-        duplicateCount += 1;
-        continue;
-      }
-    } else {
-      const k = routeDateKey(leg);
-      const existingExts = seenBlankByRouteDate.get(k);
-      // Deduplicate cross-source blank-number flights on same route+date even when only one has a time;
-      // preserve distinct same-source externalIds (e.g. two separate Flighty UUIDs on the same day).
-      if (existingExts) {
-        const hasDifferentSameSourceExt =
-          extKey !== null &&
-          Array.from(existingExts).every(
-            (e) => e.startsWith(`${leg.source}:`) && e !== extKey,
-          );
-        if (!hasDifferentSameSourceExt) {
-          duplicateCount += 1;
-          continue;
-        }
-      }
     }
 
     record(leg);
     unique.push(leg);
   }
 
-  return { unique, duplicateCount };
+  return { unique, duplicateCount, ...(updates.size ? { updates } : {}) };
+}
+
+export function prepareFlightImport(preview: FlightImportResult | null, existing: JourneyLeg[]) {
+  const rows = preview?.rows ?? [];
+  const incoming = rows.flatMap((row) => row.selected && row.leg ? [row.leg] : []);
+  const result = deduplicateFlightLegs(existing, incoming);
+  const ready = new Set(result.unique);
+  return {
+    ...result,
+    rows: rows.map((row) => ({
+      rowIndex: row.rowIndex,
+      flight: row.leg ?? row.flight,
+      status: row.selected && row.leg && !ready.has(row.leg)
+        ? "Duplicate flight skipped"
+        : row.warning || row.skippedReason || "Ready",
+    })),
+  };
 }
 
 export { exportToOpenFlightsCsv, parseFlightyCsv, parseMyFr24Csv, parseOpenFlightsCsv };

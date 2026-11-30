@@ -1,6 +1,7 @@
 import { computeFlightDistanceKm, findAirport } from "../airports";
 import type { CabinClass, FlightReason, JourneyLeg, SeatType } from "../types";
 import { extractTimeString, normalizeDateString, parseCsvRows } from "./csv";
+import { flightDurationMinutes } from "./flight-time";
 
 export interface ImportedFlightRow {
   rowIndex: number;
@@ -8,6 +9,7 @@ export interface ImportedFlightRow {
   warning?: string;
   skippedReason?: string;
   leg?: JourneyLeg;
+  flight?: Pick<JourneyLeg, "departureDate" | "originCode" | "destinationCode" | "serviceNumber">;
 }
 
 export interface FlightImportResult {
@@ -17,6 +19,7 @@ export interface FlightImportResult {
   skippedCount: number;
   warningCount: number;
   pnrStrippedCount: number;
+  error?: string;
 }
 
 function mapSeatType(raw?: string): SeatType | undefined {
@@ -88,57 +91,75 @@ export function parseFlightyCsv(csvText: string): FlightImportResult {
     const pnr = col(r, "PNR", "Booking Reference");
     if (pnr) pnrStrippedCount += 1; // Intentionally dropped; never stored
 
-    const canceled = col(r, "Canceled", "Cancelled").toLowerCase();
-    if (canceled === "true" || canceled === "1" || canceled === "yes") {
-      rows.push({
-        rowIndex: i,
-        selected: false,
-        skippedReason: "Canceled flight skipped",
-      });
-      continue;
-    }
-
     const fromCode = col(r, "From", "Origin", "Departure Airport").toUpperCase();
     const scheduledTo = col(r, "To", "Destination", "Arrival Airport").toUpperCase();
     const divertedTo = col(r, "Diverted To").toUpperCase();
     const effectiveTo = divertedTo || scheduledTo;
-
-    if (!fromCode || !effectiveTo) {
-      rows.push({
-        rowIndex: i,
-        selected: false,
-        skippedReason: "Missing origin or destination airport code",
-      });
-      continue;
-    }
-
     const rawDate =
       col(r, "Date") ||
       col(r, "Gate Departure (Actual)") ||
       col(r, "Gate Departure (Scheduled)") ||
       col(r, "Take off (Actual)") ||
       col(r, "Take off (Scheduled)");
-
     const departureDate = normalizeDateString(rawDate);
-    if (!departureDate) {
+    const airline = col(r, "Airline").toUpperCase();
+    const flightNum = col(r, "Flight");
+    const serviceNumber = airline && /^\d+[a-z]?$/i.test(flightNum) ? `${airline}${flightNum}` : flightNum;
+    const flight = { departureDate: departureDate ?? rawDate, originCode: fromCode, destinationCode: effectiveTo, serviceNumber };
+
+    const canceled = col(r, "Canceled", "Cancelled").toLowerCase();
+    if (canceled === "true" || canceled === "1" || canceled === "yes") {
       rows.push({
         rowIndex: i,
         selected: false,
-        warning: `Row ${i + 1}: Could not parse date "${rawDate || "(blank)"}"`,
+        flight,
+        skippedReason: "Canceled flight skipped",
       });
       continue;
     }
 
-    const airline = col(r, "Airline").toUpperCase();
-    const flightNum = col(r, "Flight");
-    const serviceNumber = airline && flightNum ? `${airline}${flightNum}` : flightNum || airline;
+    if (!fromCode || !effectiveTo) {
+      rows.push({
+        rowIndex: i,
+        selected: false,
+        flight,
+        skippedReason: "Missing origin or destination airport code",
+      });
+      continue;
+    }
+
+    if (!departureDate) {
+      rows.push({
+        rowIndex: i,
+        selected: false,
+        flight,
+        warning: `Row ${i + 1}: Could not parse date "${rawDate || "(blank)"}"`,
+        skippedReason: "Invalid departure date",
+      });
+      continue;
+    }
+
     const fromAirport = findAirport(fromCode);
     const toAirport = findAirport(effectiveTo);
     const distanceKm = computeFlightDistanceKm(fromCode, effectiveTo);
     const flightyId = col(r, "Flight Flighty ID") || undefined;
+    const actualDeparture = col(r, "Gate Departure (Actual)");
+    const scheduledDeparture = col(r, "Gate Departure (Scheduled)");
+    const actualArrival = col(r, "Gate Arrival (Actual)");
+    const scheduledArrival = divertedTo ? "" : col(r, "Gate Arrival (Scheduled)");
+    const departureTime = extractTimeString(actualDeparture || scheduledDeparture);
+    const duration = (departure: string, arrival: string) =>
+      flightDurationMinutes(departure, arrival, fromAirport, toAirport);
+    const durationMin =
+      duration(actualDeparture, actualArrival) ??
+      duration(col(r, "Take off (Actual)"), col(r, "Landing (Actual)")) ??
+      (divertedTo ? undefined : (
+        duration(scheduledDeparture, scheduledArrival) ??
+        duration(col(r, "Take off (Scheduled)"), col(r, "Landing (Scheduled)"))
+      ));
 
     const leg: JourneyLeg = {
-      id: flightyId ? `flighty-${flightyId}` : `flighty-${i}-${departureDate}-${fromCode}-${effectiveTo}`,
+      id: flightyId ? `flighty-${flightyId}` : `flighty-${i}-${departureDate}-${fromCode}-${effectiveTo}-${serviceNumber}-${departureTime ?? ""}`,
       mode: "flight",
       originCode: fromAirport?.iata ?? fromCode,
       originName: fromAirport?.city ?? fromCode,
@@ -150,20 +171,18 @@ export function parseFlightyCsv(csvText: string): FlightImportResult {
       destinationCountryCode: toAirport?.countryCode,
       destinationLat: toAirport?.lat,
       destinationLng: toAirport?.lng,
-      divertedToCode: divertedTo || undefined,
+      divertedToCode: divertedTo ? (toAirport?.iata ?? divertedTo) : undefined,
       carrierCode: airline,
       carrierName: airline,
       serviceNumber,
       equipment: col(r, "Aircraft Type Name", "Aircraft"),
       registration: col(r, "Tail Number", "Registration"),
       distanceKm,
+      durationMin,
       departureDate,
-      departureTime: extractTimeString(
-        col(r, "Gate Departure (Actual)") || col(r, "Gate Departure (Scheduled)"),
-      ),
-      arrivalTime: extractTimeString(
-        col(r, "Gate Arrival (Actual)") || col(r, "Gate Arrival (Scheduled)"),
-      ),
+      departureTime,
+      scheduledDepartureTime: extractTimeString(scheduledDeparture),
+      arrivalTime: extractTimeString(actualArrival || scheduledArrival),
       seat: col(r, "Seat"),
       seatType: mapSeatType(col(r, "Seat Type")),
       cabinClass: mapCabin(col(r, "Cabin Class")),
@@ -173,9 +192,11 @@ export function parseFlightyCsv(csvText: string): FlightImportResult {
       source: "flighty",
     };
 
-    const warning = divertedTo
-      ? `Diverted from ${scheduledTo} to ${divertedTo} — arc routed to ${divertedTo}`
-      : undefined;
+    const unknownCodes = [!fromAirport && fromCode, !toAirport && effectiveTo].filter(Boolean);
+    const warning = [
+      divertedTo && `Diverted from ${scheduledTo} to ${divertedTo}`,
+      unknownCodes.length > 0 && `Unknown airport: ${unknownCodes.join(", ")}; no route or distance available`,
+    ].filter(Boolean).join(" · ") || undefined;
 
     rows.push({
       rowIndex: i,

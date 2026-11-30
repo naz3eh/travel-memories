@@ -42,6 +42,8 @@ export function parseCsvRows(raw: string): string[][] {
     }
   }
 
+  if (inQuotes) throw new Error("A quoted CSV field was not closed.");
+
   if (field.length > 0 || row.length > 0) {
     row.push(field);
     rows.push(row);

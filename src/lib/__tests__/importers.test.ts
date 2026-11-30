@@ -10,6 +10,17 @@ import {
 } from "../importers";
 
 describe("Flighty CSV importer", () => {
+  it.each([
+    ["PDL", "LIS", "10:00", "13:15", 135],
+    ["LAS", "JFK", "10:00", "18:00", 300],
+  ])("computes offset-free durations from %s to %s in airport-local time", (from, to, dep, arr, minutes) => {
+    const result = parseFlightCsv(
+      "Date,From,To,Gate Departure (Scheduled),Gate Arrival (Scheduled)\n" +
+      `2025-01-15,${from},${to},2025-01-15T${dep},2025-01-15T${arr}`,
+    );
+    expect(result.rows[0].leg?.durationMin).toBe(minutes);
+  });
+
   it("parses standard Flighty export, drops PNR, skips canceled, and routes diverted flights", () => {
     const csv = [
       "Date,Airline,Flight,From,To,Canceled,Diverted To,Gate Departure (Scheduled),Aircraft Type Name,Tail Number,PNR,Seat,Seat Type,Cabin Class,Flight Reason,Notes,Flight Flighty ID",
@@ -61,6 +72,15 @@ describe("Flighty CSV importer", () => {
 });
 
 describe("OpenFlights CSV importer & exporter", () => {
+  it.each([["Origin", "Destination"], ["Departure airport", "Arrival airport"]])(
+    "imports the accepted airport headers %s and %s",
+    (from, to) => {
+      const result = parseFlightCsv(`Date,${from},${to},Flight_Number\n2025-01-01,BOM,SIN,SQ423`);
+      expect(result).toMatchObject({ format: "openflights", importedCount: 1, skippedCount: 0 });
+      expect(result.rows[0].leg).toMatchObject({ originCode: "BOM", destinationCode: "SIN" });
+    },
+  );
+
   it("parses UTF-8 BOM OpenFlights CSV and converts miles to km", () => {
     const csv =
       "\uFEFFDate,From,To,Flight_Number,Airline,Distance,Duration,Seat,Seat_Type,Class,Reason,Plane,Registration,Trip,Note\r\n" +
@@ -91,6 +111,17 @@ describe("OpenFlights CSV importer & exporter", () => {
 });
 
 describe("myFlightradar24 CSV importer", () => {
+  it("gives different same-day departures unique IDs across files", () => {
+    const parse = (time: string) => parseFlightCsv(
+      `Date,Flight number,From,To,Dep time\n2025-01-01,,BOM,DEL,${time}`,
+    ).rows[0].leg!;
+    const first = parse("08:00");
+    const second = parse("17:00");
+    expect(deduplicateFlightLegs([first], [second]).unique).toEqual([second]);
+    expect(first.id).not.toBe(second.id);
+    expect(parse("08:00").id).toBe(first.id);
+  });
+
   it("extracts bracketed IATA codes, maps numeric codes, and flags blank dates", () => {
     const csv = [
       "Date,Flight number,From,To,Dep time,Arr time,Duration,Airline,Aircraft,Registration,Seat number,Seat type,Flight class,Flight reason,Note",
@@ -117,6 +148,31 @@ describe("myFlightradar24 CSV importer", () => {
 });
 
 describe("Deduplication", () => {
+  it("matches a delayed Flighty departure against its exact scheduled time across logs", () => {
+    const [flighty] = parseFlightCsv(
+      "Date,From,To,Flight,Gate Departure (Actual),Gate Departure (Scheduled)\n" +
+      "2025-01-01,BOM,DEL,,2025-01-01T09:20,2025-01-01T08:00",
+    ).rows;
+    const open = (time: string) => parseFlightCsv(
+      `Date,From,To,Flight_Number\n2025-01-01 ${time},BOM,DEL,`,
+    ).rows[0].leg!;
+    expect(deduplicateFlightLegs([flighty.leg!], [open("08:00")]).duplicateCount).toBe(1);
+    expect(deduplicateFlightLegs([flighty.leg!], [open("08:01")]).unique).toHaveLength(1);
+  });
+
+  it.each([["SWR", "LX", "Swiss International Air Lines"], ["AUA", "OS", "Austrian Airlines"]])(
+    "matches %s and %s across flight logs",
+    (icao, iata, name) => {
+      const [flighty] = parseFlightCsv(
+        `Date,From,To,Airline,Flight,Flight Flighty ID\n2025-01-01,ZRH,LHR,${icao},318,one`,
+      ).rows;
+      const [open] = parseFlightCsv(
+        `Date,From,To,Airline,Flight_Number\n2025-01-01,ZRH,LHR,${name},${iata}318`,
+      ).rows;
+      expect(deduplicateFlightLegs([flighty.leg!], [open.leg!]).duplicateCount).toBe(1);
+    },
+  );
+
   it("deduplicates by externalId and by natural route+date+flight key", () => {
     const csv = [
       "Date,Airline,Flight,From,To,Canceled,Flight Flighty ID",

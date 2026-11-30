@@ -112,9 +112,10 @@ export function parseMyFr24Csv(csvText: string): FlightImportResult {
     const carrierName = extractNameBeforeBracket(airlineRaw);
     const depTime = col(r, "Dep time", 4).slice(0, 5) || undefined;
     const arrTime = col(r, "Arr time", 5).slice(0, 5) || undefined;
+    const serviceNumber = col(r, "Flight number", 1).toUpperCase();
 
     const leg: JourneyLeg = {
-      id: `fr24-${i}-${departureDate}-${fromCode}-${toCode}`,
+      id: `fr24-${i}-${departureDate}-${fromCode}-${toCode}-${depTime ?? ""}-${serviceNumber}-${carrierCode}`,
       mode: "flight",
       originCode: fromAirport?.iata ?? fromCode,
       originName: fromAirport?.city ?? extractNameBeforeBracket(fromRaw),
@@ -128,7 +129,7 @@ export function parseMyFr24Csv(csvText: string): FlightImportResult {
       destinationLng: toAirport?.lng,
       carrierCode,
       carrierName,
-      serviceNumber: col(r, "Flight number", 1).toUpperCase(),
+      serviceNumber,
       equipment: col(r, "Aircraft", 8),
       registration: col(r, "Registration", 9),
       distanceKm: computeFlightDistanceKm(
