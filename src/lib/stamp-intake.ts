@@ -19,7 +19,21 @@ export function getStampWorkingSize(width: number, height: number) {
   };
 }
 
-export async function readStampPhoto(file: File): Promise<string> {
+export async function decodeStampPhoto(src: string): Promise<HTMLImageElement> {
+  const photo = new Image();
+  photo.crossOrigin = "anonymous";
+  await new Promise<void>((resolve, reject) => {
+    photo.onerror = () => reject(new Error(STAMP_PHOTO_READ_ERROR));
+    photo.onload = () => photo.naturalWidth && photo.naturalHeight
+      ? resolve()
+      : reject(new Error(STAMP_PHOTO_READ_ERROR));
+    photo.src = src;
+  });
+  photo.onload = photo.onerror = null;
+  return photo;
+}
+
+export async function readStampPhoto(file: File): Promise<HTMLImageElement> {
   const src = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = reader.onabort = () => reject(new Error(STAMP_PHOTO_READ_ERROR));
@@ -29,17 +43,9 @@ export async function readStampPhoto(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 
-  const photo = new Image();
-  await new Promise<void>((resolve, reject) => {
-    photo.onerror = () => reject(new Error(STAMP_PHOTO_READ_ERROR));
-    photo.onload = () => photo.naturalWidth && photo.naturalHeight
-      ? resolve()
-      : reject(new Error(STAMP_PHOTO_READ_ERROR));
-    photo.src = src;
-  });
-
+  const photo = await decodeStampPhoto(src);
   const { width, height } = getStampWorkingSize(photo.naturalWidth, photo.naturalHeight);
-  if (width === photo.naturalWidth && height === photo.naturalHeight) return src;
+  if (width === photo.naturalWidth && height === photo.naturalHeight) return photo;
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -47,5 +53,5 @@ export async function readStampPhoto(file: File): Promise<string> {
   const context = canvas.getContext("2d");
   if (!context) throw new Error(STAMP_PHOTO_READ_ERROR);
   context.drawImage(photo, 0, 0, width, height);
-  return canvas.toDataURL("image/png");
+  return decodeStampPhoto(canvas.toDataURL("image/png"));
 }

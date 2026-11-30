@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  decodeStampPhoto,
   getStampWorkingSize,
   STAMP_PHOTO_MAX_BYTES,
   STAMP_PHOTO_READ_ERROR,
@@ -28,5 +29,27 @@ describe("stamp photo intake", () => {
     expect(getStampWorkingSize(4000, 3000)).toEqual({ width: 2400, height: 1800 });
     expect(getStampWorkingSize(3024, 4032)).toEqual({ width: 1800, height: 2400 });
     expect(getStampWorkingSize(900, 620)).toEqual({ width: 900, height: 620 });
+  });
+
+  it.each(["loaded", "empty", "error"] as const)("handles a %s image decode", async (outcome) => {
+    class TestImage {
+      naturalWidth = outcome === "empty" ? 0 : 900;
+      naturalHeight = 620;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      set src(_src: string) {
+        queueMicrotask(() => outcome === "error" ? this.onerror?.() : this.onload?.());
+      }
+    }
+
+    vi.stubGlobal("Image", TestImage);
+    try {
+      const pending = decodeStampPhoto("data:image/jpeg;base64,fixture");
+      if (outcome === "loaded") await expect(pending).resolves.toBeInstanceOf(TestImage);
+      else await expect(pending).rejects.toThrow(STAMP_PHOTO_READ_ERROR);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
