@@ -463,7 +463,7 @@ export function TravelGlobe({
         </div>
       </div>
       <details className="mt-2 text-sm">
-        <summary className={`${focusRing} w-fit cursor-pointer rounded px-2 py-1`}>
+        <summary className={`${focusRing} w-fit cursor-pointer rounded px-2 py-1 sm:ml-auto`}>
           {pinned.length} countries pinned · {legs.length} flights
         </summary>
         {pinned.length > 0 ? (
