@@ -30,6 +30,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
   const [tab, setTab] = useState<TabId>("stamps");
   const [showUpload, setShowUpload] = useState(false);
+  const [lastSavedStampId, setLastSavedStampId] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -333,6 +334,8 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
           <PassportBooklet
             profile={data.profile}
             stamps={data.stamps}
+            focusStampId={lastSavedStampId}
+            onStampFocused={() => setLastSavedStampId(null)}
             canEdit={isOwner}
             onOpenUpload={() => setShowUpload(true)}
           />
@@ -367,7 +370,13 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
       {showUpload ? (
         <StampUploadStudio
-          onSave={(stamp) => addStamp(data.profile.username, stamp)}
+          onSave={(stamp) => {
+            const saved = addStamp(data.profile.username, stamp);
+            if (!saved) return false;
+            setLastSavedStampId(saved.id);
+            setTab("stamps");
+            return true;
+          }}
           onClose={() => setShowUpload(false)}
         />
       ) : null}

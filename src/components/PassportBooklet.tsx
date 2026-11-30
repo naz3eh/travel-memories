@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Globe2, LayoutGrid, Plus } from "lucide-react";
 import { StampVisual } from "@/components/StampVisual";
 import { getPassportPageView, passportSwipeDirection, turnPassportPage } from "@/lib/passport-pages";
@@ -10,6 +10,8 @@ import styles from "./PassportBooklet.module.css";
 interface PassportBookletProps {
   profile: Profile;
   stamps: Stamp[];
+  focusStampId?: string | null;
+  onStampFocused?: () => void;
   canEdit?: boolean;
   onOpenUpload?: () => void;
 }
@@ -36,6 +38,8 @@ function getSinglePage() {
 export function PassportBooklet({
   profile,
   stamps,
+  focusStampId,
+  onStampFocused,
   canEdit = false,
   onOpenUpload,
 }: PassportBookletProps) {
@@ -48,6 +52,7 @@ export function PassportBooklet({
   const pagesId = useId();
   const instructionsId = useId();
   const touchStart = useRef<{ id: number; x: number; y: number } | null>(null);
+  const bookletRef = useRef<HTMLDivElement>(null);
 
   const visibleStamps = useMemo(() => stamps.filter((s) => !s.isHidden), [stamps]);
 
@@ -63,6 +68,16 @@ export function PassportBooklet({
 
   const pageCount = pages.length + 1;
   const { index, count, firstPage, lastPage } = getPassportPageView(cursor, pageCount, singlePage);
+
+  useEffect(() => {
+    if (!focusStampId) return;
+    const page = pages.findIndex((stampsOnPage) => stampsOnPage.some((stamp) => stamp.id === focusStampId));
+    if (page < 0) return;
+    setViewMode("passport");
+    setTurn({ cursor: page + 1, direction: 0 });
+    bookletRef.current?.scrollIntoView({ block: "start" });
+    onStampFocused?.();
+  }, [focusStampId, onStampFocused, pages]);
 
   const cover = COVER_STYLES[profile.coverColor] ?? COVER_STYLES.navy;
   const contentLabel = firstPage === 0
@@ -80,7 +95,7 @@ export function PassportBooklet({
   }
 
   return (
-    <div className="space-y-5">
+    <div ref={bookletRef} className="scroll-mt-20 space-y-5">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-full border border-[var(--line)] bg-[var(--paper-warm)] p-1">
