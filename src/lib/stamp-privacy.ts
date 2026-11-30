@@ -195,65 +195,114 @@ export function applyBackgroundCleanup(
   return out;
 }
 
-/**
- * Heuristic MRZ & passport-number strip detector on raw RGBA pixels.
- * Scans the bottom 26% of an image for wide, horizontally-dense dark text bands
- * characteristic of ICAO 9303 2-line Machine Readable Zones.
- */
+const MRZ_WORKING_WIDTH = 600;
+
+function getMrzWorkingSize(width: number, height: number) {
+  const scale = Math.min(1, MRZ_WORKING_WIDTH / width);
+  return { width: Math.round(width * scale), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** Suggest horizontal two- or three-line MRZ bands; this does not read text. */
 export function detectMrzZonesFromPixels(
   rgba: Uint8ClampedArray,
   width: number,
   height: number,
 ): RedactionRegion[] {
-  if (width < 20 || height < 20) return [];
+  if (width < 20 || height < 20 || rgba.length !== width * height * 4) return [];
+  const working = getMrzWorkingSize(width, height);
+  const xEdges = Array.from({ length: working.width + 1 }, (_, x) => Math.floor(x * width / working.width));
+  const lines: { start: number; end: number; shapeChanges: number }[] = [];
+  let previousRow: Uint8Array<ArrayBuffer> | undefined;
+  let row = new Uint8Array(working.width);
 
-  const startY = Math.floor(height * 0.72);
-  const darkRowFlags: boolean[] = [];
-
-  for (let y = startY; y < height; y++) {
-    let darkTransitions = 0;
-    let prevDark = false;
+  for (let y = 0; y < working.height; y++) {
+    const top = Math.floor(y * height / working.height);
+    const bottom = Math.floor((y + 1) * height / working.height);
+    let transitions = 0;
+    let previousDark = false;
     let darkPixels = 0;
+    let left = working.width;
+    let right = 0;
+    let changedPixels = 0;
 
-    for (let x = 0; x < width; x++) {
-      const idx = (y * width + x) * 4;
-      const lum = 0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2];
-      const isDark = lum < 115;
-      if (isDark) darkPixels += 1;
-      if (isDark !== prevDark) darkTransitions += 1;
-      prevDark = isDark;
+    for (let x = 0; x < working.width; x++) {
+      let luminance = 0;
+      for (let sy = top; sy < bottom; sy++) {
+        for (let sx = xEdges[x]; sx < xEdges[x + 1]; sx++) {
+          const i = (sy * width + sx) * 4;
+          const ink = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+          luminance += 255 - (255 - ink) * rgba[i + 3] / 255;
+        }
+      }
+      const dark = luminance < 135 * (bottom - top) * (xEdges[x + 1] - xEdges[x]);
+      row[x] = Number(dark);
+      if (previousRow && row[x] !== previousRow[x]) changedPixels++;
+      if (dark) {
+        darkPixels++;
+        left = Math.min(left, x);
+        right = x;
+      }
+      if (dark !== previousDark) transitions++;
+      previousDark = dark;
     }
 
-    const density = darkPixels / width;
-    // MRZ lines have many dark/light character transitions across >55% of width
-    const looksLikeTextBand = darkTransitions >= Math.max(18, width * 0.08) && density >= 0.08 && density <= 0.65;
-    darkRowFlags.push(looksLikeTextBand);
+    const density = darkPixels / working.width;
+    if (transitions < Math.max(18, working.width * 0.045) ||
+        density < 0.08 || density > 0.65 || right - left < working.width * 0.55) continue;
+
+    const previous = lines[lines.length - 1];
+    if (previous && y - previous.end <= Math.floor(working.width * 0.003)) {
+      if (y === previous.end && changedPixels >= working.width * 0.04) previous.shapeChanges++;
+      previous.end = y + 1;
+    } else lines.push({ start: y, end: y + 1, shapeChanges: 0 });
+    const spare = previousRow;
+    previousRow = row;
+    row = spare ?? new Uint8Array(working.width);
   }
 
-  const textRowsCount = darkRowFlags.filter(Boolean).length;
-  if (textRowsCount < Math.max(4, Math.floor(height * 0.03))) {
-    return [];
-  }
+  const bands: RedactionRegion[] = [];
+  for (let i = 0; i < lines.length;) {
+    let j = i + 1;
+    while (j < lines.length && lines[j].start - lines[j - 1].end <= working.width * 0.06) j++;
+    const group = lines.slice(i, j);
+    i = j;
+    if (group.length !== 2 && group.length !== 3) continue;
 
-  const firstIdx = darkRowFlags.findIndex(Boolean);
-  let lastIdx = darkRowFlags.length - 1;
-  while (lastIdx >= 0 && !darkRowFlags[lastIdx]) lastIdx -= 1;
+    const heights = group.map((line) => line.end - line.start);
+    const shortest = Math.min(...heights);
+    const tallest = Math.max(...heights);
+    const start = group[0].start;
+    const end = group[group.length - 1].end;
+    const bandRatio = (end - start) / working.width;
+    if (shortest < Math.max(2, working.width * 0.012) || tallest > shortest * 2 ||
+        bandRatio < 0.04 || bandRatio > 0.24 ||
+        group.some((line, index) => line.shapeChanges < 2 ||
+          (index > 0 && line.start - group[index - 1].end > tallest * 1.5))) continue;
 
-  const padY = Math.max(4, Math.round(height * 0.02));
-  const y0 = Math.max(0, startY + firstIdx - padY);
-  const y1 = Math.min(height, startY + lastIdx + padY);
-
-  return [
-    {
-      id: "auto-mrz-band",
-      x: 0.02,
-      y: y0 / height,
-      width: 0.96,
-      height: Math.min(1 - y0 / height, (y1 - y0) / height),
-      reason: "Possible MRZ / machine-readable zone detected at bottom",
+    const padding = Math.ceil(tallest / 2);
+    const y0 = Math.max(0, start - padding);
+    const y1 = Math.min(working.height, end + padding);
+    bands.push({
+      id: bands.length ? `auto-mrz-band-${bands.length}` : "auto-mrz-band",
+      x: 0,
+      y: y0 / working.height,
+      width: 1,
+      height: (y1 - y0) / working.height,
+      reason: "Possible machine-readable zone",
       autoDetected: true,
-    },
-  ];
+    });
+  }
+  return bands;
+}
+
+export function suggestMrzZonesInBrowser(image: HTMLImageElement, rotationDeg: number): RedactionRegion[] {
+  const sideways = rotationDeg % 180 !== 0;
+  const width = sideways ? image.naturalHeight : image.naturalWidth;
+  const height = sideways ? image.naturalWidth : image.naturalHeight;
+  const maxDim = Math.max(width, height) * Math.min(1, MRZ_WORKING_WIDTH / width);
+  const canvas = drawStampCanvas(image, rotationDeg, undefined, maxDim);
+  const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  return detectMrzZonesFromPixels(pixels.data, pixels.width, pixels.height);
 }
 
 /**
