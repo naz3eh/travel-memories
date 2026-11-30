@@ -14,10 +14,13 @@ const PUBLIC_DIR = path.join(process.cwd(), "public");
 let cachedAssets: {
   frauncesItalic: Buffer;
   frauncesBold: Buffer;
+  manropeRegular: Buffer;
   manropeSemiBold: Buffer;
   manropeBold: Buffer;
   plexMono: Buffer;
   stampWatermarks: string[];
+  realStamps: string[];
+  paperGrain: string;
   mascots: Record<string, string>;
 } | null = null;
 
@@ -31,15 +34,18 @@ function loadOgAssets() {
 
   const font = (name: string) => fs.readFileSync(path.join(PUBLIC_DIR, "fonts", "og", name));
 
-  const stampFiles = [
-    "01-japan.svg",
-    "02-portugal.svg",
-    "03-nepal.svg",
-    "05-iceland.svg",
-  ];
+  const stampFiles = ["02-portugal.svg", "03-nepal.svg"];
   const stampWatermarks = stampFiles.map((f) =>
     toSvgDataUri(path.join(PUBLIC_DIR, "assets", "stamps", f)),
   );
+
+  const ogDir = path.join(PUBLIC_DIR, "assets", "og");
+  const toDataUri = (file: string, mime: string) =>
+    `data:${mime};base64,${fs.readFileSync(path.join(ogDir, file)).toString("base64")}`;
+  const realStamps = ["japan-exit-real.jpg", "japan-entry-real.jpg"].map((f) =>
+    toDataUri(f, "image/jpeg"),
+  );
+  const paperGrain = toDataUri("paper-grain.png", "image/png");
 
   const mascotDir = path.join(PUBLIC_DIR, "assets", "mascots");
   const mascots: Record<string, string> = {};
@@ -53,10 +59,13 @@ function loadOgAssets() {
   cachedAssets = {
     frauncesItalic: font("fraunces-italic-500.ttf"),
     frauncesBold: font("fraunces-bold-700.ttf"),
+    manropeRegular: font("manrope-400.ttf"),
     manropeSemiBold: font("manrope-600.ttf"),
     manropeBold: font("manrope-700.ttf"),
     plexMono: font("ibm-plex-mono-400.ttf"),
     stampWatermarks,
+    realStamps,
+    paperGrain,
     mascots,
   };
   return cachedAssets;
@@ -102,11 +111,10 @@ export async function GET(request: Request) {
   const tagline = clampText(searchParams.get("tagline"), computed.travellerClass.oneLiner, 64);
   const visitedCount = clampNum(searchParams.get("countries"), computed.visitedCount, 250);
   const continentsCount = clampNum(searchParams.get("continents"), computed.continentsCount, 7);
-  const defaultRealStamps = passport.stamps.filter((s) => s.kind === "real").length;
   const realStampsCount = clampNum(
     searchParams.get("stamps"),
-    defaultRealStamps,
-    999,
+    computed.stampedCountriesCount,
+    250,
   );
   const totalPoints = clampNum(searchParams.get("points"), computed.total, 999999);
 
@@ -118,8 +126,8 @@ export async function GET(request: Request) {
   const isDemo = rawUser === "demo" || rawUser === "maya";
   const percentileLine =
     visitedCount > 0
-      ? `Top ${homePct}% in ${homeName} · Top ${worldPct}% worldwide`
-      : "First stamp ready · 0% of the world";
+      ? [`Top ${homePct}% in ${homeName}`, `Top ${worldPct}% worldwide`]
+      : ["First stamp ready", "0% of the world"];
 
   const assets = loadOgAssets();
   const mascotSrc = assets.mascots[classId] || assets.mascots["ink-collector"];
@@ -132,9 +140,325 @@ export async function GET(request: Request) {
   const { width, height } = dims[format];
   const isWide = format === "og";
   const isStory = format === "story";
-  const padX = isWide ? 56 : 68;
-  const padY = isWide ? 42 : isStory ? 84 : 60;
+  const sz = {
+    og: {
+      padX: 56, padY: 44, wordmark: 28, small: 11, className: 72, classWidth: 520,
+      tagline: 15, percentile: 34, score: 112, tier: 16, statNum: 30, statLabel: 11,
+      url: 15, mascot: 222,
+    },
+    square: {
+      padX: 64, padY: 60, wordmark: 32, small: 12, className: 82, classWidth: 520,
+      tagline: 17, percentile: 44, score: 116, tier: 19, statNum: 40, statLabel: 13,
+      url: 17, mascot: 262,
+    },
+    story: {
+      padX: 80, padY: 84, wordmark: 42, small: 15, className: 110, classWidth: 760,
+      tagline: 26, percentile: 62, score: 150, tier: 26, statNum: 54, statLabel: 17,
+      url: 24, mascot: 400,
+    },
+  }[format];
   const serialBadge = `${firstName.toUpperCase()} / ${String(visitedCount).padStart(3, "0")}`;
+  const ink = "#202D48";
+  const muted = "#6B7488";
+  const mono = {
+    display: "flex",
+    fontFamily: "IBMPlexMono",
+    fontSize: sz.small,
+    letterSpacing: "0.16em",
+    textTransform: "uppercase" as const,
+  };
+
+  const watermark = (
+    src: string,
+    w: number,
+    pos: Record<string, number>,
+    rotate: number,
+    opacity: number,
+  ) => (
+    <img
+      src={src}
+      alt=""
+      width={w}
+      height={w}
+      style={{
+        position: "absolute",
+        ...pos,
+        opacity,
+        objectFit: "contain",
+        transform: `rotate(${rotate}deg)`,
+      }}
+    />
+  );
+
+  const watermarks = isStory
+    ? [
+        watermark(assets.realStamps[0], 320, { top: 220, right: 110 }, 12, 0.1),
+        watermark(assets.realStamps[1], 340, { top: 880, left: 150 }, -14, 0.08),
+        watermark(assets.stampWatermarks[0], 260, { top: 600, right: 120 }, 10, 0.07),
+      ]
+    : isWide
+      ? [
+          watermark(assets.realStamps[0], 260, { top: 80, left: 150 }, -14, 0.09),
+          watermark(assets.stampWatermarks[0], 230, { top: 100, right: 150 }, 16, 0.09),
+        ]
+      : [
+          watermark(assets.realStamps[0], 270, { top: 140, left: 120 }, -14, 0.09),
+          watermark(assets.stampWatermarks[0], 250, { top: 190, right: 90 }, 16, 0.09),
+        ];
+
+  const wordmark = (
+    <div
+      style={{
+        display: "flex",
+        fontFamily: "FrauncesItalic",
+        fontStyle: "italic",
+        fontWeight: 500,
+        fontSize: sz.wordmark,
+        color: ink,
+        letterSpacing: "-0.02em",
+      }}
+    >
+      Travel Memories
+    </div>
+  );
+
+  const identity = (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: isStory ? "center" : "flex-start",
+        textAlign: isStory ? "center" : "left",
+        maxWidth: sz.classWidth,
+      }}
+    >
+      <div style={{ ...mono, color: "#BD503E" }}>{`${firstName.toUpperCase()}’S TRAVELLER CLASS`}</div>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: isStory ? "center" : "flex-start",
+          fontFamily: "FrauncesBold",
+          fontWeight: 700,
+          fontSize: sz.className,
+          lineHeight: 0.98,
+          letterSpacing: "-0.03em",
+          color: ink,
+          marginTop: isStory ? 28 : 16,
+        }}
+      >
+        {className}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          fontFamily: "Manrope",
+          fontWeight: 400,
+          fontSize: sz.tagline,
+          color: "#43516C",
+          marginTop: isStory ? 30 : 18,
+        }}
+      >
+        {tagline}
+      </div>
+    </div>
+  );
+
+  const mascot = (
+    <img
+      src={mascotSrc}
+      alt={className}
+      width={sz.mascot}
+      height={sz.mascot}
+      style={{ marginRight: isWide ? 54 : isStory ? 0 : 36 }}
+    />
+  );
+
+  const percentile = (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: isStory ? "column" : "row",
+        justifyContent: isWide ? "flex-start" : "center",
+        alignItems: "center",
+        width: "100%",
+        fontFamily: "Manrope",
+        fontWeight: 700,
+        fontSize: sz.percentile,
+        lineHeight: 1.2,
+        letterSpacing: "-0.025em",
+        color: ink,
+      }}
+    >
+      {isStory ? (
+        percentileLine.map((line) => (
+          <div key={line} style={{ display: "flex" }}>
+            {line}
+          </div>
+        ))
+      ) : (
+        `${percentileLine[0]} · ${percentileLine[1]}`
+      )}
+    </div>
+  );
+
+  const stat = (value: number, label: string) => (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: isWide ? "flex-start" : "center",
+        gap: isWide ? 4 : 8,
+        minWidth: isWide ? 76 : 0,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          fontFamily: "Manrope",
+          fontWeight: 600,
+          fontSize: sz.statNum,
+          letterSpacing: "-0.03em",
+          color: ink,
+        }}
+      >
+        {String(value)}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          fontFamily: "Manrope",
+          fontWeight: 400,
+          fontSize: sz.statLabel,
+          color: muted,
+        }}
+      >
+        {label}
+      </div>
+    </div>
+  );
+
+  const score = (
+    <div style={{ display: "flex", alignItems: "center", gap: isWide ? 16 : 24 }}>
+      <div
+        style={{
+          display: "flex",
+          fontFamily: "Manrope",
+          fontWeight: 600,
+          fontSize: sz.score,
+          lineHeight: 1,
+          letterSpacing: "-0.04em",
+          color: ink,
+        }}
+      >
+        {totalPoints.toLocaleString("en-US")}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: isStory ? 14 : 8 }}>
+        <div style={{ ...mono, color: "#5C6981", fontSize: Math.round(sz.small * 0.85) }}>
+          TRAVELLER SCORE
+        </div>
+        <div
+          style={{
+            display: "flex",
+            fontFamily: "Manrope",
+            fontWeight: 400,
+            fontSize: sz.tier,
+            color: "#2E3F66",
+          }}
+        >
+          {`${tier} class`}
+        </div>
+      </div>
+    </div>
+  );
+
+  const stats = (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: isWide ? "flex-end" : "space-between",
+        width: isWide ? "auto" : "100%",
+        padding: isWide ? 0 : isStory ? "0 40px" : "0 70px",
+        gap: isWide ? 44 : 0,
+        marginRight: isWide ? 18 : 0,
+      }}
+    >
+      {stat(visitedCount, "countries")}
+      {stat(continentsCount, "continents")}
+      {stat(realStampsCount, "real stamps")}
+    </div>
+  );
+
+  const url = (
+    <div style={{ display: "flex", fontFamily: "Manrope", fontWeight: 600, fontSize: sz.url, color: ink }}>
+      {`travelmemories.com/@${passport.profile.username}`}
+    </div>
+  );
+  const footerTag = (
+    <div style={{ ...mono, color: "#7C8699", fontSize: Math.round(sz.small * 0.85) }}>
+      {isDemo ? "DEMO RESULT" : visitedCount > 0 ? "EST. RANKING" : "TRAVEL PASSPORT"}
+    </div>
+  );
+  const divider = (
+    <div style={{ display: "flex", width: "100%", height: 1.5, backgroundColor: "rgba(184, 163, 137, 0.4)" }} />
+  );
+
+  const column = {
+    display: "flex",
+    flexDirection: "column" as const,
+    justifyContent: "space-between",
+    width: "100%",
+    height: "100%",
+  };
+  const body = isStory ? (
+    <div style={column}>
+      <div style={{ display: "flex", justifyContent: "center", width: "100%" }}>{wordmark}</div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: 44 }}>
+        {mascot}
+        {identity}
+      </div>
+      {percentile}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: 56 }}>
+        {divider}
+        {score}
+        {stats}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: 22 }}>
+        {url}
+        {footerTag}
+      </div>
+    </div>
+  ) : (
+    <div style={column}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+        {wordmark}
+        <div style={{ ...mono, color: "#52607A" }}>{serialBadge}</div>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+        {identity}
+        {mascot}
+      </div>
+      {percentile}
+      <div
+        style={{
+          display: "flex",
+          flexDirection: isWide ? "row" : "column",
+          justifyContent: "space-between",
+          alignItems: "center",
+          width: "100%",
+          gap: isWide ? 32 : 44,
+          borderTop: "1.5px solid rgba(184, 163, 137, 0.4)",
+          paddingTop: isWide ? 18 : 40,
+        }}
+      >
+        {score}
+        {stats}
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+        {url}
+        {footerTag}
+      </div>
+    </div>
+  );
 
   return new ImageResponse(
     (
@@ -146,401 +470,31 @@ export async function GET(request: Request) {
           flexDirection: "column",
           justifyContent: "space-between",
           backgroundColor: "#FCF5E8",
-          color: "#202D48",
-          padding: `${padY}px ${padX}px`,
+          backgroundImage: `url(${assets.paperGrain})`,
+          backgroundRepeat: "repeat",
+          backgroundSize: "200px 200px",
+          color: ink,
+          padding: `${sz.padY}px ${sz.padX}px`,
           border: "2px solid #E9DAC4",
           position: "relative",
           overflow: "hidden",
           fontFamily: "Manrope",
         }}
       >
-        {/* Faded stamp scatter watermarks on warm paper */}
-        <img
-          src={assets.stampWatermarks[0]}
-          alt=""
-          width={240}
-          height={240}
-          style={{
-            position: "absolute",
-            top: isWide ? 90 : 180,
-            left: isWide ? 140 : 90,
-            opacity: 0.085,
-            transform: "rotate(-15deg)",
-          }}
-        />
-        <img
-          src={assets.stampWatermarks[1]}
-          alt=""
-          width={230}
-          height={230}
-          style={{
-            position: "absolute",
-            top: isWide ? 120 : 210,
-            right: isWide ? 110 : 75,
-            opacity: 0.08,
-            transform: "rotate(14deg)",
-          }}
-        />
-        <img
-          src={assets.stampWatermarks[2]}
-          alt=""
-          width={200}
-          height={200}
-          style={{
-            position: "absolute",
-            bottom: isWide ? 95 : 220,
-            left: isWide ? 420 : 120,
-            opacity: 0.065,
-            transform: "rotate(11deg)",
-          }}
-        />
-        <img
-          src={assets.stampWatermarks[3]}
-          alt=""
-          width={210}
-          height={210}
-          style={{
-            position: "absolute",
-            bottom: isWide ? 85 : 250,
-            right: isWide ? 240 : 110,
-            opacity: 0.065,
-            transform: "rotate(-12deg)",
-          }}
-        />
-
-        {/* Top bar: Fraunces italic wordmark (plain text, no trailing dot) + serial */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            width: "100%",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              fontFamily: "FrauncesItalic",
-              fontStyle: "italic",
-              fontWeight: 500,
-              fontSize: isWide ? 28 : 34,
-              color: "#202D48",
-              letterSpacing: "-0.02em",
-            }}
-          >
-            Travel Memories
-          </div>
-          <div
-            style={{
-              display: "flex",
-              fontFamily: "IBMPlexMono",
-              fontSize: isWide ? 15 : 18,
-              letterSpacing: "0.14em",
-              color: "#52607A",
-            }}
-          >
-            {serialBadge}
-          </div>
-        </div>
-
-        {/* Main Identity + Mascot */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: isStory ? "column" : "row",
-            justifyContent: "space-between",
-            alignItems: isStory ? "center" : "center",
-            gap: isStory ? 44 : 28,
-            width: "100%",
-            marginTop: isWide ? 8 : 20,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: isStory ? "center" : "flex-start",
-              textAlign: isStory ? "center" : "left",
-              maxWidth: isWide ? 740 : isStory ? 920 : 610,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                fontFamily: "IBMPlexMono",
-                fontSize: isWide ? 14 : 18,
-                letterSpacing: "0.16em",
-                color: "#BD503E",
-                textTransform: "uppercase",
-              }}
-            >
-              {`${firstName.toUpperCase()}’S TRAVELLER CLASS`}
-            </div>
-            <div
-              style={{
-                display: "flex",
-                fontFamily: "FrauncesBold",
-                fontWeight: 700,
-                fontSize: isWide ? 76 : isStory ? 92 : 76,
-                lineHeight: 0.98,
-                letterSpacing: "-0.035em",
-                color: "#202D48",
-                marginTop: 14,
-              }}
-            >
-              {className}
-            </div>
-            <div
-              style={{
-                display: "flex",
-                fontFamily: "Manrope",
-                fontWeight: 600,
-                fontSize: isWide ? 20 : 26,
-                color: "#43516C",
-                marginTop: 16,
-              }}
-            >
-              {tagline}
-            </div>
-          </div>
-
-          <img
-            src={mascotSrc}
-            alt={className}
-            width={isWide ? 225 : isStory ? 340 : 270}
-            height={isWide ? 225 : isStory ? 340 : 270}
-          />
-        </div>
-
-        {/* Prominent Percentile Row */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: isWide ? "flex-start" : "center",
-            alignItems: "center",
-            width: "100%",
-            marginTop: isWide ? 10 : 24,
-            fontFamily: "Manrope",
-            fontWeight: 700,
-            fontSize: isWide ? 34 : isStory ? 44 : 38,
-            letterSpacing: "-0.025em",
-            color: "#202D48",
-          }}
-        >
-          {percentileLine}
-        </div>
-
-        {/* Divider + Score & Three Stats */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: isWide ? "row" : "column",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: isWide ? 32 : 36,
-            borderTop: "1.5px solid rgba(184, 163, 137, 0.4)",
-            paddingTop: isWide ? 22 : 36,
-            width: "100%",
-          }}
-        >
-          {/* Score + Tier */}
-          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-            <div
-              style={{
-                display: "flex",
-                fontFamily: "Manrope",
-                fontWeight: 700,
-                fontSize: isWide ? 82 : isStory ? 116 : 96,
-                lineHeight: 0.95,
-                letterSpacing: "-0.045em",
-                color: "#202D48",
-              }}
-            >
-              {totalPoints.toLocaleString("en-US")}
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div
-                style={{
-                  display: "flex",
-                  fontFamily: "IBMPlexMono",
-                  fontSize: isWide ? 12 : 15,
-                  letterSpacing: "0.14em",
-                  color: "#5C6981",
-                  textTransform: "uppercase",
-                }}
-              >
-                TRAVELLER SCORE
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  fontFamily: "Manrope",
-                  fontWeight: 600,
-                  fontSize: isWide ? 22 : 28,
-                  color: "#202D48",
-                }}
-              >
-                {`${tier} class`}
-              </div>
-            </div>
-          </div>
-
-          {/* Three Stats */}
-          <div
-            style={{
-              display: "flex",
-              justifyContent: isWide ? "flex-end" : "space-around",
-              width: isWide ? "auto" : "100%",
-              gap: isWide ? 48 : 36,
-            }}
-          >
-            <div style={{ display: "flex", flexDirection: "column", alignItems: isWide ? "flex-start" : "center" }}>
-              <div
-                style={{
-                  display: "flex",
-                  fontFamily: "Manrope",
-                  fontWeight: 700,
-                  fontSize: isWide ? 38 : 48,
-                  color: "#202D48",
-                }}
-              >
-                {String(visitedCount)}
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  fontFamily: "Manrope",
-                  fontWeight: 600,
-                  fontSize: isWide ? 14 : 18,
-                  color: "#5C6981",
-                }}
-              >
-                countries
-              </div>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", alignItems: isWide ? "flex-start" : "center" }}>
-              <div
-                style={{
-                  display: "flex",
-                  fontFamily: "Manrope",
-                  fontWeight: 700,
-                  fontSize: isWide ? 38 : 48,
-                  color: "#202D48",
-                }}
-              >
-                {String(continentsCount)}
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  fontFamily: "Manrope",
-                  fontWeight: 600,
-                  fontSize: isWide ? 14 : 18,
-                  color: "#5C6981",
-                }}
-              >
-                continents
-              </div>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", alignItems: isWide ? "flex-start" : "center" }}>
-              <div
-                style={{
-                  display: "flex",
-                  fontFamily: "Manrope",
-                  fontWeight: 700,
-                  fontSize: isWide ? 38 : 48,
-                  color: "#202D48",
-                }}
-              >
-                {String(realStampsCount)}
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  fontFamily: "Manrope",
-                  fontWeight: 600,
-                  fontSize: isWide ? 14 : 18,
-                  color: "#5C6981",
-                }}
-              >
-                real stamps
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            width: "100%",
-            paddingTop: isWide ? 10 : 18,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              fontFamily: "Manrope",
-              fontWeight: 700,
-              fontSize: isWide ? 18 : 22,
-              color: "#202D48",
-            }}
-          >
-            {`travelmemories.com/@${passport.profile.username}`}
-          </div>
-          <div
-            style={{
-              display: "flex",
-              fontFamily: "IBMPlexMono",
-              fontSize: isWide ? 13 : 16,
-              letterSpacing: "0.14em",
-              color: "#7C8699",
-              textTransform: "uppercase",
-            }}
-          >
-            {isDemo ? "DEMO RESULT" : visitedCount > 0 ? "EST. RANKING" : "TRAVEL PASSPORT"}
-          </div>
-        </div>
+        {watermarks}
+        {body}
       </div>
     ),
     {
       width,
       height,
       fonts: [
-        {
-          name: "FrauncesItalic",
-          data: assets.frauncesItalic,
-          style: "italic",
-          weight: 500,
-        },
-        {
-          name: "FrauncesBold",
-          data: assets.frauncesBold,
-          style: "normal",
-          weight: 700,
-        },
-        {
-          name: "Manrope",
-          data: assets.manropeSemiBold,
-          style: "normal",
-          weight: 600,
-        },
-        {
-          name: "Manrope",
-          data: assets.manropeBold,
-          style: "normal",
-          weight: 700,
-        },
-        {
-          name: "IBMPlexMono",
-          data: assets.plexMono,
-          style: "normal",
-          weight: 400,
-        },
+        { name: "FrauncesItalic", data: assets.frauncesItalic, style: "italic", weight: 500 },
+        { name: "FrauncesBold", data: assets.frauncesBold, style: "normal", weight: 700 },
+        { name: "Manrope", data: assets.manropeRegular, style: "normal", weight: 400 },
+        { name: "Manrope", data: assets.manropeSemiBold, style: "normal", weight: 600 },
+        { name: "Manrope", data: assets.manropeBold, style: "normal", weight: 700 },
+        { name: "IBMPlexMono", data: assets.plexMono, style: "normal", weight: 400 },
       ],
     },
   );
