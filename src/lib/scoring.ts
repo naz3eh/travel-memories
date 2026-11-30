@@ -216,10 +216,10 @@ export function calculateTravellerScore(
     0,
   );
 
-  // 3. Ink points: per country with >=1 real stamp: +50% of country pts (+75% if inkVerified)
+  // 3. Ink points: per country with >=1 real stamp photo: +50% of country pts (+75% if inkVerified)
   const realStampByCountry = new Map<string, { verified: boolean }>();
   for (const stamp of stamps) {
-    if (stamp.kind !== "real") continue;
+    if (stamp.kind !== "real" || !stamp.redactedImageUrl) continue;
     const code = stamp.countryCode.toUpperCase();
     if (!uniqueVisited.has(code)) continue;
     const prev = realStampByCountry.get(code);
@@ -287,8 +287,32 @@ export function calculateTravellerScore(
     const d = Date.parse(l.departureDate);
     return !Number.isNaN(d) && d >= threeYearsAgo.getTime();
   });
-  const shortHaulLast12m = flightsLast12m.filter((l) => l.distanceKm > 0 && l.distanceKm < 1500);
-  const shortHaulRoundTrips = Math.floor(shortHaulLast12m.length / 2);
+  const shortHaulLast12m = flightsLast12m
+    .filter((l) => l.distanceKm > 0 && l.distanceKm < 1500)
+    .sort((a, b) => Date.parse(a.departureDate) - Date.parse(b.departureDate));
+  // Pair actual outbound (A -> B) and return (B -> A) legs within 14 days
+  const usedShortHaul = new Set<number>();
+  let shortHaulRoundTrips = 0;
+  for (let i = 0; i < shortHaulLast12m.length; i++) {
+    if (usedShortHaul.has(i)) continue;
+    const out = shortHaulLast12m[i];
+    const outTime = Date.parse(out.departureDate);
+    for (let j = i + 1; j < shortHaulLast12m.length; j++) {
+      if (usedShortHaul.has(j)) continue;
+      const ret = shortHaulLast12m[j];
+      const retTime = Date.parse(ret.departureDate);
+      if (retTime - outTime > 14 * 24 * 60 * 60 * 1000) break;
+      if (
+        ret.originCode.toUpperCase() === out.destinationCode.toUpperCase() &&
+        ret.destinationCode.toUpperCase() === out.originCode.toUpperCase()
+      ) {
+        usedShortHaul.add(i);
+        usedShortHaul.add(j);
+        shortHaulRoundTrips += 1;
+        break;
+      }
+    }
+  }
   const avgFlightKm = totalFlights > 0 ? totalFlightKm / totalFlights : 0;
   const earthLaps = totalFlightKm / EARTH_CIRCUMFERENCE_KM;
   const stampedRatio = visitedCount > 0 ? stampedCountriesCount / visitedCount : 0;
@@ -396,17 +420,7 @@ export function calculateTravellerScore(
     });
   }
 
-  // 10. The Globetrotter (fallback specialist)
-  if (visitedCount >= 25 && continentsCount >= 4) {
-    candidates.push({
-      id: "globetrotter",
-      strength: Math.min(visitedCount / 25, continentsCount / 4),
-      reason: `Because you explored ${visitedCount} countries across ${continentsCount} continents.`,
-      order: 10,
-    });
-  }
-
-  // Sort by highest strength, then class order
+  // Sort earned specialist classes (1-9) by highest strength, then class order
   candidates.sort((a, b) => {
     if (b.strength !== a.strength) return b.strength - a.strength;
     return a.order - b.order;
@@ -421,7 +435,12 @@ export function calculateTravellerScore(
     classReason = candidates[0].reason;
     if (candidates.length > 1) {
       runnerUp = CLASS_BY_ID[candidates[1].id];
+    } else if (visitedCount >= 25 && continentsCount >= 4) {
+      runnerUp = CLASS_BY_ID["globetrotter"];
     }
+  } else if (visitedCount >= 25 && continentsCount >= 4) {
+    primary = CLASS_BY_ID["globetrotter"];
+    classReason = `Because you explored ${visitedCount} countries across ${continentsCount} continents.`;
   } else if (nonHomeCount >= 3) {
     primary = CLASS_BY_ID["wanderer"];
     classReason = `Because you have explored ${nonHomeCount} countries beyond home.`;

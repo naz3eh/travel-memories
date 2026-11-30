@@ -78,4 +78,48 @@ describe("Traveller Score & Class engine", () => {
     expect(getCabinTier(8200, 7).tier).toBe("Orbit");
     expect(getCabinTier(8200, 6).tier).toBe("Private Jet");
   });
+
+  it("does not award Ink points for photo-free real stamps", () => {
+    const data: TravellerPassportData = {
+      profile: { ...DEMO_SAM_DATA.profile, homeCountryCode: "US" },
+      visitedCountries: [
+        { countryCode: "US", status: "visited" },
+        { countryCode: "JP", status: "visited" },
+      ],
+      stamps: [{ id: "no-photo", countryCode: "JP", kind: "real", direction: "entry", portOfEntry: "NRT" }],
+      memories: [],
+      legs: [],
+      landBorders: [],
+    };
+    const result = calculateTravellerScore(data);
+    expect(result.inkPoints).toBe(0);
+    expect(result.stampedCountriesCount).toBe(0);
+  });
+
+  it("does not count one-way short-haul flights as round trips for The Weekend Escapist", () => {
+    const oneWays = Array.from({ length: 16 }, (_, i) => ({
+      id: `ow-${i}`,
+      mode: "flight" as const,
+      originCode: "LHR",
+      destinationCode: "CDG",
+      distanceKm: 344,
+      departureDate: `2025-${String((i % 10) + 1).padStart(2, "0")}-05`,
+      source: "manual" as const,
+    }));
+    const data: TravellerPassportData = {
+      profile: { ...DEMO_SAM_DATA.profile, homeCountryCode: "GB" },
+      visitedCountries: [
+        { countryCode: "GB", status: "visited" },
+        { countryCode: "FR", status: "visited" },
+        { countryCode: "DE", status: "visited" },
+        { countryCode: "IT", status: "visited" },
+      ],
+      stamps: [],
+      memories: [],
+      legs: oneWays,
+      landBorders: [],
+    };
+    const result = calculateTravellerScore(data, new Date("2025-11-30T00:00:00Z"));
+    expect(result.travellerClass.id).not.toBe("weekend-escapist");
+  });
 });
