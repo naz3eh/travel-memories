@@ -96,7 +96,7 @@ body {
   font-family: var(--font-display);
   font-style: italic;
   font-weight: 500;
-  font-variation-settings: "SOFT" 100, "WONK" 0;
+  font-variation-settings: "SOFT" 100, "WONK" 0, "opsz" 24;
   letter-spacing: -0.02em;
 }
 

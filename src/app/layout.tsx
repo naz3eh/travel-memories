@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { PassportProvider } from "@/lib/passport-store";
+import { SiteHeader } from "@/components/SiteHeader";
+import { SiteFooter } from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Travel Memories — Create memories. Collect stamps.",
@@ -17,7 +20,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className="min-h-screen antialiased flex flex-col">
+        <PassportProvider>
+          <SiteHeader />
+          <div className="flex-1">{children}</div>
+          <SiteFooter />
+        </PassportProvider>
+      </body>
     </html>
   );
 }
