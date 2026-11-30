@@ -119,6 +119,7 @@ export function StampUploadStudio({
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!imageSrc) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
     const pt = getNormalizedPoint(e);
     setDrawingStart(pt);
     setDraftRegion({ id: `red-${Date.now()}`, x: pt.x, y: pt.y, width: 0, height: 0 });
@@ -156,10 +157,14 @@ export function StampUploadStudio({
     if (!imageSrc || !imgRef.current || !privacyConfirmed) return;
     setSaving(true);
     try {
+      const effectiveRegions =
+        draftRegion && draftRegion.width > 0.015 && draftRegion.height > 0.015
+          ? [...regions, draftRegion]
+          : regions;
       const processed = await processStampImageInBrowser(imgRef.current, {
         rotationDeg,
         removeBackground: cleanBg,
-        redactions: regions,
+        redactions: effectiveRegions,
         redactionMode,
       });
 
@@ -256,7 +261,8 @@ export function StampUploadStudio({
                     onPointerDown={onPointerDown}
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
-                    className="relative inline-block cursor-crosshair select-none leading-none"
+                    onPointerCancel={onPointerUp}
+                    className="relative inline-block cursor-crosshair select-none leading-none touch-none"
                   >
                     <img
                       ref={imgRef}
