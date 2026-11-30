@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyBackgroundCleanup,
+  applyPixelRedaction,
+  detectMrzZonesFromPixels,
+  detectSensitiveTextPatterns,
+  stripExifFromJpegBytes,
+} from "../stamp-privacy";
+
+describe("Stamp privacy & pixel redaction pipeline", () => {
+  it("bakes irreversible mosaic redaction directly into RGBA pixels", () => {
+    const width = 40;
+    const height = 40;
+    const rgba = new Uint8ClampedArray(width * height * 4);
+    // Draw a crisp high-contrast alternating checkerboard in the sensitive region (top-left 20x20)
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = (y * width + x) * 4;
+        const isBlack = (x + y) % 2 === 0;
+        const val = isBlack ? 10 : 240;
+        rgba[idx] = val;
+        rgba[idx + 1] = val;
+        rgba[idx + 2] = val;
+        rgba[idx + 3] = 255;
+      }
+    }
+
+    const redacted = applyPixelRedaction(
+      rgba,
+      width,
+      height,
+      [{ id: "r1", x: 0, y: 0, width: 0.5, height: 0.5 }],
+      "mosaic",
+      10,
+    );
+
+    // Inside redacted block (0..9, 0..9), all pixels should be averaged to ~125 (destroying original text detail)
+    expect(redacted[0]).toBeGreaterThan(100);
+    expect(redacted[0]).toBeLessThan(150);
+    expect(redacted[0]).toBe(redacted[4]);
+
+    // Outside redacted region (x=30, y=30), original pixel remains untouched
+    const outsideIdx = (30 * width + 30) * 4;
+    expect(redacted[outsideIdx]).toBe(rgba[outsideIdx]);
+  });
+
+  it("supports solid warm-paper redaction bars", () => {
+    const rgba = new Uint8ClampedArray(10 * 10 * 4).fill(20);
+    const redacted = applyPixelRedaction(
+      rgba,
+      10,
+      10,
+      [{ id: "s1", x: 0, y: 0.5, width: 1, height: 0.5 }],
+      "solid",
+    );
+    const bottomIdx = (7 * 10 + 5) * 4;
+    expect(redacted[bottomIdx]).toBe(239);
+    expect(redacted[bottomIdx + 1]).toBe(229);
+    expect(redacted[bottomIdx + 2]).toBe(214);
+    expect(redacted[bottomIdx + 3]).toBe(255);
+  });
+
+  it("clears pale neutral paper while preserving colored stamp ink", () => {
+    // Pixel 0: pale cream paper (245, 240, 232, 255)
+    // Pixel 1: red stamp ink (175, 45, 40, 255)
+    const rgba = new Uint8ClampedArray([245, 240, 232, 255, 175, 45, 40, 255]);
+    const cleaned = applyBackgroundCleanup(rgba, 212);
+    expect(cleaned[3]).toBe(0); // paper cleared
+    expect(cleaned[7]).toBe(255); // ink preserved
+  });
+
+  it("detects synthetic MRZ dark text bands at the bottom of a passport page", () => {
+    const width = 120;
+    const height = 100;
+    const rgba = new Uint8ClampedArray(width * height * 4).fill(245);
+    // Paint two dense alternating monospace character bands at rows 80..85 and 89..94
+    for (const row of [80, 81, 82, 83, 84, 89, 90, 91, 92, 93]) {
+      for (let x = 4; x < width - 4; x++) {
+        const idx = (row * width + x) * 4;
+        const dark = x % 3 === 0;
+        const v = dark ? 25 : 240;
+        rgba[idx] = v;
+        rgba[idx + 1] = v;
+        rgba[idx + 2] = v;
+        rgba[idx + 3] = 255;
+      }
+    }
+
+    const zones = detectMrzZonesFromPixels(rgba, width, height);
+    expect(zones).toHaveLength(1);
+    expect(zones[0].autoDetected).toBe(true);
+    expect(zones[0].y).toBeGreaterThan(0.7);
+    expect(zones[0].height).toBeGreaterThan(0.08);
+  });
+
+  it("detects MRZ chevrons and passport numbers in text", () => {
+    const mrzWarnings = detectSensitiveTextPatterns("P<INDRIVERS<<SAM<<<<<<<<<<<<<<");
+    expect(mrzWarnings.length).toBeGreaterThan(0);
+
+    const numWarnings = detectSensitiveTextPatterns("Passport Z4829103 issued");
+    expect(numWarnings.some((w) => w.includes("passport number"))).toBe(true);
+
+    expect(detectSensitiveTextPatterns("Kyoto cedar lanterns")).toHaveLength(0);
+  });
+
+  it("strips EXIF APP1 and COM segments from JPEG bytes while keeping SOI + SOS payload", () => {
+    // Construct a minimal synthetic JPEG:
+    // SOI (FF D8) + APP1 EXIF (FF E1, len 00 08, "Exif\0\0") + COM (FF FE, len 00 05, "GPS") + SOS (FF DA, data) + EOI (FF D9)
+    const jpeg = new Uint8Array([
+      0xff, 0xd8,
+      0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00,
+      0xff, 0xfe, 0x00, 0x05, 0x47, 0x50, 0x53,
+      0xff, 0xda, 0x01, 0x02, 0x03,
+      0xff, 0xd9,
+    ]);
+
+    const stripped = stripExifFromJpegBytes(jpeg);
+    expect(stripped[0]).toBe(0xff);
+    expect(stripped[1]).toBe(0xd8);
+    // APP1 (0xE1) and COM (0xFE) must be gone
+    expect(stripped).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0x01, 0x02, 0x03, 0xff, 0xd9]));
+  });
+});
