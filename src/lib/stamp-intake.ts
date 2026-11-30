@@ -1,7 +1,7 @@
 export const STAMP_PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
 export const STAMP_PHOTO_MAX_BYTES = 25 * 1024 * 1024;
 export const STAMP_PHOTO_READ_ERROR =
-  "We couldn't read this photo. Try a JPEG, PNG or WebP — on iPhone, set Camera > Formats to Most Compatible or export as JPEG.";
+  "We couldn't read this photo. Try a JPEG, PNG or WebP. On iPhone, set Camera > Formats to Most Compatible or export as JPEG.";
 
 export function validateStampPhoto(file: Pick<File, "type" | "name" | "size">): string | null {
   if (file.size > STAMP_PHOTO_MAX_BYTES) return "This photo is over 25 MB. Choose a smaller photo and try again.";

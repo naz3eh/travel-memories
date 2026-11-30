@@ -99,7 +99,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     } catch {
       if (reportError) {
         setStorageError(
-          "Browser storage is full — this photo or edit could not be saved. Try a smaller image.",
+          "Browser storage is full, so this photo or edit couldn't be saved. Try a smaller image.",
         );
       }
       return false;
