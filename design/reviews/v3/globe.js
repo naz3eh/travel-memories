@@ -22,23 +22,35 @@ export async function mountGlobe(host) {
   scene.add(new T.AmbientLight(0xadc8e5,2.1));const sun=new T.DirectionalLight(0xfff2df,2.6);sun.position.set(-3,3,5);scene.add(sun);
   const atmosphere=new T.ShaderMaterial({
     vertexShader:'varying vec3 n; varying vec3 v; void main(){vec4 p=modelViewMatrix*vec4(position,1.0);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
-    fragmentShader:'varying vec3 n; varying vec3 v; void main(){float a=pow(1.0-max(0.0,dot(n,v)),3.3);gl_FragColor=vec4(0.28,0.62,0.95,a*0.52);}',
-    transparent:true,blending:T.AdditiveBlending,depthWrite:false
+    fragmentShader:'varying vec3 n; varying vec3 v; void main(){float a=pow(1.0-max(0.0,dot(normalize(n),normalize(v))),3.3);gl_FragColor=vec4(0.77,0.85,0.90,a*0.18);}',
+    transparent:true,blending:T.NormalBlending,depthWrite:false
   });
-  globe.add(new T.Mesh(new T.SphereGeometry(1.035,48,32),atmosphere));
+  globe.add(new T.Mesh(new T.SphereGeometry(1.025,48,32),atmosphere));
   const point=(lat,lon)=>{const a=lat*Math.PI/180,b=lon*Math.PI/180;return new T.Vector3(Math.cos(a)*Math.cos(b),Math.sin(a),-Math.cos(a)*Math.sin(b));};
   const places=[[19.08,72.88],[35.68,139.69],[51.51,-.12],[40.71,-74],[1.35,103.82],[-22.91,-43.17],[48.85,2.35],[-1.29,36.82]];
   const routes=[[0,1],[0,2],[2,3],[0,4],[3,5],[2,6],[0,7]];
-  for(const [i,j] of routes){const a=point(...places[i]),b=point(...places[j]);const pts=[];for(let s=0;s<=48;s++){const t=s/48;pts.push(a.clone().lerp(b,t).normalize().multiplyScalar(1.012+.25*Math.sin(Math.PI*t)));}
+  const routeMeshes=[],markers=[];
+  for(const [i,j] of routes){const a=point(...places[i]),b=point(...places[j]),height=Math.min(.1,a.angleTo(b)*.08);const pts=[];for(let s=0;s<=48;s++){const t=s/48;pts.push(a.clone().lerp(b,t).normalize().multiplyScalar(1.006+height*Math.sin(Math.PI*t)));}
     const curve=new T.CatmullRomCurve3(pts);const geom=new T.TubeGeometry(curve,48,.0026,4,false);
-    globe.add(new T.Mesh(geom,new T.MeshBasicMaterial({color:0xffc3a6,transparent:true,opacity:.95})));
-    globe.add(new T.Mesh(new T.TubeGeometry(curve,48,.008,4,false),new T.MeshBasicMaterial({color:0xe8b7a5,transparent:true,opacity:.12,blending:T.AdditiveBlending,depthWrite:false})));
+    const line=new T.Mesh(geom,new T.MeshBasicMaterial({color:0xe9b298,transparent:true,opacity:.95}));
+    const glow=new T.Mesh(new T.TubeGeometry(curve,48,.007,4,false),new T.MeshBasicMaterial({color:0xe8b7a5,transparent:true,opacity:.09,depthWrite:false}));
+    globe.add(line,glow);routeMeshes.push({a,b,line,glow});
   }
-  for(const coords of places){const dot=new T.Mesh(new T.SphereGeometry(.012,10,6),new T.MeshBasicMaterial({color:0xffe4c9}));dot.position.copy(point(...coords).multiplyScalar(1.014));globe.add(dot);}
+  for(const coords of places){const normal=point(...coords),dot=new T.Mesh(new T.SphereGeometry(.012,10,6),new T.MeshBasicMaterial({color:0xffe4c9}));dot.position.copy(normal).multiplyScalar(1.006);globe.add(dot);markers.push({normal,dot});}
   host.append(renderer.domElement);host.dataset.mode='webgl';
-  const resize=()=>{const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.render(scene,camera);};
+  const localCamera=new T.Vector3();
+  const draw=()=>{
+    globe.worldToLocal(localCamera.copy(camera.position));
+    // On a unit sphere, p · camera > 1 means the surface point faces this
+    // perspective camera. Fade the whole route before either root disappears,
+    // rather than leaving an elevated fragment floating beyond the limb.
+    for(const {a,b,line,glow} of routeMeshes){const alpha=T.MathUtils.smoothstep(Math.min(a.dot(localCamera),b.dot(localCamera))-1,.03,.55);line.visible=glow.visible=alpha>0;line.material.opacity=.95*alpha;glow.material.opacity=.09*alpha;}
+    for(const {normal,dot} of markers)dot.visible=normal.dot(localCamera)>1;
+    renderer.render(scene,camera);
+  };
+  const resize=()=>{const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();draw();};
   const ro=new ResizeObserver(resize);ro.observe(host);resize();
-  const tick=time=>{if(!active)return;frame=requestAnimationFrame(tick);if(!visible||document.hidden||paused||media.matches||time-last<33)return;const dt=Math.min(time-last,70);last=time;globe.rotation.y+=dt*.000035;renderer.render(scene,camera);};frame=requestAnimationFrame(tick);
+  const tick=time=>{if(!active)return;frame=requestAnimationFrame(tick);if(!visible||document.hidden||paused||media.matches||time-last<33)return;const dt=Math.min(time-last,70);last=time;globe.rotation.y+=dt*.000035;draw();};frame=requestAnimationFrame(tick);
   const io=new IntersectionObserver(e=>{visible=e[0].isIntersecting;last=performance.now();});io.observe(host);
   const setPaused=()=>{paused=!paused;if(button){button.textContent=paused?'Resume globe':'Pause globe';button.setAttribute('aria-pressed',String(paused));}};
   button?.addEventListener('click',setPaused);

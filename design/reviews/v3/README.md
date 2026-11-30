@@ -1,6 +1,6 @@
 # Travel Memories V3 design review
 
-Static, responsive design study; **not production application code**. V1 and V2 are preserved. Explicit design approval is still required before production.
+Static, responsive design study; **not production application code**. V1 and V2 are preserved. Nazeeh approved the core V3 direction. Final header selection and the native Figma handoff remain; Phase 2 is a separate build session.
 
 ```sh
 npm ci

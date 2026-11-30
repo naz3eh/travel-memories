@@ -2,7 +2,7 @@
 
 ## Current: V3 revisions
 
-Nazeeh requested another revision, not production approval. The [V3 design specification](design/reviews/v3/docs/DESIGN.md) records three font pairings, five hero taglines, the memories-first landing, original NASA-textured earth, updated cards, class rarity treatments and the passport exploration/recommendation. V1/V2 source and previews remain unchanged. Native editable Auto Layout frames are still pending restored Figma access; an SVG fallback does not satisfy this request. Production remains gated on explicit V3 approval.
+Nazeeh approved the core V3 direction and requested final refinements plus three text-only header choices. The [V3 design specification](design/reviews/v3/docs/DESIGN.md) records three font pairings, five hero taglines, the memories-first landing, original NASA-textured earth, updated cards, class rarity treatments and the passport exploration/recommendation. V1/V2 source and previews remain unchanged. Native editable Auto Layout frames are still pending restored Figma access; an SVG fallback does not satisfy this request. Phase 2 follows the final header choice in a separate build session.
 
 ## Archived: V2 design approval study
 

@@ -7,7 +7,7 @@ New Higgsfield jobs: **0**. Cumulative successful jobs: **0**. Cumulative genera
 - Source: [NASA Blue Marble Next Generation, base topography/bathymetry](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/).
 - Exact source: [July 2004, 5400×2700 JPEG](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/july/world.topo.bathy.200407.3x5400x2700.jpg).
 - Credit: NASA Earth Observatory / Blue Marble Next Generation. The published NASA texture has no third-party copyright restriction on its source page. NASA-created media are generally not subject to copyright in the United States; use follows [NASA’s images/media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/), with acknowledgement and no endorsement claim. No NASA insignia, logo or identifier is used.
-- Changes: resized to 2048×1024 JPEG and 1024×512 WebP; an original orthographic still, lighting and route overlay were made from that source. Original three.js geometry, atmosphere and routes. No Flighty imagery/assets.
+- Changes: resized to 2048×1024 JPEG and 1024×512 WebP; an original still render, lighting and route overlay were made from that source. Original three.js geometry, atmosphere and routes. No Flighty imagery/assets.
 - The old `eoimages.gsfc.nasa.gov` download stalled; the current official `assets.science.nasa.gov` URL above worked. The Wikimedia/three.js-example alternatives investigated were **not** used.
 
 ## Reference stamp photographs
@@ -30,9 +30,11 @@ Fraunces, Manrope, IBM Plex Mono, Public Sans, Space Mono, Bricolage Grotesque, 
 
 - [three.js](https://threejs.org/), pinned 0.180.0, MIT. Local build copies browser modules; licence included. No paid rendering service.
 - [StPageFlip](https://github.com/Nodlik/StPageFlip), pinned 2.0.7, MIT. Used for the interactive page curl; licence included. Narrowly checked local build patches cancel its render loop, remove resize listeners on destroy and position the Previous turn at the actual book corner. Upstream 2.0.7 leaves its RAF loop running, and its fixed x=10 Previous target fails the corner-only gate for portrait pages. Node regression checks exercise the real library corner gate and render-loop cancellation.
-- Original supplied twelve-stamp kit: clearly marked illustrated / TM, no government seals, coats of arms or official security marks. Parameter/motion spec remains in the preserved kit.
+- Original supplied twelve-stamp kit: V3 derivatives clearly marked ILLUSTRATED, with the former / TM label removed, no government seals, coats of arms or official security marks. Parameter/motion spec remains in the preserved kit.
 - Twelve original V2 mascot studies are reused. Faces were added to Window Seat and Globetrotter; all use the same circular sky backdrop, ink line and soft blush language.
-- Paper grain and Travel Memories `tm` wordmark/cover treatment are original. The generic cover explicitly says it is not a travel document and does not imitate any country’s passport.
+- Paper grain and the generic globe-line cover illustration are original. The plain text wordmark uses the licensed typefaces below; no `tm` badge remains. The generic cover explicitly says it is not a travel document and does not imitate any country’s passport.
 - Flighty landing and [Flighty Passport](https://flighty.com/passport) were studied for hierarchy, pacing and personal-keepsake framing only. No Flighty screenshot, texture, shader, illustration, layout or copy is embedded in product assets or exports. Working research captures are outside the repository.
 
 The sample `travelmemories.com/@sam` address is mock copy, not a purchased domain or real profile. Percentiles, scores, rarity distributions and leaderboard people are demo values.
+
+- Final header study adds self-hosted Fraunces 400 italic from the official Google Fonts CSS endpoint, under its existing OFL licence. Bricolage, Manrope and IBM Plex Mono reuse the documented licensed fonts.

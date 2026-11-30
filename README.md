@@ -1,6 +1,6 @@
 # Travel Memories
 
-Design-only Phase 0–V3 review package. **No production app code yet: V3 revisions are in progress and need Nazeeh's explicit approval.** Real immigration-stamp memories lead the product; illustrations are original travel art, never official records.
+Design-only Phase 0–V3 review package. **No production app code yet. Nazeeh approved the core V3 direction; final header selection, refinements and native Figma delivery are the remaining design handoff. Phase 2 belongs to a separate build session.** Real immigration-stamp memories lead the product; illustrations are original travel art, never official records.
 
 ## Review
 

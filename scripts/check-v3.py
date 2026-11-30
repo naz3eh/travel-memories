@@ -17,6 +17,8 @@ for cls in classes:
 metadata = json.loads((REVIEW / 'stamp-metadata.json').read_text())
 for path in (REVIEW / 'assets/stamps').glob('*.svg'):
     text = ' '.join(ET.parse(path).getroot().itertext())
+    assert 'ILLUSTRATED / TM' not in text
+    assert any(e.get('aria-label') == 'ILLUSTRATED' for e in ET.parse(path).getroot().iter()), path
     printed_date = re.search(r'\b\d{2} [A-Z]{3} (20\d{2})\b', text)
     assert printed_date, path
     assert metadata[path.name]['date'] == printed_date.group(0), path

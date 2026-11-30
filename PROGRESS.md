@@ -1,3 +1,11 @@
+## V3 approved direction — final refinements
+
+Nazeeh approved the core design. Three text-only header options are with him; final selection and native editable Auto Layout frames remain. Phase 2 belongs to a separate build session, not this design review.
+
+The final pass removes every `tm` badge and illustrated-stamp `/ TM` label, improves route anchoring/atmosphere and percentile emphasis, and unifies passport paper with mixed real/illustrated spreads. Mobile backward-turn regression is fixed in the pinned page-flip build and covered by a Node regression check; a fresh recorded UI pass is still outstanding.
+
+---
+
 # Progress
 
 ## Current — V3 design revision, not production approval

@@ -1,6 +1,6 @@
 # Travel Memories — V3 design review
 
-**Design study only. V3 needs Nazeeh’s explicit approval before production.** V1 and V2 source and hosted reviews are preserved. Native Figma delivery is pending restored edit access; SVG exports are not a substitute for the requested native Auto Layout frames.
+**Design study only. Nazeeh approved the core V3 direction; final header selection precedes the separate Phase 2 build.** V1 and V2 source and hosted reviews are preserved. Native Figma delivery is pending restored edit access; SVG exports are not a substitute for the requested native Auto Layout frames.
 
 ## What changed
 
@@ -70,3 +70,17 @@ Leaderboard rows each have their own class mascot and home-country flag. Sam’s
 ## Approval gate and Figma
 
 V1/V2 are not edited. V3 will be authored as native editable Auto Layout frames in the existing Figma file after access is restored, followed by text-reflow, mobile-overflow and hotspot checks. Existing quota/browser failures are not a native-Figma deliverable. No production app, account system, upload processing, live ranking, public social post or paid generation is included.
+
+
+## Final V3 refinements after design approval
+
+Nazeeh approved the memories-first hero, stamp row, Fraunces + Manrope + IBM Plex Mono system, globe direction, share card and passport recommendation. This remains a design-only package. Phase 2 goes to a separate build session after the final header choice.
+
+- **No badge:** remove the `tm` mark from header, footer, cover and cards; remove `/ TM` from all twelve illustrated stamp labels. The cover has an original neutral globe-line illustration and keeps “Not a travel document”. The favicon is a globe glyph.
+- **Header choice:** A uses light italic Fraunces with tracked IBM Plex Mono navigation (recommended); B uses a tracked mono label with Manrope navigation; C uses Bricolage Grotesque with refined Manrope navigation. The product type system is unchanged; A is provisional until Nazeeh chooses. The `headers` review screen compares the real header components.
+- **Globe:** lower route arches, anchor both ends to visible surface markers and fade a whole route before either root crosses the perspective horizon. Depth testing masks the far side. A pale, low-opacity atmosphere replaces the cyan rim and dark CSS halo; the static fallback is regenerated from the same scene.
+- **Share:** give the India/worldwide percentile line more size and weight in every format; preserve the separate score/stat hierarchy and URL safe area.
+- **Passport:** use the same paper stock across live, miniature and mid-turn states. Both open desktop spreads mix real references with original art; Japan entry/exit remain paired. Reference images are not presented as this demo traveller’s records.
+- **Interaction fixes:** dispose the book’s RAF/listeners on navigation; use printed stamp years; keep Skip to content on its route; disable reduced-motion curl gestures; guard cover boundaries; anchor ordinary portrait backward turns to the virtual book corner. The latter reproduced in touch emulation and in the actual pinned library’s corner-gate regression check.
+
+Native editable Auto Layout frames still need restored Figma access. Hosted HTML or SVGs do not satisfy that part of the handoff.
