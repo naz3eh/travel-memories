@@ -1,5 +1,6 @@
 import { computeFlightDistanceKm, findAirport } from "../airports";
 import { flightDesignator } from "../airlines";
+import { flightDurationMin } from "../flight-stats";
 import type { CabinClass, FlightReason, JourneyLeg, SeatType } from "../types";
 import { escapeCsvCell, extractTimeString, normalizeDateString, parseCsvRows } from "./csv";
 import type { FlightImportResult, ImportedFlightRow } from "./flighty";
@@ -14,7 +15,7 @@ function parseDurationMinutes(raw?: string): number | undefined {
 }
 
 function formatDurationMinutes(minutes?: number): string {
-  if (!minutes || minutes <= 0) return "";
+  if (minutes === undefined) return "";
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
@@ -209,7 +210,7 @@ export function exportToOpenFlightsCsv(legs: JourneyLeg[]): string {
         l.serviceNumber || "",
         l.carrierName || l.carrierCode || "",
         miles,
-        formatDurationMinutes(l.durationMin),
+        formatDurationMinutes(flightDurationMin(l)),
         l.seat || "",
         l.seatType ? seatMap[l.seatType] : "",
         l.cabinClass ? classMap[l.cabinClass] : "",

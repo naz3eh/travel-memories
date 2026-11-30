@@ -8,6 +8,11 @@ export function flightDistanceKm(leg: JourneyLeg): number {
     : computeFlightDistanceKm(leg.originCode, leg.divertedToCode || leg.destinationCode);
 }
 
+export function flightDurationMin(leg: JourneyLeg): number | undefined {
+  const minutes = leg.durationMin;
+  return minutes !== undefined && Number.isSafeInteger(minutes) && minutes > 0 ? minutes : undefined;
+}
+
 export function summarizeFlights(legs: JourneyLeg[]) {
   const airports = new Set<string>();
   const countries = new Set<string>();
@@ -34,8 +39,8 @@ export function summarizeFlights(legs: JourneyLeg[]) {
     const distance = flightDistanceKm(leg);
     totalKm += distance;
     if (distance > (longest ? flightDistanceKm(longest) : 0)) longest = leg;
-    const duration = leg.durationMin ?? 0;
-    if (Number.isFinite(duration) && duration > 0) {
+    const duration = flightDurationMin(leg);
+    if (duration !== undefined) {
       totalMinutes += duration;
       flightsWithDuration += 1;
     }

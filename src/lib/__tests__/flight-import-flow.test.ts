@@ -4,7 +4,7 @@ import { findAirport } from "../airports";
 import { DEMO_SAM_DATA } from "../demo-data";
 import { collectFlightArcs, latLonToUnitVec3 } from "../flight-arcs";
 import { summarizeFlights } from "../flight-stats";
-import { deduplicateFlightLegs, parseFlightCsv, prepareFlightImport } from "../importers";
+import { deduplicateFlightLegs, exportToOpenFlightsCsv, parseFlightCsv, prepareFlightImport } from "../importers";
 import type { FlightImportResult } from "../importers";
 import { calculateTravellerScore } from "../scoring";
 
@@ -147,6 +147,26 @@ describe("Supplied frequent-flyer QA exports", () => {
   const first = prepareFlightImport(flightyCsv, []);
   const second = prepareFlightImport(openFlightsCsv, first.unique);
   const all = [...second.unique, ...first.unique];
+
+  it("preserves the computed Flighty durations on an OpenFlights CSV round trip", () => {
+    const reimported = parseFlightCsv(exportToOpenFlightsCsv(first.unique));
+    const legs = legsFor(reimported);
+    expect(reimported).toMatchObject({ format: "openflights", importedCount: 39, skippedCount: 0 });
+    expect(legs.map((leg) => leg.durationMin)).toEqual(first.unique.map((leg) => leg.durationMin));
+    expect(summarizeFlights(legs)).toMatchObject({ totalMinutes: 10705, flightsWithDuration: 39 });
+  });
+
+  it("leaves missing and invalid durations blank in both the export and hours totals", () => {
+    const legs = [
+      { ...first.unique[0], durationMin: undefined },
+      { ...first.unique[1], durationMin: Infinity },
+      { ...first.unique[2], durationMin: 2.5 },
+      { ...first.unique[3], durationMin: 0 },
+    ];
+    const reimported = legsFor(parseFlightCsv(exportToOpenFlightsCsv(legs)));
+    expect(reimported.map((leg) => leg.durationMin)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(summarizeFlights(legs)).toMatchObject({ totalMinutes: 0, flightsWithDuration: 0 });
+  });
 
   it("keeps canceled flight details and identifies duplicates in the same preview used by the UI", () => {
     expect(first.unique).toHaveLength(39);
