@@ -49,38 +49,74 @@ export function parseFlightCsv(
 }
 
 /**
- * Deduplicate incoming flight legs against existing legs using externalId (Flighty UUID)
- * or composite natural key (date + origin + destination + flight number).
+ * Extract numeric flight identifier so ICAO/IATA prefixes (e.g. BAW117 vs BA117) normalize cleanly.
+ */
+function extractFlightNumberDigits(serviceNumber?: string): string {
+  if (!serviceNumber) return "";
+  const match = serviceNumber.trim().match(/(\d+)/);
+  return match ? String(Number(match[1])) : "";
+}
+
+/**
+ * Deduplicate incoming flight legs against existing legs:
+ * - Matching externalId (same source) is always a duplicate.
+ * - Distinct externalIds from the same source with blank flight numbers are preserved (same-day repeat flights).
+ * - Cross-source duplicates normalize flight digits (BAW117 === BA117 on same date + route).
  */
 export function deduplicateFlightLegs(
   existing: JourneyLeg[],
   incoming: JourneyLeg[],
 ): { unique: JourneyLeg[]; duplicateCount: number } {
   const seenExternal = new Set<string>();
-  const seenNatural = new Set<string>();
+  const seenNaturalWithNumber = new Set<string>();
+  const seenBlankByKey = new Map<string, Set<string>>();
 
-  const naturalKey = (l: JourneyLeg) =>
-    `${l.departureDate}|${l.originCode.toUpperCase()}|${(l.divertedToCode || l.destinationCode).toUpperCase()}|${(l.serviceNumber || "").toUpperCase()}`;
+  const routeDateKey = (l: JourneyLeg) =>
+    `${l.departureDate}|${l.originCode.toUpperCase()}|${(l.divertedToCode || l.destinationCode).toUpperCase()}`;
 
-  for (const leg of existing) {
+  const record = (leg: JourneyLeg) => {
     if (leg.externalId) seenExternal.add(`${leg.source}:${leg.externalId}`);
-    seenNatural.add(naturalKey(leg));
-  }
+    const digits = extractFlightNumberDigits(leg.serviceNumber);
+    if (digits) {
+      seenNaturalWithNumber.add(`${routeDateKey(leg)}|${digits}`);
+    } else {
+      const k = `${routeDateKey(leg)}|${leg.departureTime || ""}`;
+      const extSet = seenBlankByKey.get(k) ?? new Set<string>();
+      extSet.add(leg.externalId ? `${leg.source}:${leg.externalId}` : "no-ext");
+      seenBlankByKey.set(k, extSet);
+    }
+  };
+
+  for (const leg of existing) record(leg);
 
   const unique: JourneyLeg[] = [];
   let duplicateCount = 0;
 
   for (const leg of incoming) {
     const extKey = leg.externalId ? `${leg.source}:${leg.externalId}` : null;
-    const natKey = naturalKey(leg);
-
-    if ((extKey && seenExternal.has(extKey)) || seenNatural.has(natKey)) {
+    if (extKey && seenExternal.has(extKey)) {
       duplicateCount += 1;
       continue;
     }
 
-    if (extKey) seenExternal.add(extKey);
-    seenNatural.add(natKey);
+    const digits = extractFlightNumberDigits(leg.serviceNumber);
+    if (digits) {
+      const natKey = `${routeDateKey(leg)}|${digits}`;
+      if (seenNaturalWithNumber.has(natKey)) {
+        duplicateCount += 1;
+        continue;
+      }
+    } else {
+      const k = `${routeDateKey(leg)}|${leg.departureTime || ""}`;
+      const existingExts = seenBlankByKey.get(k);
+      // Only treat blank-number flights on the same route/date as duplicate if neither has a distinct externalId
+      if (existingExts && (!extKey || existingExts.has("no-ext"))) {
+        duplicateCount += 1;
+        continue;
+      }
+    }
+
+    record(leg);
     unique.push(leg);
   }
 

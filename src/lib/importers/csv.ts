@@ -58,8 +58,22 @@ export function escapeCsvCell(value: string | number | undefined | null): string
   return str;
 }
 
+function validateAndFormatDate(y: number, m: number, d: number): string | null {
+  if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== m - 1 ||
+    dt.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
 /**
  * Normalize common CSV date strings (ISO, ISO datetime, Excel M/D/YYYY, DD.MM.YYYY, YYYY) to YYYY-MM-DD.
+ * Rejects impossible calendar dates such as 2025-02-29.
  */
 export function normalizeDateString(raw?: string | null): string | null {
   if (!raw) return null;
@@ -69,15 +83,13 @@ export function normalizeDateString(raw?: string | null): string | null {
   // YYYY-MM-DD or YYYY-MM-DDTHH:MM or YYYY-MM-DD HH:MM:SS
   const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (isoMatch) {
-    const [, y, m, d] = isoMatch;
-    return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    return validateAndFormatDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
   }
 
   // DD.MM.YYYY
   const dotMatch = trimmed.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
   if (dotMatch) {
-    const [, d, m, y] = dotMatch;
-    return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    return validateAndFormatDate(Number(dotMatch[3]), Number(dotMatch[2]), Number(dotMatch[1]));
   }
 
   // Excel US M/D/YYYY or M/D/YY
@@ -87,16 +99,16 @@ export function normalizeDateString(raw?: string | null): string | null {
     const year =
       yRaw.length === 2
         ? Number(yRaw) >= 50
-          ? `19${yRaw}`
-          : `20${yRaw}`
-        : yRaw;
-    return `${year}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+          ? Number(`19${yRaw}`)
+          : Number(`20${yRaw}`)
+        : Number(yRaw);
+    return validateAndFormatDate(year, Number(m), Number(d));
   }
 
   // Year-only fallback -> YYYY-01-01
   const yearOnly = trimmed.match(/^(\d{4})$/);
   if (yearOnly) {
-    return `${yearOnly[1]}-01-01`;
+    return validateAndFormatDate(Number(yearOnly[1]), 1, 1);
   }
 
   return null;

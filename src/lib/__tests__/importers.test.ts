@@ -132,4 +132,31 @@ describe("Deduplication", () => {
     expect(unique).toHaveLength(1);
     expect(unique[0].serviceNumber).toBe("NH829");
   });
+
+  it("rejects impossible calendar dates like 2025-02-29", () => {
+    const csv = "Date,Airline,Flight,From,To,Canceled\n2025-02-29,BA,117,JFK,LHR,false";
+    const parsed = parseFlightyCsv(csv);
+    expect(parsed.importedCount).toBe(0);
+    expect(parsed.warningCount).toBe(1);
+  });
+
+  it("deduplicates cross-source ICAO vs IATA flight numbers (BAW117 vs BA117)", () => {
+    const flighty = parseFlightyCsv("Date,Airline,Flight,From,To,Canceled\n2025-04-12,BAW,117,JFK,LHR,false").rows[0].leg!;
+    const openflights = parseOpenFlightsCsv("Date,From,To,Flight_Number,Airline\n2025-04-12,JFK,LHR,BA117,British Airways").rows[0].leg!;
+    const { unique, duplicateCount } = deduplicateFlightLegs([flighty], [openflights]);
+    expect(duplicateCount).toBe(1);
+    expect(unique).toHaveLength(0);
+  });
+
+  it("preserves distinct same-day flights lacking flight numbers when Flighty IDs differ", () => {
+    const csv = [
+      "Date,Airline,Flight,From,To,Canceled,Flight Flighty ID",
+      "2025-04-12,BA,,LHR,CDG,false,uuid-a",
+      "2025-04-12,BA,,LHR,CDG,false,uuid-b",
+    ].join("\n");
+    const legs = parseFlightyCsv(csv).rows.map((r) => r.leg!).filter(Boolean);
+    const { unique, duplicateCount } = deduplicateFlightLegs([], legs);
+    expect(duplicateCount).toBe(0);
+    expect(unique).toHaveLength(2);
+  });
 });
