@@ -20,6 +20,8 @@ interface PassportContextValue {
   activePassport: TravellerPassportData | null;
   allProfiles: Record<string, TravellerPassportData>;
   themeMode: "day" | "night";
+  storageError: string | null;
+  clearStorageError: () => void;
   setThemeMode: (mode: "day" | "night") => void;
   toggleTheme: () => void;
   getPassport: (username: string) => TravellerPassportData | null;
@@ -39,32 +41,62 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const [userPassports, setUserPassports] = useState<Record<string, TravellerPassportData>>({});
   const [activeUsername, setActiveUsernameState] = useState<string | null>(null);
   const [themeMode, setThemeModeState] = useState<"day" | "night">("day");
+  const [storageError, setStorageError] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Record<string, TravellerPassportData>;
-        setUserPassports(parsed);
+    const hydrate = () => {
+      try {
+        const saved = window.localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved) as Record<string, TravellerPassportData>;
+          setUserPassports(parsed);
+        } else {
+          setUserPassports({});
+        }
+        const active = window.localStorage.getItem(ACTIVE_USER_KEY);
+        setActiveUsernameState(active || null);
+        const savedTheme = window.localStorage.getItem(THEME_KEY);
+        if (savedTheme === "night" || savedTheme === "day") {
+          setThemeModeState(savedTheme);
+          document.documentElement.dataset.theme = savedTheme;
+        }
+      } catch {
+        // Ignore storage read errors in private browsing
       }
-      const active = window.localStorage.getItem(ACTIVE_USER_KEY);
-      if (active) setActiveUsernameState(active);
-      const savedTheme = window.localStorage.getItem(THEME_KEY);
-      if (savedTheme === "night" || savedTheme === "day") {
-        setThemeModeState(savedTheme);
-        document.documentElement.dataset.theme = savedTheme;
+    };
+
+    hydrate();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === ACTIVE_USER_KEY || e.key === THEME_KEY || e.key === null) {
+        hydrate();
       }
-    } catch {
-      // Ignore storage errors in private browsing
-    }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const persistPassports = (next: Record<string, TravellerPassportData>) => {
-    setUserPassports(next);
+  const persistPassports = (key: string, nextPassport: TravellerPassportData): boolean => {
+    let latestStored: Record<string, TravellerPassportData> = userPassports;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        latestStored = JSON.parse(raw) as Record<string, TravellerPassportData>;
+      }
     } catch {
-      // Ignore quota errors
+      // Fall back to in-memory state
+    }
+
+    const merged = { ...latestStored, [key]: nextPassport };
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      setUserPassports(merged);
+      setStorageError(null);
+      return true;
+    } catch {
+      setStorageError(
+        "Browser storage is full — this photo or edit could not be saved. Try a smaller image.",
+      );
+      return false;
     }
   };
 
@@ -161,7 +193,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       landBorders: base?.landBorders ?? [],
     };
 
-    persistPassports({ ...userPassports, [key]: nextPassport });
+    persistPassports(key, nextPassport);
     setActiveUsername(key);
     return nextPassport;
   };
@@ -180,7 +212,11 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         ];
 
     let nextStamps = target.stamps;
-    if (!exists && !target.stamps.some((s) => s.countryCode.toUpperCase() === code)) {
+    if (exists) {
+      nextStamps = target.stamps.filter(
+        (s) => !(s.countryCode.toUpperCase() === code && s.kind === "generated"),
+      );
+    } else if (!target.stamps.some((s) => s.countryCode.toUpperCase() === code)) {
       nextStamps = [
         ...target.stamps,
         {
@@ -194,10 +230,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       ];
     }
 
-    persistPassports({
-      ...userPassports,
-      [key]: { ...target, visitedCountries: nextCountries, stamps: nextStamps },
-    });
+    persistPassports(key, { ...target, visitedCountries: nextCountries, stamps: nextStamps });
   };
 
   const addStamp = (username: string, stamp: Omit<Stamp, "id">): Stamp => {
@@ -222,13 +255,10 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
           },
         ];
 
-    persistPassports({
-      ...userPassports,
-      [key]: {
-        ...target,
-        visitedCountries: nextCountries,
-        stamps: [created, ...target.stamps],
-      },
+    persistPassports(key, {
+      ...target,
+      visitedCountries: nextCountries,
+      stamps: [created, ...target.stamps],
     });
     return created;
   };
@@ -243,12 +273,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       serialNumber: maxSerial + 1,
     };
 
-    persistPassports({
-      ...userPassports,
-      [key]: {
-        ...target,
-        memories: [created, ...target.memories],
-      },
+    persistPassports(key, {
+      ...target,
+      memories: [created, ...target.memories],
     });
     return created;
   };
@@ -256,24 +283,18 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const addFlightLegs = (username: string, legs: JourneyLeg[]) => {
     const key = username.toLowerCase().replace(/^@/, "");
     const target = ensureMutable(key);
-    persistPassports({
-      ...userPassports,
-      [key]: {
-        ...target,
-        legs: [...legs, ...target.legs],
-      },
+    persistPassports(key, {
+      ...target,
+      legs: [...legs, ...target.legs],
     });
   };
 
   const updateProfileSettings = (username: string, patch: Partial<Profile>) => {
     const key = username.toLowerCase().replace(/^@/, "");
     const target = ensureMutable(key);
-    persistPassports({
-      ...userPassports,
-      [key]: {
-        ...target,
-        profile: { ...target.profile, ...patch },
-      },
+    persistPassports(key, {
+      ...target,
+      profile: { ...target.profile, ...patch },
     });
   };
 
@@ -288,7 +309,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     } else {
       next.legs = target.legs.map((l) => (l.id === id ? { ...l, isHidden: !l.isHidden } : l));
     }
-    persistPassports({ ...userPassports, [key]: next });
+    persistPassports(key, next);
   };
 
   const activePassport = activeUsername ? getPassport(activeUsername) : null;
@@ -300,6 +321,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         activePassport,
         allProfiles,
         themeMode,
+        storageError,
+        clearStorageError: () => setStorageError(null),
         setThemeMode,
         toggleTheme,
         getPassport,
@@ -314,6 +337,21 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+      {storageError ? (
+        <div
+          role="alert"
+          className="fixed bottom-4 right-4 z-50 flex max-w-md items-center gap-3 rounded-2xl border border-[var(--coral)] bg-[var(--paper)] px-4 py-3 text-xs text-[var(--ink)] shadow-xl"
+        >
+          <span>{storageError}</span>
+          <button
+            type="button"
+            onClick={() => setStorageError(null)}
+            className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
     </PassportContext.Provider>
   );
 }
