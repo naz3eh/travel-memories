@@ -147,6 +147,8 @@ export function parseFlightyCsv(csvText: string): FlightImportResult {
     const scheduledDeparture = col(r, "Gate Departure (Scheduled)");
     const actualArrival = col(r, "Gate Arrival (Actual)");
     const scheduledArrival = divertedTo ? "" : col(r, "Gate Arrival (Scheduled)");
+    const arrival = actualArrival || col(r, "Landing (Actual)") ||
+      scheduledArrival || (divertedTo ? "" : col(r, "Landing (Scheduled)"));
     const departureTime = extractTimeString(actualDeparture || scheduledDeparture);
     const duration = (departure: string, arrival: string) =>
       flightDurationMinutes(departure, arrival, fromAirport, toAirport);
@@ -182,7 +184,8 @@ export function parseFlightyCsv(csvText: string): FlightImportResult {
       departureDate,
       departureTime,
       scheduledDepartureTime: extractTimeString(scheduledDeparture),
-      arrivalTime: extractTimeString(actualArrival || scheduledArrival),
+      arrivalDate: normalizeDateString(arrival) ?? undefined,
+      arrivalTime: extractTimeString(arrival),
       seat: col(r, "Seat"),
       seatType: mapSeatType(col(r, "Seat Type")),
       cabinClass: mapCabin(col(r, "Cabin Class")),

@@ -52,7 +52,16 @@ function localTimeAsUtc(timestamp: number, zone: string): number {
   return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
 }
 
-function flightInstant(raw: string, airport?: AirportInfo): number | undefined {
+function airportZone(airport?: AirportInfo): string | undefined {
+  return airport && (catalogZones.get(airport.iata) || AIRPORT_ZONES[airport.iata] || COUNTRY_ZONES[airport.countryCode]);
+}
+
+export function airportLocalDate(now: Date, airport?: AirportInfo): string {
+  const zone = airportZone(airport);
+  return (zone ? new Date(localTimeAsUtc(now.getTime(), zone)) : now).toISOString().slice(0, 10);
+}
+
+export function flightInstant(raw: string, airport?: AirportInfo): number | undefined {
   const match = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:[0-5]\d)(:[0-5]\d)?(Z|[+-]\d{2}:?\d{2})?$/);
   if (!match) return undefined;
   const [, date, time, seconds = ":00", offset] = match;
@@ -62,7 +71,7 @@ function flightInstant(raw: string, airport?: AirportInfo): number | undefined {
     const instant = Date.parse(`${date}T${time}${seconds}${offset}`);
     return Number.isFinite(instant) ? instant : undefined;
   }
-  const zone = airport && (catalogZones.get(airport.iata) || AIRPORT_ZONES[airport.iata] || COUNTRY_ZONES[airport.countryCode]);
+  const zone = airportZone(airport);
   if (!zone) return undefined;
 
   const day = 86_400_000;
@@ -71,6 +80,16 @@ function flightInstant(raw: string, airport?: AirportInfo): number | undefined {
   ).filter((instant) => localTimeAsUtc(instant, zone) === nominal));
   // Omit nonexistent or ambiguous local times at daylight-saving transitions.
   return candidates.size === 1 ? [...candidates][0] : undefined;
+}
+
+export function arrivalClock(
+  departure: string, minutes: number, origin?: AirportInfo, destination?: AirportInfo,
+): string | undefined {
+  const start = flightInstant(departure, origin);
+  const zone = airportZone(destination);
+  if (start === undefined || !zone) return undefined;
+  const date = new Date(localTimeAsUtc(start + minutes * 60_000, zone));
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 16) : undefined;
 }
 
 export function flightDurationMinutes(

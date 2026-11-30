@@ -125,6 +125,7 @@ export interface JourneyLeg {
   departureDate: string; // YYYY-MM-DD
   departureTime?: string;
   scheduledDepartureTime?: string;
+  arrivalDate?: string; // YYYY-MM-DD in the arrival airport's local time
   arrivalTime?: string;
   seat?: string;
   seatType?: SeatType;
