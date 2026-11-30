@@ -29,6 +29,11 @@ describe("shareable Traveller Class cards", () => {
     expect(image.searchParams.get("points")).toBe(String(score.total));
   });
 
+  it("opens a snapshot for a handle saved before onboarding limited its length", () => {
+    const legacyHandle = "a".repeat(40);
+    expect(readCardSnapshot(legacyHandle, params)?.username).toBe(legacyHandle);
+  });
+
   it("passes the full unposted card link as one X intent parameter", () => {
     const intent = new URL(xShareIntent(url.href));
     expect(intent.host).toBe("twitter.com");

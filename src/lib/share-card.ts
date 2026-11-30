@@ -21,6 +21,7 @@ type CardSnapshot = {
 
 export const PASSPORT_HANDLE_PATTERN = "[a-zA-Z0-9_]{1,24}";
 const passportHandle = new RegExp(`^${PASSPORT_HANDLE_PATTERN}$`);
+const snapshotHandle = /^[a-zA-Z0-9_]+$/;
 
 export const isPassportHandle = (value: string) => passportHandle.test(value);
 
@@ -64,7 +65,7 @@ export function readCardSnapshot(
   const stamps = count("stamps", 250);
   const points = count("points", 999999);
   if (
-    !isPassportHandle(username) ||
+    !snapshotHandle.test(username) ||
     typeof name !== "string" || !name.trim() || name.length > 40 ||
     typeof classId !== "string" || !TRAVELLER_CLASSES.some((item) => item.id === classId) ||
     countries === null || continents === null || stamps === null || points === null
