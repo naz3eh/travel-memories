@@ -110,7 +110,7 @@ export function FlightsTab({
     }
     setImportBanner(
       `Imported ${unique.length} flight(s) from ${preview.format.toUpperCase()}` +
-        (updateCount > 0 ? ` · updated ${updateCount} saved flight duration(s)` : "") +
+        (updateCount > 0 ? ` · updated ${updateCount} saved flight(s)` : "") +
         (duplicateCount > updateCount ? ` · ${duplicateCount - updateCount} duplicate(s) skipped` : "") +
         (preview.pnrStrippedCount > 0 ? ` · ${preview.pnrStrippedCount} PNR code(s) stripped` : ""),
     );
@@ -360,7 +360,7 @@ export function FlightsTab({
                   <span>Ready: <strong>{unique.length}</strong></span>
                   <span>Skipped: <strong>{preview.skippedCount}</strong></span>
                   {duplicateCount > 0 ? <span>Duplicates: <strong>{duplicateCount}</strong></span> : null}
-                  {updateCount > 0 ? <span>Duration updates: <strong>{updateCount}</strong></span> : null}
+                  {updateCount > 0 ? <span>Flight updates: <strong>{updateCount}</strong></span> : null}
                   <span>Warnings: <strong>{preview.warningCount}</strong></span>
                   <span className="text-[var(--coral)]">
                     PNRs stripped: <strong>{preview.pnrStrippedCount}</strong>
@@ -398,7 +398,7 @@ export function FlightsTab({
                   onClick={handleConfirmImport}
                   className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
                 >
-                  {unique.length || !updateCount ? `Import ${unique.length} flight(s)` : `Update ${updateCount} saved duration(s)`}
+                  {unique.length || !updateCount ? `Import ${unique.length} flight(s)` : `Update ${updateCount} saved flight(s)`}
                 </button>
               </div>
             ) : null}

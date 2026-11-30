@@ -70,6 +70,21 @@ describe("landed countries", () => {
       .map(({ country }) => country.code)).toEqual(["GB"]);
   });
 
+  it("recovers the New Year landing date when a duplicate Flighty leg already has a duration", () => {
+    const preview = parseFlightCsv(
+      "Date,From,To,Gate Departure (Actual),Gate Arrival (Actual),Flight Flighty ID\n" +
+      "2024-12-31,JFK,LHR,2024-12-31T20:00,2025-01-01T08:00,new-year",
+    );
+    const saved = { ...preview.rows[0].leg!, durationMin: 415, departureTime: undefined, arrivalDate: undefined };
+    const prepared = prepareFlightImport(preview, [saved]);
+    expect(prepared).toMatchObject({ unique: [], duplicateCount: 1 });
+    const repaired = prepared.updates?.get(saved);
+    expect(repaired).toMatchObject({ durationMin: 415, arrivalDate: "2025-01-01", arrivalTime: "08:00" });
+    expect(getLandedCountries([{ ...repaired!, departureTime: undefined }], "US", [])[0])
+      .toMatchObject({ country: { code: "GB" }, firstYear: 2025, visitYear: 2025 });
+    expect(prepareFlightImport(preview, [{ ...saved, arrivalTime: "09:00" }]).updates).toBeUndefined();
+  });
+
   it("uses diversion airports, recognizes catalog territories, and ignores canceled Flighty rows", () => {
     const csv = [
       "Date,From,To,Canceled,Diverted To,Gate Arrival (Actual)",

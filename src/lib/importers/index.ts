@@ -122,19 +122,25 @@ export function deduplicateFlightLegs(
       routeBuckets.get(routeDateKey(leg))?.find((other) => matches(other, leg));
     if (duplicate) {
       duplicateCount += 1;
-      const durationMin = flightDurationMin(leg);
       if (stored.has(duplicate) && duplicate.source === "flighty" && leg.source === "flighty" &&
-          routeDateKey(duplicate) === routeDateKey(leg) &&
-          flightDurationMin(duplicate) === undefined && durationMin !== undefined && !updates.has(duplicate)) {
-        updates.set(duplicate, {
-          ...duplicate,
-          durationMin,
-          departureTime: duplicate.departureTime ?? leg.departureTime,
-          scheduledDepartureTime: duplicate.scheduledDepartureTime ?? leg.scheduledDepartureTime,
-          arrivalDate: duplicate.arrivalDate ??
-            (duplicate.arrivalTime && duplicate.arrivalTime !== leg.arrivalTime ? undefined : leg.arrivalDate),
-          arrivalTime: duplicate.arrivalTime ?? leg.arrivalTime,
-        });
+          routeDateKey(duplicate) === routeDateKey(leg)) {
+        const saved = updates.get(duplicate) ?? duplicate;
+        const durationMin = flightDurationMin(leg);
+        const repairDuration = flightDurationMin(saved) === undefined && durationMin !== undefined;
+        const arrivalDate = saved.arrivalDate ??
+          (saved.arrivalTime && saved.arrivalTime !== leg.arrivalTime ? undefined : leg.arrivalDate);
+        const arrivalTime = saved.arrivalTime ??
+          (saved.arrivalDate && saved.arrivalDate !== leg.arrivalDate ? undefined : leg.arrivalTime);
+        if (repairDuration || arrivalDate !== saved.arrivalDate || arrivalTime !== saved.arrivalTime) {
+          updates.set(duplicate, {
+            ...saved,
+            durationMin: repairDuration ? durationMin : saved.durationMin,
+            departureTime: saved.departureTime ?? leg.departureTime,
+            scheduledDepartureTime: saved.scheduledDepartureTime ?? leg.scheduledDepartureTime,
+            arrivalDate,
+            arrivalTime,
+          });
+        }
       }
       continue;
     }
