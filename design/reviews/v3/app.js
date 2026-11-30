@@ -67,7 +67,6 @@ function wire(route){
     button.onclick=()=>{const open=button.getAttribute('aria-expanded')!=='true';nav.classList.toggle('is-open',open);button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Close navigation':'Open navigation');};
     $$('a',nav).forEach(a=>{if(a.hash===location.hash)a.setAttribute('aria-current','page');a.addEventListener('click',close);});
     const header=button.closest('.site-header');
-    header.addEventListener('focusout',e=>{if(!header.contains(e.relatedTarget))close();});
     header.addEventListener('keydown',e=>{if(e.key==='Escape'&&button.getAttribute('aria-expanded')==='true'){close();button.focus();}});
   });
   $('#create-form')?.addEventListener('submit',e=>{e.preventDefault();toast('Design preview only. No account created and no details stored.');});$('#copy-profile')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText('https://travelmemories.com/@sam');toast('Demo profile link copied. No profile was published.');}catch{toast('Demo link: travelmemories.com/@sam');}});
@@ -81,4 +80,10 @@ function wire(route){
 function step(n){story=Math.max(1,Math.min(6,story+n));render();}
 addEventListener('keydown',e=>{if(location.hash==='#passport'&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)&&['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();turnPassport(e.key==='ArrowRight'?1:-1);return;}if(location.hash==='#reveal'&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)){if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);}});
 $('.skip-link').addEventListener('click',e=>{e.preventDefault();const main=$('#main');main?.focus();main?.scrollIntoView({behavior:'instant'});});
+// Use the actual destination; Safari can blur a toggle without focusing its clicked link.
+const dismissOutsideMenus=e=>$$('[data-nav-toggle][aria-expanded="true"]',app).forEach(button=>{
+  if(!button.closest('.site-header').contains(e.target))button.click();
+});
+app.addEventListener('focusin',dismissOutsideMenus);
+app.addEventListener('pointerdown',dismissOutsideMenus);
 addEventListener('hashchange',render);render();
