@@ -65,6 +65,27 @@ export function StampUploadStudio({
     setStatusNote("Loaded sample passport page. Try 'Auto-detect MRZ' or drag to draw redaction boxes.");
   };
 
+  const handleRotate = (deltaDeg: number) => {
+    const img = imgRef.current;
+    if (!img || !img.naturalWidth) return;
+    const rad = ((deltaDeg % 360) * Math.PI) / 180;
+    const swap = Math.abs(deltaDeg) % 180 === 90;
+    const canvas = document.createElement("canvas");
+    canvas.width = swap ? img.naturalHeight : img.naturalWidth;
+    canvas.height = swap ? img.naturalWidth : img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(rad);
+    ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+    setImageSrc(canvas.toDataURL("image/png"));
+    setRotationDeg(0);
+    if (regions.length > 0) {
+      setRegions([]);
+      setStatusNote("Image rotated — redraw redaction boxes over the rotated image.");
+    }
+  };
+
   const handleAutoDetectMrz = () => {
     const img = imgRef.current;
     if (!img || !img.naturalWidth) return;
@@ -85,9 +106,11 @@ export function StampUploadStudio({
   };
 
   const getNormalizedPoint = (e: React.PointerEvent<HTMLDivElement>) => {
-    const stage = stageRef.current;
-    if (!stage) return { x: 0, y: 0 };
-    const rect = stage.getBoundingClientRect();
+    const img = imgRef.current;
+    const target = img ?? stageRef.current;
+    if (!target) return { x: 0, y: 0 };
+    const rect = target.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
     return {
       x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
       y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
@@ -227,53 +250,54 @@ export function StampUploadStudio({
               </div>
             ) : (
               <>
-                <div
-                  ref={stageRef}
-                  onPointerDown={onPointerDown}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
-                  className="relative flex min-h-[290px] cursor-crosshair select-none items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)] bg-[#202D48]/5"
-                >
-                  <img
-                    ref={imgRef}
-                    src={imageSrc}
-                    alt="Stamp preview for redaction"
-                    crossOrigin="anonymous"
-                    draggable={false}
-                    className="max-h-[340px] w-auto object-contain transition-transform"
-                    style={{ transform: `rotate(${rotationDeg}deg)` }}
-                  />
-                  {[...regions, ...(draftRegion ? [draftRegion] : [])].map((r, idx) => (
-                    <div
-                      key={idx}
-                      className="pointer-events-none absolute border-2 border-[var(--coral)]"
-                      style={{
-                        left: `${r.x * 100}%`,
-                        top: `${r.y * 100}%`,
-                        width: `${r.width * 100}%`,
-                        height: `${r.height * 100}%`,
-                        backgroundColor:
-                          redactionMode === "solid"
-                            ? "rgba(247, 241, 231, 0.96)"
-                            : "rgba(32, 45, 72, 0.45)",
-                        backdropFilter: redactionMode === "mosaic" ? "blur(6px)" : undefined,
-                      }}
+                <div className="flex min-h-[290px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)] bg-[#202D48]/5 p-2">
+                  <div
+                    ref={stageRef}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                    className="relative inline-block cursor-crosshair select-none leading-none"
+                  >
+                    <img
+                      ref={imgRef}
+                      src={imageSrc}
+                      alt="Stamp preview for redaction"
+                      crossOrigin="anonymous"
+                      draggable={false}
+                      className="block max-h-[340px] max-w-full object-contain"
                     />
-                  ))}
+                    {[...regions, ...(draftRegion ? [draftRegion] : [])].map((r, idx) => (
+                      <div
+                        key={r.id ?? idx}
+                        className="pointer-events-none absolute border-2 border-[var(--coral)]"
+                        style={{
+                          left: `${r.x * 100}%`,
+                          top: `${r.y * 100}%`,
+                          width: `${r.width * 100}%`,
+                          height: `${r.height * 100}%`,
+                          backgroundColor:
+                            redactionMode === "solid"
+                              ? "rgba(247, 241, 231, 0.96)"
+                              : "rgba(32, 45, 72, 0.45)",
+                          backdropFilter: redactionMode === "mosaic" ? "blur(6px)" : undefined,
+                        }}
+                      />
+                    ))}
+                  </div>
                 </div>
 
                 {/* Editor toolbar */}
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setRotationDeg((d) => (d - 90 + 360) % 360)}
+                    onClick={() => handleRotate(-90)}
                     className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" /> -90°
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRotationDeg((d) => (d + 90) % 360)}
+                    onClick={() => handleRotate(90)}
                     className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
                   >
                     <RotateCw className="h-3.5 w-3.5" /> +90°
