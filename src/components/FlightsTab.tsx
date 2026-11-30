@@ -33,6 +33,7 @@ export function FlightsTab({
   const [manualModal, setManualModal] = useState(false);
   const [preview, setPreview] = useState<FlightImportResult | null>(null);
   const [importBanner, setImportBanner] = useState<string | null>(null);
+  const [showAllFlights, setShowAllFlights] = useState(false);
 
   // Manual flight form state
   const [origin, setOrigin] = useState("BOM");
@@ -104,7 +105,15 @@ export function FlightsTab({
   };
 
   const handleExportOpenFlights = () => {
-    const csv = exportToOpenFlightsCsv(visibleLegs);
+    const legsToExport =
+      profile.hideExactDates && !canEdit
+        ? visibleLegs.map((leg) => ({
+            ...leg,
+            departureDate: leg.departureDate.slice(0, 4),
+            departureTime: undefined,
+          }))
+        : visibleLegs;
+    const csv = exportToOpenFlightsCsv(legsToExport);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -206,7 +215,7 @@ export function FlightsTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">
-            {visibleLegs.slice(0, 30).map((leg) => (
+            {(showAllFlights ? visibleLegs : visibleLegs.slice(0, 30)).map((leg) => (
               <tr key={leg.id} className="hover:bg-[var(--paper-warm)]/60">
                 <td className="font-mono-code whitespace-nowrap px-4 py-3 text-xs text-[var(--ink-soft)]">
                   {profile.hideExactDates ? leg.departureDate.slice(0, 4) : leg.departureDate}
@@ -229,6 +238,19 @@ export function FlightsTab({
             ))}
           </tbody>
         </table>
+        {visibleLegs.length > 30 ? (
+          <div className="border-t border-[var(--line)] bg-[var(--paper-warm)]/60 px-4 py-3 text-center">
+            <button
+              type="button"
+              onClick={() => setShowAllFlights((v) => !v)}
+              className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--coral)] hover:underline"
+            >
+              {showAllFlights
+                ? "Show fewer flights"
+                : `Show all ${visibleLegs.length} flights`}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {/* CSV Import Modal */}
