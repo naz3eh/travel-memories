@@ -343,6 +343,7 @@ export function PassportProfileClient({ username }: { username: string }) {
         <ShareCardModal
           profile={data.profile}
           score={score}
+          realStampsCount={data.stamps.filter((s) => s.kind === "real").length}
           onClose={() => setShowShare(false)}
         />
       ) : null}

@@ -25,7 +25,7 @@ export default function HomePage() {
         <div className="space-y-6 lg:col-span-6">
           <p className="font-mono-code inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-1.5 text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
             <Sparkles className="h-3.5 w-3.5 text-[var(--coral)]" />
-            Physical passport stamps are disappearing — keep yours alive
+            Physical passport stamps are disappearing. Keep yours alive.
           </p>
 
           <h1 className="font-display text-5xl leading-[1.03] tracking-tight text-[var(--ink)] sm:text-6xl">
@@ -59,7 +59,7 @@ export default function HomePage() {
           </div>
 
           <p className="text-xs italic text-[var(--ink-soft)]">
-            First stamp slams in under 30 seconds. Your passport already has trust issues with airport scanners — we never expose your passport number.
+            First stamp slams in under 30 seconds. Your passport already has trust issues with airport scanners, so we never expose your passport number.
           </p>
         </div>
 
