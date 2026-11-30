@@ -1,13 +1,17 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, Eraser, RotateCcw, RotateCw, ScanLine, ShieldAlert, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, Crop, Eraser, RotateCcw, RotateCw, ScanLine, ShieldAlert, Upload, X } from "lucide-react";
 import { COUNTRIES } from "@/lib/countries";
 import {
   detectMrzZonesFromPixels,
+  drawStampCanvas,
+  mergeDetectedRedactions,
   processStampImageInBrowser,
+  rotateStampRect,
   type RedactionMode,
   type RedactionRegion,
+  type StampRect,
 } from "@/lib/stamp-privacy";
 import type { Stamp } from "@/lib/types";
 
@@ -17,18 +21,54 @@ interface StampUploadStudioProps {
   onClose: () => void;
 }
 
+type Point = { x: number; y: number };
+type Gesture = { pointerId: number; start: Point } & (
+  | { kind: "crop" | "redact" }
+  | { kind: "move-crop"; crop: StampRect }
+);
+type ProcessedStamp = Awaited<ReturnType<typeof processStampImageInBrowser>>;
+
+function rectFromGesture(gesture: Gesture, point: Point): StampRect {
+  const { start } = gesture;
+  if (gesture.kind === "move-crop") {
+    const { crop } = gesture;
+    return {
+      ...crop,
+      x: Math.max(0, Math.min(1 - crop.width, crop.x + point.x - start.x)),
+      y: Math.max(0, Math.min(1 - crop.height, crop.y + point.y - start.y)),
+    };
+  }
+  return {
+    x: Math.min(start.x, point.x),
+    y: Math.min(start.y, point.y),
+    width: Math.abs(point.x - start.x),
+    height: Math.abs(point.y - start.y),
+  };
+}
+
+const rectStyle = ({ x, y, width, height }: StampRect) => ({
+  left: `${x * 100}%`,
+  top: `${y * 100}%`,
+  width: `${width * 100}%`,
+  height: `${height * 100}%`,
+});
+
 export function StampUploadStudio({
   defaultCountryCode = "JP",
   onSave,
   onClose,
 }: StampUploadStudioProps) {
   const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [sourceImage, setSourceImage] = useState<HTMLImageElement | null>(null);
+  const [editorPreview, setEditorPreview] = useState<ProcessedStamp | null>(null);
+  const [review, setReview] = useState<ProcessedStamp | null>(null);
   const [rotationDeg, setRotationDeg] = useState(0);
   const [cleanBg, setCleanBg] = useState(false);
   const [redactionMode, setRedactionMode] = useState<RedactionMode>("mosaic");
   const [regions, setRegions] = useState<RedactionRegion[]>([]);
-  const [drawingStart, setDrawingStart] = useState<{ x: number; y: number } | null>(null);
-  const [draftRegion, setDraftRegion] = useState<RedactionRegion | null>(null);
+  const [crop, setCrop] = useState<StampRect>();
+  const [tool, setTool] = useState<"crop" | "redact">("redact");
+  const [draft, setDraft] = useState<{ tool: "crop" | "redact"; rect: StampRect } | null>(null);
 
   const [countryCode, setCountryCode] = useState(defaultCountryCode);
   const [direction, setDirection] = useState<"entry" | "exit" | "both">("entry");
@@ -36,10 +76,56 @@ export function StampUploadStudio({
   const [stampedDate, setStampedDate] = useState(new Date().toISOString().slice(0, 10));
   const [privacyConfirmed, setPrivacyConfirmed] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [preparingReview, setPreparingReview] = useState(false);
 
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const stageRef = useRef<HTMLDivElement | null>(null);
+  const gestureRef = useRef<Gesture | null>(null);
+
+  const invalidateReview = () => {
+    setReview(null);
+    setPrivacyConfirmed(false);
+  };
+
+  const startEditing = (src: string, note: string) => {
+    setImageSrc(src);
+    setSourceImage(null);
+    setEditorPreview(null);
+    setRegions([]);
+    setCrop(undefined);
+    setTool("redact");
+    setRotationDeg(0);
+    invalidateReview();
+    setStatusNote(note);
+  };
+
+  useEffect(() => {
+    if (!imageSrc) return;
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => setSourceImage(image);
+    image.onerror = () => setStatusNote("This photo could not be opened.");
+    image.src = imageSrc;
+    return () => {
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [imageSrc]);
+
+  useEffect(() => {
+    if (!sourceImage) return;
+    let current = true;
+    void processStampImageInBrowser(sourceImage, {
+      rotationDeg,
+      removeBackground: cleanBg,
+      redactions: regions,
+      redactionMode,
+    }).then((processed) => {
+      if (current) setEditorPreview(processed);
+    }).catch(() => {
+      if (current) setStatusNote("Could not prepare the editor preview.");
+    });
+    return () => { current = false; };
+  }, [sourceImage, rotationDeg, cleanBg, regions, redactionMode]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -47,70 +133,46 @@ export function StampUploadStudio({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setImageSrc(reader.result);
-        setRegions([]);
-        setRotationDeg(0);
-        setStatusNote("Loaded photo. Drag on the stamp to blur any passport numbers or MRZ lines.");
+        startEditing(reader.result, "Loaded photo. Drag on the stamp to redact any passport numbers or MRZ lines.");
       }
     };
     reader.readAsDataURL(file);
   };
 
   const loadSample = () => {
-    setImageSrc("/assets/samples/brazil-original.png");
+    startEditing("/assets/samples/brazil-original.png", "Loaded sample stamp. Try 'Auto-detect MRZ' or drag to draw redaction boxes.");
     setCountryCode("BR");
     setPortOfEntry("GRU");
-    setRegions([]);
-    setRotationDeg(0);
-    setStatusNote("Loaded sample passport page. Try 'Auto-detect MRZ' or drag to draw redaction boxes.");
   };
 
-  const handleRotate = (deltaDeg: number) => {
-    const img = imgRef.current;
-    if (!img || !img.naturalWidth) return;
-    const rad = ((deltaDeg % 360) * Math.PI) / 180;
-    const swap = Math.abs(deltaDeg) % 180 === 90;
-    const canvas = document.createElement("canvas");
-    canvas.width = swap ? img.naturalHeight : img.naturalWidth;
-    canvas.height = swap ? img.naturalWidth : img.naturalHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.rotate(rad);
-    ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
-    setImageSrc(canvas.toDataURL("image/png"));
-    setRotationDeg(0);
-    if (regions.length > 0) {
-      setRegions([]);
-      setStatusNote("Image rotated — redraw redaction boxes over the rotated image.");
-    }
+  const handleRotate = (deltaDeg: -90 | 90) => {
+    if (!editorPreview || gestureRef.current) return;
+    setEditorPreview(null);
+    setRotationDeg((degrees) => (degrees + deltaDeg + 360) % 360);
+    setRegions((prev) => prev.map((region) => rotateStampRect(region, deltaDeg)));
+    setCrop((prev) => prev ? rotateStampRect(prev, deltaDeg) : undefined);
+    invalidateReview();
+    setStatusNote("Photo rotated. Crop and redactions moved with it.");
   };
 
   const handleAutoDetectMrz = () => {
-    const img = imgRef.current;
-    if (!img || !img.naturalWidth) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(img, 0, 0);
+    if (!sourceImage || gestureRef.current) return;
+    const canvas = drawStampCanvas(sourceImage, rotationDeg, undefined, Infinity);
+    const ctx = canvas.getContext("2d")!;
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const detected = detectMrzZonesFromPixels(data.data, canvas.width, canvas.height);
     if (detected.length > 0) {
-      setRegions((prev) => [...prev, ...detected]);
-      setStatusNote(`Auto-detected ${detected.length} high-contrast text/MRZ band(s) and queued for pixel redaction.`);
+      setRegions((prev) => mergeDetectedRedactions(prev, detected));
+      invalidateReview();
+      setStatusNote("Possible MRZ band found. Review the marked areas before saving.");
     } else {
       setStatusNote("No MRZ band auto-detected — please double-check and drag over any numbers or names manually.");
     }
   };
 
-  const getNormalizedPoint = (e: React.PointerEvent<HTMLDivElement>) => {
-    const img = imgRef.current;
-    const target = img ?? stageRef.current;
-    if (!target) return { x: 0, y: 0 };
-    const rect = target.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
+  const getNormalizedPoint = (e: React.PointerEvent<HTMLDivElement>): Point | null => {
+    const rect = imgRef.current?.getBoundingClientRect();
+    if (!rect?.width || !rect.height) return null;
     return {
       x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
       y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
@@ -118,31 +180,48 @@ export function StampUploadStudio({
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!imageSrc) return;
+    if (e.button !== 0 || gestureRef.current || !editorPreview) return;
+    const start = getNormalizedPoint(e);
+    if (!start) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const pt = getNormalizedPoint(e);
-    setDrawingStart(pt);
-    setDraftRegion({ id: `red-${Date.now()}`, x: pt.x, y: pt.y, width: 0, height: 0 });
+    gestureRef.current = tool === "crop" && crop &&
+      start.x >= crop.x && start.x <= crop.x + crop.width &&
+      start.y >= crop.y && start.y <= crop.y + crop.height
+      ? { pointerId: e.pointerId, start, kind: "move-crop", crop }
+      : { pointerId: e.pointerId, start, kind: tool };
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!drawingStart) return;
-    const pt = getNormalizedPoint(e);
-    setDraftRegion({
-      id: `red-${Date.now()}`,
-      x: Math.min(drawingStart.x, pt.x),
-      y: Math.min(drawingStart.y, pt.y),
-      width: Math.abs(pt.x - drawingStart.x),
-      height: Math.abs(pt.y - drawingStart.y),
-    });
+    const gesture = gestureRef.current;
+    if (gesture?.pointerId !== e.pointerId) return;
+    const point = getNormalizedPoint(e);
+    if (!point) return;
+    setDraft({ tool: gesture.kind === "redact" ? "redact" : "crop", rect: rectFromGesture(gesture, point) });
   };
 
-  const onPointerUp = () => {
-    if (draftRegion && draftRegion.width > 0.015 && draftRegion.height > 0.015) {
-      setRegions((prev) => [...prev, draftRegion]);
+  const cancelPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (gestureRef.current?.pointerId === e.pointerId) {
+      gestureRef.current = null;
+      setDraft(null);
     }
-    setDrawingStart(null);
-    setDraftRegion(null);
+  };
+
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = gestureRef.current;
+    if (gesture?.pointerId !== e.pointerId) return;
+    cancelPointer(e);
+    const point = getNormalizedPoint(e);
+    if (!point) return;
+    const next = rectFromGesture(gesture, point);
+    if (next.width <= 0.015 || next.height <= 0.015) return;
+    if (gesture.kind === "redact") {
+      const region = { id: `red-${Date.now()}`, ...next };
+      setRegions((prev) => [...prev, region]);
+    } else {
+      if (gesture.kind === "move-crop" && next.x === gesture.crop.x && next.y === gesture.crop.y) return;
+      setCrop(next);
+    }
+    invalidateReview();
   };
 
   useEffect(() => {
@@ -153,35 +232,41 @@ export function StampUploadStudio({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const handleSave = async () => {
-    if (!imageSrc || !imgRef.current || !privacyConfirmed) return;
-    setSaving(true);
+  const handleReview = async () => {
+    if (!sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
+    invalidateReview();
+    setPreparingReview(true);
     try {
-      const effectiveRegions =
-        draftRegion && draftRegion.width > 0.015 && draftRegion.height > 0.015
-          ? [...regions, draftRegion]
-          : regions;
-      const processed = await processStampImageInBrowser(imgRef.current, {
+      const processed = await processStampImageInBrowser(sourceImage, {
         rotationDeg,
+        crop,
         removeBackground: cleanBg,
-        redactions: effectiveRegions,
+        redactions: regions,
         redactionMode,
       });
-
-      onSave({
-        countryCode,
-        kind: "real",
-        direction,
-        portOfEntry: portOfEntry.trim().toUpperCase() || countryCode,
-        stampedDate: stampedDate || undefined,
-        yearOnly: stampedDate ? Number(stampedDate.slice(0, 4)) : new Date().getFullYear(),
-        redactedImageUrl: processed.dataUrl,
-      });
-      onClose();
+      setReview(processed);
+    } catch {
+      setStatusNote("Could not prepare the safe copy. Try a different crop.");
     } finally {
-      setSaving(false);
+      setPreparingReview(false);
     }
   };
+
+  const handleSave = () => {
+    if (!review || !privacyConfirmed) return;
+    onSave({
+      countryCode,
+      kind: "real",
+      direction,
+      portOfEntry: portOfEntry.trim().toUpperCase() || countryCode,
+      stampedDate: stampedDate || undefined,
+      yearOnly: stampedDate ? Number(stampedDate.slice(0, 4)) : new Date().getFullYear(),
+      redactedImageUrl: review.dataUrl,
+    });
+    onClose();
+  };
+
+  const visibleCrop = draft?.tool === "crop" ? draft.rect : crop;
 
   return (
     <div
@@ -223,7 +308,32 @@ export function StampUploadStudio({
         <div className="mt-5 grid gap-6 lg:grid-cols-12">
           {/* Left: Interactive Canvas Editor */}
           <div className="space-y-3 lg:col-span-7">
-            {!imageSrc ? (
+            {review ? (
+              <div className="space-y-3">
+                <div>
+                  <h3 className="font-display text-xl text-[var(--ink)]">Review safe copy</h3>
+                  <p className="text-xs text-[var(--ink-soft)]">
+                    This is the exact photo your booklet will use. Check that all private details are cropped out or redacted.
+                  </p>
+                </div>
+                <div className="flex justify-center rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-2">
+                  <img
+                    src={review.dataUrl}
+                    alt="Safe stamp copy for review"
+                    width={review.width}
+                    height={review.height}
+                    className="block h-auto max-h-[400px] w-auto max-w-full object-contain"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={invalidateReview}
+                  className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
+                >
+                  Back to editing
+                </button>
+              </div>
+            ) : !imageSrc ? (
               <div className="flex min-h-[300px] flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-[var(--line)] bg-[var(--paper-warm)] p-6 text-center">
                 <Upload className="h-8 w-8 text-[var(--coral)]" />
                 <div>
@@ -256,47 +366,87 @@ export function StampUploadStudio({
             ) : (
               <>
                 <div className="flex min-h-[290px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)] bg-[#202D48]/5 p-2">
-                  <div
-                    ref={stageRef}
-                    onPointerDown={onPointerDown}
-                    onPointerMove={onPointerMove}
-                    onPointerUp={onPointerUp}
-                    onPointerCancel={onPointerUp}
-                    className="relative inline-block cursor-crosshair select-none leading-none touch-none"
-                  >
-                    <img
-                      ref={imgRef}
-                      src={imageSrc}
-                      alt="Stamp preview for redaction"
-                      crossOrigin="anonymous"
-                      draggable={false}
-                      className="block max-h-[340px] max-w-full object-contain"
-                    />
-                    {[...regions, ...(draftRegion ? [draftRegion] : [])].map((r, idx) => (
-                      <div
-                        key={r.id ?? idx}
-                        className="pointer-events-none absolute border-2 border-[var(--coral)]"
-                        style={{
-                          left: `${r.x * 100}%`,
-                          top: `${r.y * 100}%`,
-                          width: `${r.width * 100}%`,
-                          height: `${r.height * 100}%`,
-                          backgroundColor:
-                            redactionMode === "solid"
-                              ? "rgba(247, 241, 231, 0.96)"
-                              : "rgba(32, 45, 72, 0.45)",
-                          backdropFilter: redactionMode === "mosaic" ? "blur(6px)" : undefined,
-                        }}
+                  {editorPreview ? (
+                    <div
+                      onPointerDown={onPointerDown}
+                      onPointerMove={onPointerMove}
+                      onPointerUp={onPointerUp}
+                      onPointerCancel={cancelPointer}
+                      onLostPointerCapture={cancelPointer}
+                      className="relative inline-block max-w-full touch-none cursor-crosshair select-none overflow-hidden leading-none"
+                    >
+                      <img
+                        ref={imgRef}
+                        src={editorPreview.dataUrl}
+                        alt="Stamp editor preview"
+                        width={editorPreview.width}
+                        height={editorPreview.height}
+                        draggable={false}
+                        className="block h-auto max-h-[340px] w-auto max-w-full"
                       />
-                    ))}
-                  </div>
+                      {visibleCrop ? (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute border-2 border-dashed border-[var(--paper)] shadow-[0_0_0_100vmax_#202D4866]"
+                          style={rectStyle(visibleCrop)}
+                        />
+                      ) : null}
+                      {regions.map((region) => (
+                        <div
+                          key={region.id}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute border-2 border-[var(--coral)]"
+                          style={rectStyle(region)}
+                        />
+                      ))}
+                      {draft?.tool === "redact" ? (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute border-2 border-dashed border-[var(--coral)]"
+                          style={rectStyle(draft.rect)}
+                        />
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
 
                 {/* Editor toolbar */}
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    aria-pressed={tool === "crop"}
+                    onClick={() => setTool("crop")}
+                    disabled={!editorPreview}
+                    className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)] aria-pressed:bg-[var(--ink)] aria-pressed:text-[var(--paper)]"
+                  >
+                    <Crop className="h-3.5 w-3.5" /> Crop
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={tool === "redact"}
+                    onClick={() => setTool("redact")}
+                    disabled={!editorPreview}
+                    className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)] aria-pressed:bg-[var(--ink)] aria-pressed:text-[var(--paper)]"
+                  >
+                    Redact
+                  </button>
+                  {crop ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (gestureRef.current) return;
+                        setCrop(undefined);
+                        invalidateReview();
+                      }}
+                      className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
+                    >
+                      Reset crop
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
                     onClick={() => handleRotate(-90)}
+                    disabled={!editorPreview}
                     className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" /> -90°
@@ -304,6 +454,7 @@ export function StampUploadStudio({
                   <button
                     type="button"
                     onClick={() => handleRotate(90)}
+                    disabled={!editorPreview}
                     className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
                   >
                     <RotateCw className="h-3.5 w-3.5" /> +90°
@@ -311,20 +462,27 @@ export function StampUploadStudio({
                   <button
                     type="button"
                     onClick={handleAutoDetectMrz}
+                    disabled={!editorPreview}
                     className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[var(--coral)]/50 bg-[var(--coral)]/10 px-3 py-1.5 text-[11px] uppercase text-[var(--coral)]"
                   >
                     <ScanLine className="h-3.5 w-3.5" /> Auto-detect MRZ
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRedactionMode((m) => (m === "mosaic" ? "solid" : "mosaic"))}
+                    onClick={() => {
+                      setRedactionMode((m) => (m === "mosaic" ? "solid" : "mosaic"));
+                      invalidateReview();
+                    }}
                     className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
                   >
                     Style: {redactionMode}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRegions([])}
+                    onClick={() => {
+                      setRegions([]);
+                      invalidateReview();
+                    }}
                     disabled={regions.length === 0}
                     className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink-soft)] disabled:opacity-40"
                   >
@@ -336,15 +494,19 @@ export function StampUploadStudio({
                   <input
                     type="checkbox"
                     checked={cleanBg}
-                    onChange={(e) => setCleanBg(e.target.checked)}
+                    onChange={(e) => {
+                      setCleanBg(e.target.checked);
+                      invalidateReview();
+                    }}
                     className="accent-[var(--coral)]"
                   />
                   Optional background paper cleanup (brightens uneven page shadows)
                 </label>
 
-                {statusNote ? (
-                  <p className="text-xs text-[var(--ink-soft)]">{statusNote}</p>
+                {tool === "crop" ? (
+                  <p className="text-xs text-[var(--ink-soft)]">Drag to draw a crop. Drag inside it to move it.</p>
                 ) : null}
+                {statusNote ? <p role="status" className="text-xs text-[var(--ink-soft)]">{statusNote}</p> : null}
               </>
             )}
           </div>
@@ -410,32 +572,35 @@ export function StampUploadStudio({
               />
             </div>
 
-            <label className="flex items-start gap-2.5 rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-3 text-xs text-[var(--ink)]">
-              <input
-                type="checkbox"
-                checked={privacyConfirmed}
-                onChange={(e) => setPrivacyConfirmed(e.target.checked)}
-                className="mt-0.5 accent-[var(--coral)]"
-              />
-              <span>
-                I confirmed no passport number, full name, photo page, or MRZ is visible in this stamp crop.
-              </span>
-            </label>
-
-            {!privacyConfirmed && imageSrc ? (
-              <p className="flex items-center gap-1.5 text-xs text-[var(--coral)]">
-                <AlertTriangle className="h-3.5 w-3.5" /> Check the privacy box to bake &amp; slam this stamp.
-              </p>
+            {review ? (
+              <>
+                <label className="flex items-start gap-2.5 rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-3 text-xs text-[var(--ink)]">
+                  <input
+                    type="checkbox"
+                    checked={privacyConfirmed}
+                    onChange={(e) => setPrivacyConfirmed(e.target.checked)}
+                    className="mt-0.5 accent-[var(--coral)]"
+                  />
+                  <span>
+                    I confirmed no passport number, full name, photo page, or MRZ is visible in this safe copy.
+                  </span>
+                </label>
+                {!privacyConfirmed ? (
+                  <p className="flex items-center gap-1.5 text-xs text-[var(--coral)]">
+                    <AlertTriangle className="h-3.5 w-3.5" /> Check the privacy box to save this copy.
+                  </p>
+                ) : null}
+              </>
             ) : null}
 
             <button
               type="button"
-              disabled={!imageSrc || !privacyConfirmed || saving}
-              onClick={handleSave}
+              disabled={review ? !privacyConfirmed : !editorPreview || preparingReview || Boolean(draft)}
+              onClick={review ? handleSave : handleReview}
               className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)] disabled:opacity-45"
             >
-              <Check className="h-4 w-4" />
-              {saving ? "Stripping EXIF & baking redaction..." : "Slam real stamp into passport"}
+              {review ? <Check className="h-4 w-4" /> : <ShieldAlert className="h-4 w-4" />}
+              {review ? "Slam real stamp into passport" : preparingReview ? "Preparing safe copy..." : "Review safe copy"}
             </button>
           </div>
         </div>
