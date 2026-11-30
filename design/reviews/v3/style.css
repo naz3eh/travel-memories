@@ -33,7 +33,7 @@
 @media(max-width:700px){[data-header=journal] .brand{font-size:23px}[data-header=ticket] .brand{font-size:12px;letter-spacing:.08em}[data-header=modern] .brand{font-size:21px}.header-options>.section-head{width:calc(100% - 40px)}.header-option{padding-block:25px}}
 
 /* One paper stock in live, miniature and mid-turn views. Lighting is separate. */
-.book-page,.mini-page,.curl-page,.mini-spread{background-color:var(--paper);background-image:url('assets/paper-grain.svg')}.curl-page{box-shadow:12px 8px 22px #202d4822,inset -5px 0 10px #202d480a}
+.book-page:not(.book-cover),.mini-page,.curl-page,.mini-spread{background-color:var(--paper);background-image:url('assets/paper-grain.svg')}.curl-page{box-shadow:12px 8px 22px #202d4822,inset -5px 0 10px #202d480a}
 .card-percentile{font-size:16px;font-weight:800;line-height:1.5;letter-spacing:-.015em;color:var(--ink)}.story .card-percentile{font-size:16px;font-weight:800;line-height:1.5}
 @media(max-width:700px){.card-percentile{font-size:7px;gap:4px;line-height:1.5}.square .card-percentile{font-size:9px;line-height:1.5}.story .card-percentile{font-size:11px;line-height:1.5}}
 
