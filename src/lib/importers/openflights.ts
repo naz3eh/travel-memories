@@ -1,4 +1,5 @@
 import { computeFlightDistanceKm, findAirport } from "../airports";
+import { flightDesignator } from "../airlines";
 import type { CabinClass, FlightReason, JourneyLeg, SeatType } from "../types";
 import { escapeCsvCell, extractTimeString, normalizeDateString, parseCsvRows } from "./csv";
 import type { FlightImportResult, ImportedFlightRow } from "./flighty";
@@ -7,7 +8,7 @@ const MILES_TO_KM = 1.609344;
 
 function parseDurationMinutes(raw?: string): number | undefined {
   if (!raw) return undefined;
-  const m = raw.trim().match(/^(\d{1,2}):(\d{2})/);
+  const m = raw.trim().match(/^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/);
   if (!m) return undefined;
   return Number(m[1]) * 60 + Number(m[2]);
 }
@@ -63,19 +64,18 @@ export function parseOpenFlightsCsv(csvText: string): FlightImportResult {
   }
 
   const headers = matrix[0].map((h) => h.trim().toLowerCase());
-  const col = (row: string[], name: string, fallbackIndex: number): string => {
+  const col = (row: string[], name: string): string => {
     const idx = headers.indexOf(name.toLowerCase());
-    const cell = idx !== -1 ? row[idx] : row[fallbackIndex];
-    return (cell ?? "").trim();
+    return (row[idx] ?? "").trim();
   };
 
   const rows: ImportedFlightRow[] = [];
 
   for (let i = 1; i < matrix.length; i++) {
     const r = matrix[i];
-    const rawDate = col(r, "Date", 0);
-    const fromRaw = col(r, "From", 1).toUpperCase();
-    const toRaw = col(r, "To", 2).toUpperCase();
+    const rawDate = col(r, "Date");
+    const fromRaw = col(r, "From").toUpperCase();
+    const toRaw = col(r, "To").toUpperCase();
 
     if (!fromRaw || !toRaw) {
       rows.push({
@@ -92,27 +92,29 @@ export function parseOpenFlightsCsv(csvText: string): FlightImportResult {
         rowIndex: i,
         selected: false,
         warning: `Row ${i + 1}: Invalid OpenFlights date "${rawDate || "(blank)"}"`,
+        skippedReason: "Invalid departure date",
       });
       continue;
     }
 
     const fromAirport = findAirport(fromRaw);
     const toAirport = findAirport(toRaw);
-    const flightNumber = col(r, "Flight_Number", 3).toUpperCase();
-    const airlineName = col(r, "Airline", 4);
-    const carrierCode = flightNumber.match(/^([A-Z0-9]{2})\d+/)?.[1] ?? "";
-    const distanceMiles = Number(col(r, "Distance", 5).replace(/,/g, ""));
+    const flightNumber = col(r, "Flight_Number").toUpperCase();
+    const airlineName = col(r, "Airline");
+    const carrierCode = flightDesignator(flightNumber)?.carrier || "";
+    const distanceMiles = Number(col(r, "Distance").replace(/,/g, ""));
     const computedKm = computeFlightDistanceKm(
       fromAirport?.iata ?? fromRaw,
       toAirport?.iata ?? toRaw,
     );
     const distanceKm =
-      !Number.isNaN(distanceMiles) && distanceMiles > 0
+      Number.isFinite(distanceMiles * MILES_TO_KM) && distanceMiles > 0
         ? Math.round(distanceMiles * MILES_TO_KM)
         : computedKm;
 
+    const departureTime = extractTimeString(rawDate);
     const leg: JourneyLeg = {
-      id: `of-${i}-${departureDate}-${fromRaw}-${toRaw}`,
+      id: `of-${i}-${departureDate}-${fromRaw}-${toRaw}-${flightNumber || airlineName}-${departureTime ?? ""}`,
       mode: "flight",
       originCode: fromAirport?.iata ?? fromRaw,
       originName: fromAirport?.city ?? fromRaw,
@@ -127,21 +129,25 @@ export function parseOpenFlightsCsv(csvText: string): FlightImportResult {
       carrierCode,
       carrierName: airlineName || carrierCode,
       serviceNumber: flightNumber,
-      equipment: col(r, "Plane", 11),
-      registration: col(r, "Registration", 12),
+      equipment: col(r, "Plane"),
+      registration: col(r, "Registration"),
       distanceKm,
-      durationMin: parseDurationMinutes(col(r, "Duration", 6)),
+      durationMin: parseDurationMinutes(col(r, "Duration")),
       departureDate,
-      departureTime: extractTimeString(rawDate),
-      seat: col(r, "Seat", 7),
-      seatType: mapOpenFlightsSeat(col(r, "Seat_Type", 8)),
-      cabinClass: mapOpenFlightsClass(col(r, "Class", 9)),
-      reason: mapOpenFlightsReason(col(r, "Reason", 10)),
-      notes: col(r, "Note", 14),
+      departureTime,
+      seat: col(r, "Seat"),
+      seatType: mapOpenFlightsSeat(col(r, "Seat_Type")),
+      cabinClass: mapOpenFlightsClass(col(r, "Class")),
+      reason: mapOpenFlightsReason(col(r, "Reason")),
+      notes: col(r, "Note"),
       source: "openflights",
     };
 
-    rows.push({ rowIndex: i, selected: true, leg });
+    const unknownCodes = [!fromAirport && fromRaw, !toAirport && toRaw].filter(Boolean);
+    const warning = unknownCodes.length > 0
+      ? `Unknown airport: ${unknownCodes.join(", ")}; no route available`
+      : undefined;
+    rows.push({ rowIndex: i, selected: true, warning, leg });
   }
 
   return {

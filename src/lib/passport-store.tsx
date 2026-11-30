@@ -31,7 +31,7 @@ interface PassportContextValue {
   toggleVisitedCountry: (username: string, countryCode: string, year?: number) => void;
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Stamp | null;
   addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Memory;
-  addFlightLegs: (username: string, legs: JourneyLeg[]) => void;
+  addFlightLegs: (username: string, legs: JourneyLeg[]) => boolean;
   updateProfileSettings: (username: string, patch: Partial<Profile>) => void;
   toggleItemHidden: (username: string, kind: "stamp" | "memory" | "leg", id: string) => void;
 }
@@ -289,7 +289,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const addFlightLegs = (username: string, legs: JourneyLeg[]) => {
     const key = username.toLowerCase().replace(/^@/, "");
     const target = ensureMutable(key);
-    persistPassports(key, {
+    return persistPassports(key, {
       ...target,
       legs: [...legs, ...target.legs],
     });

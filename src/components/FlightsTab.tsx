@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Download, Plane, Plus, ShieldCheck, Upload, X } from "lucide-react";
 import { computeFlightDistanceKm } from "@/lib/airports";
+import { flightDistanceKm, summarizeFlights } from "@/lib/flight-stats";
 import {
-  deduplicateFlightLegs,
   exportToOpenFlightsCsv,
   parseFlightCsv,
+  prepareFlightImport,
   type FlightImportResult,
 } from "@/lib/importers";
 import type { JourneyLeg, Profile } from "@/lib/types";
@@ -15,13 +16,18 @@ interface FlightsTabProps {
   profile: Profile;
   legs: JourneyLeg[];
   canEdit?: boolean;
-  onAddLegs?: (legs: JourneyLeg[]) => void;
+  onAddLegs?: (legs: JourneyLeg[]) => boolean;
 }
 
 const SAMPLE_FLIGHTY_CSV = `Date,Airline,Flight,From,To,Canceled,Diverted To,PNR,Aircraft Type Name,Seat,Seat Type,Cabin Class,Flight Flighty ID
 2025-10-14,JL,44,LHR,HND,false,,AB12CD,Airbus A350-1000,12A,Window,Business,demo-fl-1001
 2025-10-21,NH,829,NRT,BOM,false,,XY99ZZ,Boeing 787-9,7K,Window,Business,demo-fl-1002
 2025-11-02,SQ,423,BOM,SIN,false,,PR44QT,Airbus A350-900,14A,Window,Economy,demo-fl-1003`;
+
+function formatFlightDistance(leg: JourneyLeg) {
+  const km = flightDistanceKm(leg);
+  return km ? `${km.toLocaleString("en-US")} km` : "—";
+}
 
 export function FlightsTab({
   profile,
@@ -32,8 +38,10 @@ export function FlightsTab({
   const [importModal, setImportModal] = useState(false);
   const [manualModal, setManualModal] = useState(false);
   const [preview, setPreview] = useState<FlightImportResult | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const [importBanner, setImportBanner] = useState<string | null>(null);
   const [showAllFlights, setShowAllFlights] = useState(false);
+  const importRequest = useRef(0);
 
   // Manual flight form state
   const [origin, setOrigin] = useState("BOM");
@@ -48,58 +56,45 @@ export function FlightsTab({
     [legs],
   );
 
-  const stats = useMemo(() => {
-    const totalKm = visibleLegs.reduce((sum, l) => sum + (l.distanceKm || 0), 0);
-    const airports = new Set<string>();
-    const airlines = new Set<string>();
-    const aircraft = new Set<string>();
-    let longest: JourneyLeg | null = null;
+  const stats = useMemo(() => summarizeFlights(visibleLegs), [visibleLegs]);
+  const { unique, duplicateCount, rows: previewRows } = useMemo(
+    () => prepareFlightImport(preview, legs),
+    [legs, preview],
+  );
 
-    for (const leg of visibleLegs) {
-      airports.add(leg.originCode.toUpperCase());
-      airports.add((leg.divertedToCode || leg.destinationCode).toUpperCase());
-      if (leg.carrierName || leg.carrierCode) airlines.add(leg.carrierName || leg.carrierCode || "");
-      if (leg.equipment) aircraft.add(leg.equipment);
-      if (!longest || leg.distanceKm > longest.distanceKm) longest = leg;
-    }
-
-    return {
-      totalFlights: visibleLegs.length,
-      totalKm: Math.round(totalKm),
-      earthLaps: Math.round((totalKm / 40075) * 100) / 100,
-      airportsCount: airports.size,
-      airlinesCount: airlines.size,
-      aircraftCount: aircraft.size,
-      longest,
-    };
-  }, [visibleLegs]);
-
-  const handleCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setPreview(parseFlightCsv(reader.result));
-      }
-    };
-    reader.readAsText(file);
+    e.target.value = "";
+    const request = ++importRequest.current;
+    setPreview(null);
+    setImportError(null);
+    try {
+      const csv = await file.text();
+      if (request === importRequest.current) setPreview(parseFlightCsv(csv));
+    } catch {
+      if (request === importRequest.current) setImportError("Could not read this file. Try selecting it again.");
+    }
   };
 
   const handleLoadSampleCsv = () => {
+    importRequest.current += 1;
+    setImportError(null);
     setPreview(parseFlightCsv(SAMPLE_FLIGHTY_CSV, "flighty"));
   };
 
   const handleConfirmImport = () => {
-    if (!preview || !onAddLegs) return;
-    const incoming = preview.rows.filter((r) => r.selected && r.leg).map((r) => r.leg!);
-    const { unique, duplicateCount } = deduplicateFlightLegs(legs, incoming);
-    if (unique.length > 0) onAddLegs(unique);
+    if (!preview || !onAddLegs || !unique.length) return;
+    if (!onAddLegs(unique)) {
+      setImportError("Could not save these flights to browser storage.");
+      return;
+    }
     setImportBanner(
       `Imported ${unique.length} flight(s) from ${preview.format.toUpperCase()}` +
-        (duplicateCount > 0 ? ` (${duplicateCount} duplicate skipped)` : "") +
+        (duplicateCount > 0 ? ` · ${duplicateCount} duplicate(s) skipped` : "") +
         (preview.pnrStrippedCount > 0 ? ` · ${preview.pnrStrippedCount} PNR code(s) stripped` : ""),
     );
+    setImportError(null);
     setPreview(null);
     setImportModal(false);
   };
@@ -133,27 +128,32 @@ export function FlightsTab({
       departureDate: date,
       source: "manual",
     };
-    onAddLegs([leg]);
-    setManualModal(false);
+    if (onAddLegs([leg])) setManualModal(false);
   };
 
   return (
     <div className="space-y-6">
       {/* Flight Stats Grid */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Flights" value={stats.totalFlights} />
         <StatCard label="Distance" value={`${stats.totalKm.toLocaleString("en-US")} km`} />
         <StatCard label="Earth laps" value={`${stats.earthLaps}×`} />
+        <StatCard
+          label="Flight hours"
+          value={stats.flightsWithDuration ? `${(stats.totalMinutes / 60).toFixed(1)} h` : "—"}
+          sub={stats.flightsWithDuration < stats.totalFlights ? `Timed: ${stats.flightsWithDuration} of ${stats.totalFlights}` : undefined}
+        />
         <StatCard label="Airports" value={stats.airportsCount} />
+        <StatCard label="Flight countries" value={stats.countriesCount} />
         <StatCard label="Airlines" value={stats.airlinesCount} />
         <StatCard
           label="Longest"
           value={
             stats.longest
-              ? `${stats.longest.originCode}→${stats.longest.destinationCode}`
+              ? `${stats.longest.originCode}→${stats.longest.divertedToCode || stats.longest.destinationCode}`
               : "—"
           }
-          sub={stats.longest ? `${stats.longest.distanceKm.toLocaleString("en-US")} km` : undefined}
+          sub={stats.longest ? formatFlightDistance(stats.longest) : undefined}
         />
       </div>
 
@@ -227,7 +227,7 @@ export function FlightsTab({
                 </td>
                 <td className="px-4 py-3 text-xs text-[var(--ink-soft)]">{leg.equipment || "—"}</td>
                 <td className="font-mono-code whitespace-nowrap px-4 py-3 text-right text-xs text-[var(--ink)]">
-                  {leg.distanceKm.toLocaleString("en-US")} km
+                  {formatFlightDistance(leg)}
                 </td>
               </tr>
             ))}
@@ -267,8 +267,10 @@ export function FlightsTab({
               <button
                 type="button"
                 onClick={() => {
+                  importRequest.current += 1;
                   setImportModal(false);
                   setPreview(null);
+                  setImportError(null);
                 }}
                 className="rounded-full border border-[var(--line)] p-2 text-[var(--ink)]"
               >
@@ -295,14 +297,21 @@ export function FlightsTab({
               </button>
             </div>
 
-            {preview ? (
+            {importError || preview?.error ? (
+              <p role="alert" className="mt-4 text-sm text-[var(--coral-deep)]">
+                {importError || preview?.error}
+              </p>
+            ) : null}
+
+            {preview && !preview.error ? (
               <div className="mt-5 space-y-4">
                 <div className="flex flex-wrap gap-3 rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-3.5 text-xs">
                   <span className="font-mono-code uppercase text-[var(--ink)]">
                     Format: <strong>{preview.format}</strong>
                   </span>
-                  <span>Ready: <strong>{preview.importedCount}</strong></span>
+                  <span>Ready: <strong>{unique.length}</strong></span>
                   <span>Skipped: <strong>{preview.skippedCount}</strong></span>
+                  {duplicateCount > 0 ? <span>Duplicates: <strong>{duplicateCount}</strong></span> : null}
                   <span>Warnings: <strong>{preview.warningCount}</strong></span>
                   <span className="text-[var(--coral)]">
                     PNRs stripped: <strong>{preview.pnrStrippedCount}</strong>
@@ -320,14 +329,14 @@ export function FlightsTab({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--line)]">
-                      {preview.rows.map((r) => (
+                      {previewRows.map((r) => (
                         <tr key={r.rowIndex}>
-                          <td className="font-mono-code px-3 py-2">{r.leg?.departureDate || "—"}</td>
+                          <td className="font-mono-code px-3 py-2">{r.flight?.departureDate || "—"}</td>
                           <td className="font-mono-code px-3 py-2">
-                            {r.leg ? `${r.leg.originCode} → ${r.leg.divertedToCode || r.leg.destinationCode}` : "—"}
+                            {r.flight?.originCode && r.flight.destinationCode ? `${r.flight.originCode} → ${r.flight.destinationCode}` : "—"}
                           </td>
-                          <td className="font-mono-code px-3 py-2">{r.leg?.serviceNumber || "—"}</td>
-                          <td className="px-3 py-2">{r.warning || "Ready"}</td>
+                          <td className="font-mono-code px-3 py-2">{r.flight?.serviceNumber || "—"}</td>
+                          <td className="px-3 py-2">{r.status}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -336,10 +345,11 @@ export function FlightsTab({
 
                 <button
                   type="button"
+                  disabled={!unique.length}
                   onClick={handleConfirmImport}
-                  className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+                  className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
                 >
-                  Import {preview.importedCount} flight(s)
+                  Import {unique.length} flight(s)
                 </button>
               </div>
             ) : null}

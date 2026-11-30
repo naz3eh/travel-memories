@@ -1,0 +1,11 @@
+﻿Date,From,To,Flight_Number,Airline,Distance,Duration,Seat,Seat_Type,Class,Reason,Plane,Registration,Trip,Note,From_OID,To_OID,Airline_OID,Plane_OID
+2024-02-10 08:05:00,JFK,LHR,BA178,British Airways,3451,06:55,14A,W,C,B,Boeing 777-200,G-YMMA,12,"Eastbound, with a tailwind",3797,507,1355,299
+2023-05-12 11:00:00,KSFO,WSSS,UA29,United Airlines,8446,17:07,21L,W,P,L,Boeing 787-9,N29981,43,"Older log entry",3469,3316,5209,789
+2019-05-03 13:45:00,JFK,SFO,DL401,Delta Air Lines,2586,06:15,22C,A,Y,L,Boeing 757-200,N709TW,21,"First trip to San Francisco",3797,3469,2009,276
+2019-05-08,SFO,JFK,DL402,Delta Air Lines,2586,05:35,32B,M,Y,O,Boeing 757-200,N709TW,21,"Red-eye home",3469,3797,2009,276
+2024-02-10,JFK,LHR,AA178,American Airlines,3451,06:40,1A,W,F,C,Boeing 777-300ER,N724AN,,"Separate carrier with same digits",3797,507,24,302
+2025-01-09,YVR,LAX,AC558,Air Canada,1081,03:00,18C,A,Y,L,Airbus A220-300,C-GROV,,"West coast",156,3484,330,
+2025-02-07,QZZ,LAX,AS3343,Alaska Airlines,399,01:25,9D,W,Y,L,Embraer 175,N407SY,,"Distance supplied; origin absent from app catalog",,3484,439,
+2025-02-09,SFO,SEA,UA2169,United Airlines,Infinity,02:89,18C,A,Y,O,Boeing 737-900,N37408,,"Spreadsheet errors in distance/duration",3469,3577,5209,
+2025-02-30,SFO,SEA,UA2169,United Airlines,679,02:10,,,,,,,,3469,3577,5209,
+2025-03-01,,SEA,UA2169,United Airlines,679,02:10,,,,,,,,,3577,5209,

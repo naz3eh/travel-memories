@@ -4,6 +4,7 @@ import {
   SOVEREIGN_COUNT,
   TOTAL_WITH_TERRITORIES,
 } from "./countries";
+import { flightDistanceKm } from "./flight-stats";
 import type {
   CabinTierName,
   Continent,
@@ -240,7 +241,7 @@ export function calculateTravellerScore(
   // 4. Flights points: 40 * log2(1 + km / 40,075)
   const flightLegs = legs.filter((l) => l.mode === "flight");
   const totalFlights = flightLegs.length;
-  const totalFlightKm = flightLegs.reduce((sum, l) => sum + Math.max(0, l.distanceKm || 0), 0);
+  const totalFlightKm = flightLegs.reduce((sum, l) => sum + flightDistanceKm(l), 0);
   const flightsPoints = 40 * Math.log2(1 + totalFlightKm / EARTH_CIRCUMFERENCE_KM);
 
   // 5. Borders points: 8 per unique land border pair

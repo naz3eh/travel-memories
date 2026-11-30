@@ -1,7 +1,8 @@
+import catalog from "./airports.generated.json";
+
 export interface AirportInfo {
   iata: string;
   icao: string;
-  name: string;
   city: string;
   countryCode: string;
   lat: number;
@@ -18,7 +19,7 @@ type RawAirport = [
   lng: number,
 ];
 
-const RAW_AIRPORTS: RawAirport[] = [
+const AIRPORT_OVERRIDES: RawAirport[] = [
   // India & South Asia
   ["BOM", "VABB", "Chhatrapati Shivaji Maharaj", "Mumbai", "IN", 19.0896, 72.8656],
   ["DEL", "VIDP", "Indira Gandhi International", "New Delhi", "IN", 28.5562, 77.1000],
@@ -172,25 +173,22 @@ const RAW_AIRPORTS: RawAirport[] = [
   ["NAN", "NFFN", "Nadi International", "Nadi", "FJ", -17.7554, 177.4431],
 ];
 
-export const AIRPORTS: AirportInfo[] = RAW_AIRPORTS.map(
-  ([iata, icao, name, city, countryCode, lat, lng]) => ({
-    iata,
-    icao,
-    name,
-    city,
-    countryCode,
-    lat,
-    lng,
-  }),
-);
+type CatalogAirport = [iata: string, icao: string, city: string, countryCode: string, lat: number, lng: number];
 
-const BY_IATA = new Map<string, AirportInfo>(AIRPORTS.map((a) => [a.iata, a]));
-const BY_ICAO = new Map<string, AirportInfo>(AIRPORTS.map((a) => [a.icao, a]));
+const fromRow = ([iata, icao, city, countryCode, lat, lng]: CatalogAirport): AirportInfo =>
+  ({ iata, icao, city, countryCode, lat, lng });
+const airports = new Map((catalog as CatalogAirport[]).map((row) => [row[0], fromRow(row)]));
+for (const [iata, icao, , city, countryCode, lat, lng] of AIRPORT_OVERRIDES) {
+  airports.set(iata, fromRow([iata, icao, city, countryCode, lat, lng]));
+}
+
+export const AIRPORTS = [...airports.values()];
+const BY_ICAO = new Map<string, AirportInfo>(AIRPORTS.filter((a) => a.icao).map((a) => [a.icao, a]));
 
 export function findAirport(code?: string | null): AirportInfo | undefined {
   if (!code) return undefined;
   const clean = code.trim().toUpperCase();
-  return BY_IATA.get(clean) ?? BY_ICAO.get(clean);
+  return airports.get(clean) ?? BY_ICAO.get(clean);
 }
 
 export function haversineKm(
@@ -207,7 +205,8 @@ export function haversineKm(
     Math.cos((lat1 * Math.PI) / 180) *
       Math.cos((lat2 * Math.PI) / 180) *
       Math.sin(dLng / 2) ** 2;
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const clamped = Math.min(1, Math.max(0, a));
+  const c = 2 * Math.atan2(Math.sqrt(clamped), Math.sqrt(1 - clamped));
   return Math.round(R * c);
 }
 
