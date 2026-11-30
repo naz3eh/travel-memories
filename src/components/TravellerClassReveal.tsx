@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { preload } from "react-dom";
 import { ChevronLeft, ChevronRight, Share2, Sparkles } from "lucide-react";
 import type { Profile, ScoreBreakdown } from "@/lib/types";
 
@@ -17,6 +18,7 @@ export function TravellerClassReveal({
 }: TravellerClassRevealProps) {
   const [slide, setSlide] = useState(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+  preload(score.travellerClass.mascotAsset, { as: "image", fetchPriority: "low" });
 
   const slides = [
     {
