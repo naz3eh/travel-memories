@@ -16,6 +16,7 @@ const ACTIVE_USER_KEY = "tm_active_username_v1";
 const THEME_KEY = "tm_theme_mode_v1";
 
 interface PassportContextValue {
+  ready: boolean;
   activeUsername: string | null;
   activePassport: TravellerPassportData | null;
   allProfiles: Record<string, TravellerPassportData>;
@@ -25,7 +26,7 @@ interface PassportContextValue {
   setThemeMode: (mode: "day" | "night") => void;
   toggleTheme: () => void;
   getPassport: (username: string) => TravellerPassportData | null;
-  createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }) => TravellerPassportData;
+  createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }) => TravellerPassportData | null;
   setActiveUsername: (username: string | null) => void;
   toggleVisitedCountry: (username: string, countryCode: string, year?: number) => void;
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Stamp;
@@ -38,6 +39,7 @@ interface PassportContextValue {
 const PassportContext = createContext<PassportContextValue | null>(null);
 
 export function PassportProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
   const [userPassports, setUserPassports] = useState<Record<string, TravellerPassportData>>({});
   const [activeUsername, setActiveUsernameState] = useState<string | null>(null);
   const [themeMode, setThemeModeState] = useState<"day" | "night">("day");
@@ -62,6 +64,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         // Ignore storage read errors in private browsing
+      } finally {
+        setReady(true);
       }
     };
 
@@ -133,12 +137,12 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
 
   const getPassport = (username: string): TravellerPassportData | null => {
     const key = username.toLowerCase().replace(/^@/, "");
-    return allProfiles[key] ?? null;
+    return Object.hasOwn(allProfiles, key) ? allProfiles[key] : null;
   };
 
   const ensureMutable = (username: string): TravellerPassportData => {
     const key = username.toLowerCase().replace(/^@/, "");
-    const existing = userPassports[key] ?? DEMO_PROFILES[key];
+    const existing = getPassport(key);
     if (existing) return existing;
     return {
       ...DEMO_SAM_DATA,
@@ -158,9 +162,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
 
   const createOrUpdateUserPassport = (
     patch: Partial<Profile> & { username: string; displayName: string },
-  ): TravellerPassportData => {
+  ): TravellerPassportData | null => {
     const key = patch.username.toLowerCase().replace(/[^a-z0-9_]/g, "") || "traveller";
-    const base = userPassports[key];
+    const base = Object.hasOwn(userPassports, key) ? userPassports[key] : undefined;
     const homeCode = (patch.homeCountryCode || base?.profile.homeCountryCode || "IN").toUpperCase();
 
     const nextProfile: Profile = {
@@ -193,7 +197,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       landBorders: base?.landBorders ?? [],
     };
 
-    persistPassports(key, nextPassport);
+    if (!persistPassports(key, nextPassport)) return null;
     setActiveUsername(key);
     return nextPassport;
   };
@@ -317,6 +321,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   return (
     <PassportContext.Provider
       value={{
+        ready,
         activeUsername,
         activePassport,
         allProfiles,

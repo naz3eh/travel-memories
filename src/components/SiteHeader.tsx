@@ -20,6 +20,7 @@ export function SiteHeader() {
 
   const ctaHref = activeUsername ? `/@${activeUsername}` : "/onboarding";
   const ctaLabel = activeUsername ? `@${activeUsername}` : "Create my passport";
+  const showCta = activeUsername || pathname !== "/onboarding";
 
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--paper)]/92 backdrop-blur-md">
@@ -65,22 +66,22 @@ export function SiteHeader() {
             {themeMode === "day" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
           </button>
 
-          <Link
+          {showCta ? <Link
             href={ctaHref}
             className="inline-flex items-center rounded-full bg-[var(--coral)] px-4 py-2 text-[13.5px] font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)]"
           >
             {ctaLabel}
-          </Link>
+          </Link> : null}
         </div>
 
         {/* Mobile actions: compact single-line Sign up pill + accessible menu toggle */}
         <div className="flex items-center gap-2 md:hidden">
-          <Link
+          {showCta ? <Link
             href={ctaHref}
             className="inline-flex items-center whitespace-nowrap rounded-full bg-[var(--coral)] px-3.5 py-1.5 text-[12.5px] font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)]"
           >
-            {activeUsername ? `@${activeUsername}` : "Sign up"}
-          </Link>
+            <span className="max-w-[27vw] truncate">{activeUsername ? `@${activeUsername}` : "Sign up"}</span>
+          </Link> : null}
           <button
             type="button"
             onClick={toggleTheme}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Share2, Sparkles } from "lucide-react";
 import type { Profile, ScoreBreakdown } from "@/lib/types";
 
@@ -16,6 +16,7 @@ export function TravellerClassReveal({
   onShare,
 }: TravellerClassRevealProps) {
   const [slide, setSlide] = useState(0);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const slides = [
     {
@@ -60,11 +61,21 @@ export function TravellerClassReveal({
   ];
 
   const active = slides[slide];
+  const move = (step: number) => setSlide((current) => Math.max(0, Math.min(slides.length - 1, current + step)));
 
   return (
     <div className="space-y-6">
       {/* 6-Slide Interactive Reveal Stage */}
-      <div className="relative overflow-hidden rounded-3xl border border-[var(--line)] bg-[#202D48] p-6 text-[#FCF8F2] shadow-xl sm:p-10">
+      <section
+        aria-label="Traveller Class reveal"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          move(event.key === "ArrowRight" ? 1 : -1);
+        }}
+        className="relative overflow-hidden rounded-3xl border border-[var(--line)] bg-[#202D48] p-5 text-[#FCF8F2] shadow-xl sm:p-10"
+      >
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[#F3C9AD]">
             {active.kicker}
@@ -73,24 +84,41 @@ export function TravellerClassReveal({
         </div>
 
         {/* Progress bars */}
-        <div className="mt-4 grid grid-cols-6 gap-1.5">
+        <div className="mt-2 grid grid-cols-6 gap-1.5">
           {slides.map((_, idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => setSlide(idx)}
               aria-label={`Jump to slide ${idx + 1}`}
-              className={`h-1.5 rounded-full transition ${
-                idx <= slide ? "bg-[#F3C9AD]" : "bg-[#FCF8F2]/20"
-              }`}
-            />
+              aria-current={idx === slide ? "step" : undefined}
+              className="flex h-6 items-center rounded-full"
+            >
+              <span className={`h-1.5 w-full rounded-full transition ${idx <= slide ? "bg-[#F3C9AD]" : "bg-[#FCF8F2]/20"}`} />
+            </button>
           ))}
         </div>
 
-        <div className="mt-8 grid items-center gap-6 md:grid-cols-12">
+        <div
+          aria-live="polite"
+          onTouchStart={(event) => {
+            const touch = event.touches[0];
+            touchStart.current = { x: touch.clientX, y: touch.clientY };
+          }}
+          onTouchEnd={(event) => {
+            const start = touchStart.current;
+            touchStart.current = null;
+            if (!start) return;
+            const x = event.changedTouches[0].clientX - start.x;
+            const y = event.changedTouches[0].clientY - start.y;
+            if (Math.abs(x) >= 50 && Math.abs(x) > Math.abs(y)) move(x < 0 ? 1 : -1);
+          }}
+          onTouchCancel={() => { touchStart.current = null; }}
+          className="mt-4 grid min-h-40 touch-pan-y items-center gap-4 md:grid-cols-12"
+        >
           <div className="space-y-3 md:col-span-8">
-            <h3 className="font-display text-3xl leading-tight sm:text-4xl">{active.title}</h3>
-            <p className="font-mono-code text-lg text-[#F3C9AD]">{active.metric}</p>
+            <h2 className="font-display break-words text-3xl leading-tight sm:text-4xl">{active.title}</h2>
+            <p className="font-mono-code break-words text-lg text-[#F3C9AD]">{active.metric}</p>
             <p className="max-w-xl text-sm leading-relaxed text-[#FCF8F2]/80">{active.body}</p>
             {active.isFinal && score.runnerUpClass ? (
               <p className="font-mono-code text-xs uppercase tracking-[0.1em] text-[#DCEAF2]">
@@ -99,48 +127,52 @@ export function TravellerClassReveal({
             ) : null}
           </div>
 
-          <div className="flex justify-center md:col-span-4">
-            <div className="flex h-36 w-36 items-center justify-center rounded-3xl border border-[#F3C9AD]/35 bg-[#FCF8F2]/10 p-4">
+          {active.isFinal ? <div className="flex justify-center md:col-span-4">
+            <div className="flex h-24 w-24 items-center justify-center rounded-3xl border border-[#F3C9AD]/35 bg-[#FCF8F2]/10 p-3 sm:h-36 sm:w-36">
               <img
                 src={score.travellerClass.mascotAsset}
                 alt={score.travellerClass.name}
                 className="h-full w-full object-contain"
               />
             </div>
-          </div>
+          </div> : null}
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#FCF8F2]/15 pt-5">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#FCF8F2]/15 pt-4">
           <div className="flex gap-2">
             <button
               type="button"
               disabled={slide === 0}
-              onClick={() => setSlide((s) => Math.max(0, s - 1))}
-              className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[#FCF8F2]/25 px-3.5 py-2 text-xs uppercase disabled:opacity-35"
+              onClick={() => move(-1)}
+              className="font-mono-code inline-flex min-h-11 items-center gap-1 rounded-full border border-[#FCF8F2]/25 px-3 py-2 text-xs uppercase disabled:opacity-35"
             >
               <ChevronLeft className="h-4 w-4" /> Prev
             </button>
             <button
               type="button"
               disabled={slide === slides.length - 1}
-              onClick={() => setSlide((s) => Math.min(slides.length - 1, s + 1))}
-              className="font-mono-code inline-flex items-center gap-1 rounded-full bg-[#BD503E] px-4 py-2 text-xs uppercase text-[#FCF8F2] disabled:opacity-45"
+              onClick={() => move(1)}
+              className="font-mono-code inline-flex min-h-11 items-center gap-1 rounded-full bg-[#BD503E] px-3 py-2 text-xs uppercase text-[#FCF8F2] disabled:opacity-45"
             >
               Next <ChevronRight className="h-4 w-4" />
             </button>
           </div>
 
-          {onShare ? (
+          {!active.isFinal ? (
+            <button type="button" onClick={() => setSlide(slides.length - 1)} className="min-h-11 px-2 text-xs underline underline-offset-4">
+              Skip to class
+            </button>
+          ) : onShare ? (
             <button
               type="button"
               onClick={onShare}
-              className="font-mono-code inline-flex items-center gap-1.5 rounded-full bg-[#FCF8F2] px-4 py-2 text-xs uppercase tracking-[0.1em] text-[#202D48]"
+              className="font-mono-code inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#FCF8F2] px-3 py-2 text-xs uppercase tracking-[0.06em] text-[#202D48]"
             >
               <Share2 className="h-3.5 w-3.5" /> Share your card
             </button>
           ) : null}
         </div>
-      </div>
+      </section>
 
       {/* Transparent Score Formula Breakdown */}
       <div className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6">
