@@ -1,0 +1,17 @@
+node_modules/
+.DS_Store
+figma-state.json
+figma-*.js
+screenshots/
+*.png
+!assets/**/*.png
+figma-*.json
+enhance-scenes.py
+docs/hf-*
+docs/figma-*
+__pycache__/
+
+docs/flighty-observation.html
+reference-v1/
+V2-NOTES.md
+!exports/share/*.png

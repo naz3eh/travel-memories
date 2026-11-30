@@ -1,0 +1,30 @@
+# Travel Memories
+
+Design-only Phase 0–V2 review package. **No production app code yet: V2 awaits Nazeeh's explicit approval.** Real immigration-stamp memories lead the product; illustrations are original travel art, never official records.
+
+## Review
+
+- [Hosted V2 review](https://travel-memories-v2-review--berl10rt.preview.devinapps.com) — Sunset boarding-pass direction, score/class reveal, share cards, comparison and leaderboards. Org sign-in required; the App is session-backed.
+- [Preserved V1 review](https://travel-memories-review--s9y1zrl5.preview.devinapps.com).
+- [Existing V1 Figma](https://www.figma.com/design/2VSMxmYYVXNahWfiVqX11K?node-id=4-2) — left untouched. Nazeeh chose hosted prototype + SVG frames for V2 instead of a Figma upgrade.
+- [Landing comparison](design/comparisons/V1-vs-V2-landing.png) · [Profile comparison](design/comparisons/V1-vs-V2-profile.png).
+
+Read [RESEARCH.md](RESEARCH.md), [DESIGN.md](DESIGN.md), [ASSETS.md](ASSETS.md) and [PROGRESS.md](PROGRESS.md). The latest research includes the Phase 0 work plus Traveller Score/Class research.
+
+## Package
+
+| Location | Contents |
+|---|---|
+| `design/reviews/v1` | Preserved V1 source, scene data, asset kit and design documentation |
+| `design/reviews/v2` | V2 source, scene builders, original icons/mascots, assets and motion study |
+| `design/reviews/v2/exports/figma-ready` | 48 self-contained SVG review frames; not audited native Figma components |
+| `design/reviews/v2/exports/share` | X 1600×900 and Story 1080×1920 PNGs |
+| `design/stamp-kit` | Original supplied stamp-kit ZIP; extracted masters/specs are also in both reviews |
+
+## Run a review locally
+
+V2: `cd design/reviews/v2`, `npm ci`, `npm run build`, then `REVIEW_PORT=4180 npm start`.
+
+V1: `cd design/reviews/v1`, `npm ci`, then `npm start` (port 4173). The checked-in V1 scene data is preserved; do not regenerate it when reviewing V2.
+
+These are static clickable design studies, not a product implementation. No authentication, uploads, privacy processing, CSV parsing, real sharing or persistence is implemented. All scores/rankings/cohorts are illustrative. Do not use the privacy demonstration to redact real passports. Higgsfield spend is $0; no generated film/textures were delivered.

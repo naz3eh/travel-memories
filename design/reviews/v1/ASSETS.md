@@ -1,0 +1,33 @@
+# Travel Memories — asset ledger
+
+Phase 1 design study only. Currency: USD. Entire-project Higgsfield hard cap: **$8**; target **≤ $5**. Stamp workstream reports **$0** paid generations.
+
+## Higgsfield generation ledger
+
+Before submitting each request, reserve its maximum published configuration price; never submit if the cumulative reserve could cross $8. Failed jobs remain listed. Final billed amounts are distinguished from list-price estimates.
+
+| ID | Model and configuration | Prompt / purpose | Price checked | Reserved max | State | Running reserve |
+|---|---|---|---|---:|---|---:|
+| HF-001 | `higgsfield-ai/soul/v2/standard`; 720p; 16:9; batch 1; no enhancement | Macro editorial photograph of a well-loved travel notebook open to blank cream pages on a deep forest leather cover, airport window light, warm ivory paper fibres, subtle shadows, tactile analogue travel nostalgia, empty central pages, no writing, no stamps, no symbols, no official seal, no identity document, no people, no logos. Static composition for a subtle cinematic hero loop. | [Official model page](https://open.higgsfield.ai/models/higgsfield-ai/soul/v2/standard/api-reference), 30 Nov 2026: $0.0032–$0.0057/image; reserved top of range before submission | $0.0057 | Rejected before queue: `not_enough_credits`; no output; $0 charged. Reserve released. | $0 |
+
+**Total successful generations: 0. Total generation spend: $0.** No video request was submitted because the required still test could not run. No top-up was attempted. The review uses the allowed CSS/SVG and free-photo fallback; a generated hero loop is explicitly outstanding, not silently claimed as delivered.
+
+No payment method, top-up, subscription or other paid service has been purchased. Credentials are server-side only and are not part of this handoff.
+
+## Self-hosted source assets
+
+| Asset | Source / licence | Treatment |
+|---|---|---|
+| Brazil exit stamp photo | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Brazil_exit_passport_stamp.png), Monocletophat; [mirror provenance](https://free-images.com/display/brazil_exit_passport_stamp.html) reports public domain/CC0; verify original licence before production | Real historical ink, 24 July 2012; reference sample, not the fictional collector's claimed travel. No names, passport numbers, portrait or MRZ visible. Displayed only as a sample. |
+| Kyoto memory photograph | [Unsplash source image](https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e), Unsplash licence | Locally stored design-reference photograph. Fictional memory copy. Exact photographer attribution to verify before production reuse. |
+| Country outlines | [world-atlas](https://github.com/topojson/world-atlas), Natural Earth public domain; world-atlas ISC | Orthographic globe SVG authored with d3-geo; country counting rule remains explicit. Map is illustrative, not political/legal advice. |
+| Paper grain, guilloché-like waves, emblem | Original SVG geometry | Decorative notebook pattern only, not passport security artwork. No official marks. |
+| Twelve illustrated stamps and two review boards | Parallel stamp workstream; original geometry and outlined lettering | Visible `ILLUSTRATED / TM`; fictional visits; no government seals. See `docs/STAMPS.md`. Zero paid generations. |
+| Cormorant Garamond, DM Sans, IBM Plex Mono | Google Fonts, SIL Open Font License | Downloaded and self-hosted WOFF2 files; licence texts included in `assets/licenses`. |
+
+## Budget and production notes
+
+- Outputs are downloaded; no generated asset is hot-linked.
+- Real stamp originals must never be public; share only a reviewed redacted derivative.
+- UI motion is code-built, not baked into a generated video.
+- The photographic hero is optional enhancement: retain the still/no-video path for reduced motion, data saving and mobile performance.

@@ -1,0 +1,173 @@
+{
+  "version": "phase-1-review-1",
+  "canvas": [
+    360,
+    300
+  ],
+  "provenance": "illustrated",
+  "visitData": "fictional",
+  "inks": {
+    "red": "#984737",
+    "blue": "#294D69",
+    "purple": "#68506F",
+    "green": "#3D6253"
+  },
+  "samples": [
+    {
+      "id": "01-japan",
+      "country": "JAPAN",
+      "iso": "JP",
+      "port": "TOKYO HANEDA",
+      "code": "HND",
+      "date": "12 APR 2025",
+      "direction": "entry",
+      "shape": "circle",
+      "ink": "red",
+      "border": "double",
+      "rotation": -5
+    },
+    {
+      "id": "02-portugal",
+      "country": "PORTUGAL",
+      "iso": "PT",
+      "port": "LISBON",
+      "code": "LIS",
+      "date": "26 MAY 2025",
+      "direction": "exit",
+      "shape": "rectangle",
+      "ink": "blue",
+      "border": "open",
+      "rotation": 3
+    },
+    {
+      "id": "03-nepal",
+      "country": "NEPAL",
+      "iso": "NP",
+      "port": "KATHMANDU",
+      "code": "KTM",
+      "date": "08 OCT 2024",
+      "direction": "entry",
+      "shape": "triangle",
+      "ink": "purple",
+      "border": "double",
+      "rotation": -3
+    },
+    {
+      "id": "04-morocco",
+      "country": "MOROCCO",
+      "iso": "MA",
+      "port": "MARRAKECH",
+      "code": "RAK",
+      "date": "19 FEB 2025",
+      "direction": "entry",
+      "shape": "oval",
+      "ink": "green",
+      "border": "dashed",
+      "rotation": 4
+    },
+    {
+      "id": "05-iceland",
+      "country": "ICELAND",
+      "iso": "IS",
+      "port": "KEFLAVIK",
+      "code": "KEF",
+      "date": "03 MAR 2025",
+      "direction": "entry",
+      "shape": "hexagon",
+      "ink": "blue",
+      "border": "double",
+      "rotation": -4
+    },
+    {
+      "id": "06-singapore",
+      "country": "SINGAPORE",
+      "iso": "SG",
+      "port": "CHANGI",
+      "code": "SIN",
+      "date": "22 JUN 2025",
+      "direction": "exit",
+      "shape": "ticket",
+      "ink": "red",
+      "border": "perforated",
+      "rotation": 3
+    },
+    {
+      "id": "07-indonesia",
+      "country": "INDONESIA",
+      "iso": "ID",
+      "port": "DENPASAR",
+      "code": "DPS",
+      "date": "14 JUL 2025",
+      "direction": "entry",
+      "shape": "circle",
+      "ink": "green",
+      "border": "dotted",
+      "rotation": 4
+    },
+    {
+      "id": "08-italy",
+      "country": "ITALY",
+      "iso": "IT",
+      "port": "ROME FIUMICINO",
+      "code": "FCO",
+      "date": "06 SEP 2024",
+      "direction": "entry",
+      "shape": "rectangle",
+      "ink": "purple",
+      "border": "double",
+      "rotation": -4
+    },
+    {
+      "id": "09-peru",
+      "country": "PERU",
+      "iso": "PE",
+      "port": "CUSCO",
+      "code": "CUZ",
+      "date": "21 AUG 2025",
+      "direction": "exit",
+      "shape": "triangle",
+      "ink": "red",
+      "border": "dashed",
+      "rotation": 3
+    },
+    {
+      "id": "10-norway",
+      "country": "NORWAY",
+      "iso": "NO",
+      "port": "OSLO",
+      "code": "OSL",
+      "date": "17 JAN 2025",
+      "direction": "exit",
+      "shape": "oval",
+      "ink": "purple",
+      "border": "double",
+      "rotation": -3
+    },
+    {
+      "id": "11-kenya",
+      "country": "KENYA",
+      "iso": "KE",
+      "port": "NAIROBI",
+      "code": "NBO",
+      "date": "09 NOV 2024",
+      "direction": "entry",
+      "shape": "hexagon",
+      "ink": "green",
+      "border": "dashed",
+      "rotation": 5
+    },
+    {
+      "id": "12-turkiye",
+      "country": "TURKIYE",
+      "iso": "TR",
+      "port": "ISTANBUL",
+      "code": "IST",
+      "date": "30 MAY 2025",
+      "direction": "entry",
+      "shape": "ticket",
+      "ink": "blue",
+      "border": "perforated",
+      "rotation": -3
+    }
+  ]
+}
