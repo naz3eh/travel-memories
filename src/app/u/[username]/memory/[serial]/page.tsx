@@ -9,20 +9,26 @@ import { getCountryByCode } from "@/lib/countries";
 
 export default function MemoryDetailPage() {
   const params = useParams<{ username: string; serial: string }>();
-  const { getPassport } = usePassports();
+  const { getPassport, activeUsername } = usePassports();
   const username = decodeURIComponent(params.username || "demo");
   const serialNum = Number(params.serial);
   const passport = getPassport(username);
-  const memory = passport?.memories.find((m) => m.serialNumber === serialNum);
+  const isOwner = Boolean(passport && activeUsername === passport.profile.username);
+  const isPrivateBlocked = Boolean(passport && passport.profile.visibility === "private" && !isOwner);
+  const memory = isPrivateBlocked
+    ? undefined
+    : passport?.memories.find((m) => m.serialNumber === serialNum && (isOwner || !m.isHidden));
 
-  if (!passport || !memory) {
+  if (!passport || isPrivateBlocked || !memory) {
     return (
       <main className="mx-auto max-w-2xl px-4 py-20 text-center">
         <p className="font-mono-code text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
-          MEMORY NOT FOUND
+          {isPrivateBlocked ? "PRIVATE PASSPORT" : "MEMORY NOT FOUND"}
         </p>
         <h1 className="font-display mt-2 text-3xl text-[var(--ink)]">
-          Memory #{String(serialNum || 0).padStart(4, "0")} isn&apos;t in this passport
+          {isPrivateBlocked
+            ? `@${passport?.profile.username}'s passport is private`
+            : `Memory #${String(serialNum || 0).padStart(4, "0")} isn't in this passport`}
         </h1>
         <Link
           href={`/@${username}`}

@@ -10,13 +10,21 @@ import { getCountryByCode } from "@/lib/countries";
 
 export default function ComparePassportsPage() {
   const params = useParams<{ left: string; right: string }>();
-  const { getPassport } = usePassports();
+  const { getPassport, activeUsername } = usePassports();
 
   const leftHandle = decodeURIComponent(params.left || "demo").replace(/^@/, "");
   const rightHandle = decodeURIComponent(params.right || "maya").replace(/^@/, "");
 
-  const leftData = getPassport(leftHandle);
-  const rightData = getPassport(rightHandle);
+  const leftRaw = getPassport(leftHandle);
+  const rightRaw = getPassport(rightHandle);
+
+  const leftBlocked =
+    leftRaw?.profile.visibility === "private" && activeUsername !== leftRaw.profile.username;
+  const rightBlocked =
+    rightRaw?.profile.visibility === "private" && activeUsername !== rightRaw.profile.username;
+
+  const leftData = leftBlocked ? null : leftRaw;
+  const rightData = rightBlocked ? null : rightRaw;
 
   const comparison = useMemo(() => {
     if (!leftData || !rightData) return null;
@@ -41,7 +49,9 @@ export default function ComparePassportsPage() {
     return (
       <main className="mx-auto max-w-2xl px-4 py-20 text-center">
         <h1 className="font-display text-3xl text-[var(--ink)]">
-          Couldn&apos;t load both passports
+          {leftBlocked || rightBlocked
+            ? "One of these passports is private"
+            : "Couldn't load both passports"}
         </h1>
         <p className="mt-2 text-sm text-[var(--ink-soft)]">
           Try comparing <Link href="/@demo/vs/@maya" className="underline">@demo vs @maya</Link>.
