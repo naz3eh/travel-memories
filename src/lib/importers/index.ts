@@ -69,7 +69,7 @@ export function deduplicateFlightLegs(
 ): { unique: JourneyLeg[]; duplicateCount: number } {
   const seenExternal = new Set<string>();
   const seenNaturalWithNumber = new Set<string>();
-  const seenBlankByKey = new Map<string, Set<string>>();
+  const seenBlankByRouteDate = new Map<string, Set<string>>();
 
   const routeDateKey = (l: JourneyLeg) =>
     `${l.departureDate}|${l.originCode.toUpperCase()}|${(l.divertedToCode || l.destinationCode).toUpperCase()}`;
@@ -80,10 +80,10 @@ export function deduplicateFlightLegs(
     if (digits) {
       seenNaturalWithNumber.add(`${routeDateKey(leg)}|${digits}`);
     } else {
-      const k = `${routeDateKey(leg)}|${leg.departureTime || ""}`;
-      const extSet = seenBlankByKey.get(k) ?? new Set<string>();
+      const k = routeDateKey(leg);
+      const extSet = seenBlankByRouteDate.get(k) ?? new Set<string>();
       extSet.add(leg.externalId ? `${leg.source}:${leg.externalId}` : "no-ext");
-      seenBlankByKey.set(k, extSet);
+      seenBlankByRouteDate.set(k, extSet);
     }
   };
 
@@ -107,12 +107,20 @@ export function deduplicateFlightLegs(
         continue;
       }
     } else {
-      const k = `${routeDateKey(leg)}|${leg.departureTime || ""}`;
-      const existingExts = seenBlankByKey.get(k);
-      // Only treat blank-number flights on the same route/date as duplicate if neither has a distinct externalId
-      if (existingExts && (!extKey || existingExts.has("no-ext"))) {
-        duplicateCount += 1;
-        continue;
+      const k = routeDateKey(leg);
+      const existingExts = seenBlankByRouteDate.get(k);
+      // Deduplicate cross-source blank-number flights on same route+date even when only one has a time;
+      // preserve distinct same-source externalIds (e.g. two separate Flighty UUIDs on the same day).
+      if (existingExts) {
+        const hasDifferentSameSourceExt =
+          extKey !== null &&
+          Array.from(existingExts).every(
+            (e) => e.startsWith(`${leg.source}:`) && e !== extKey,
+          );
+        if (!hasDifferentSameSourceExt) {
+          duplicateCount += 1;
+          continue;
+        }
       }
     }
 
