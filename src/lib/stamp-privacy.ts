@@ -8,13 +8,15 @@
  * - Originals are never uploaded or stored publicly.
  */
 
-export interface RedactionRegion {
-  id: string;
-  /** Normalized 0..1 coordinates relative to cropped image */
+export interface StampRect {
   x: number;
   y: number;
   width: number;
   height: number;
+}
+
+export interface RedactionRegion extends StampRect {
+  id: string;
   reason?: string;
   autoDetected?: boolean;
 }
@@ -23,11 +25,44 @@ export type RedactionMode = "mosaic" | "solid";
 
 export interface StampProcessOptions {
   rotationDeg: number; // 0, 90, 180, 270 or fine angle
-  crop?: { x: number; y: number; width: number; height: number }; // normalized 0..1
+  /** Crop and redactions are normalized to the full rotated image. */
+  crop?: StampRect;
   removeBackground?: boolean;
   backgroundThreshold?: number; // 0..255, default 215
   redactions: RedactionRegion[];
   redactionMode?: RedactionMode;
+}
+
+const fullStamp: StampRect = { x: 0, y: 0, width: 1, height: 1 };
+
+export function rotateStampRect<T extends StampRect>(rect: T, degrees: -90 | 90): T {
+  const { x, y, width, height } = rect;
+  return {
+    ...rect,
+    x: degrees === 90 ? 1 - (y + height) : y,
+    y: degrees === 90 ? x : 1 - (x + width),
+    width: height,
+    height: width,
+  };
+}
+
+export function getCroppedRedactions(regions: RedactionRegion[], crop: StampRect): RedactionRegion[] {
+  if (crop.width <= 0 || crop.height <= 0) return [];
+
+  return regions.flatMap((region) => {
+    const left = Math.max(crop.x, region.x);
+    const top = Math.max(crop.y, region.y);
+    const right = Math.min(crop.x + crop.width, region.x + region.width);
+    const bottom = Math.min(crop.y + crop.height, region.y + region.height);
+    if (right <= left || bottom <= top) return [];
+    return [{
+      ...region,
+      x: (left - crop.x) / crop.width,
+      y: (top - crop.y) / crop.height,
+      width: (right - left) / crop.width,
+      height: (bottom - top) / crop.height,
+    }];
+  });
 }
 
 /**
@@ -275,49 +310,49 @@ export function stripExifFromJpegBytes(bytes: Uint8Array): Uint8Array {
   return out;
 }
 
+export function drawStampCanvas(
+  imgElement: HTMLImageElement,
+  rotationDeg: number,
+  crop: StampRect = fullStamp,
+  maxDim = 1200,
+): HTMLCanvasElement {
+  const natW = imgElement.naturalWidth;
+  const natH = imgElement.naturalHeight;
+  if (!natW || !natH) throw new Error("Stamp photo could not be decoded");
+  if (crop.width <= 0 || crop.height <= 0) throw new Error("Stamp crop is empty");
+
+  const rad = ((rotationDeg % 360) * Math.PI) / 180;
+  const absCos = Math.abs(Math.cos(rad));
+  const absSin = Math.abs(Math.sin(rad));
+  const fullWidth = natW * absCos + natH * absSin;
+  const fullHeight = natW * absSin + natH * absCos;
+  const cropWidth = crop.width * fullWidth;
+  const cropHeight = crop.height * fullHeight;
+  const scale = Math.min(1, maxDim / Math.max(cropWidth, cropHeight));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(cropWidth * scale));
+  canvas.height = Math.max(1, Math.round(cropHeight * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D context unavailable");
+
+  ctx.scale(canvas.width / cropWidth, canvas.height / cropHeight);
+  ctx.translate(fullWidth * (0.5 - crop.x), fullHeight * (0.5 - crop.y));
+  ctx.rotate(rad);
+  ctx.drawImage(imgElement, -natW / 2, -natH / 2, natW, natH);
+  return canvas;
+}
+
 /**
- * Browser-side full stamp processor:
- * Draws cropped + rotated image onto an offscreen Canvas (which inherently strips 100% of
- * EXIF/GPS metadata), applies optional background cleanup, bakes pixel redactions, and
- * returns a clean WebP/PNG data URL.
+ * Re-encodes the stamp from canvas pixels, without original metadata.
  */
 export async function processStampImageInBrowser(
   imgElement: HTMLImageElement,
   options: StampProcessOptions,
 ): Promise<{ dataUrl: string; width: number; height: number }> {
-  const natW = imgElement.naturalWidth;
-  const natH = imgElement.naturalHeight;
-
-  const crop = options.crop ?? { x: 0, y: 0, width: 1, height: 1 };
-  const sx = Math.round(crop.x * natW);
-  const sy = Math.round(crop.y * natH);
-  const sw = Math.max(1, Math.round(crop.width * natW));
-  const sh = Math.max(1, Math.round(crop.height * natH));
-
-  // Cap output max dimension to 1200px for crisp stamp detail with small payload
-  const maxDim = 1200;
-  const scale = Math.min(1, maxDim / Math.max(sw, sh));
-  const dw = Math.max(1, Math.round(sw * scale));
-  const dh = Math.max(1, Math.round(sh * scale));
-
-  const rad = ((options.rotationDeg % 360) * Math.PI) / 180;
-  const absCos = Math.abs(Math.cos(rad));
-  const absSin = Math.abs(Math.sin(rad));
-  const outW = Math.max(1, Math.round(dw * absCos + dh * absSin));
-  const outH = Math.max(1, Math.round(dw * absSin + dh * absCos));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = outW;
-  canvas.height = outH;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas 2D context unavailable");
-
-  ctx.save();
-  ctx.translate(outW / 2, outH / 2);
-  ctx.rotate(rad);
-  ctx.drawImage(imgElement, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
-  ctx.restore();
-
+  const canvas = drawStampCanvas(imgElement, options.rotationDeg, options.crop);
+  const { width: outW, height: outH } = canvas;
+  const ctx = canvas.getContext("2d")!;
   const imgData = ctx.getImageData(0, 0, outW, outH);
   let pixels: Uint8ClampedArray = imgData.data;
 
@@ -330,7 +365,7 @@ export async function processStampImageInBrowser(
       pixels,
       outW,
       outH,
-      options.redactions,
+      options.crop ? getCroppedRedactions(options.redactions, options.crop) : options.redactions,
       options.redactionMode ?? "mosaic",
       Math.max(10, Math.round(Math.min(outW, outH) / 36)),
     );

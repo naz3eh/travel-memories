@@ -4,10 +4,43 @@ import {
   applyPixelRedaction,
   detectMrzZonesFromPixels,
   detectSensitiveTextPatterns,
+  getCroppedRedactions,
+  rotateStampRect,
   stripExifFromJpegBytes,
 } from "../stamp-privacy";
 
 describe("Stamp privacy & pixel redaction pipeline", () => {
+  it("rotates boxes both ways in normalized image coordinates and preserves their metadata", () => {
+    const region = { id: "mrz", x: 0.125, y: 0.5, width: 0.75, height: 0.25, autoDetected: true };
+    const clockwise = rotateStampRect(region, 90);
+    expect(clockwise).toEqual({ ...region, x: 0.25, y: 0.125, width: 0.25, height: 0.75 });
+    expect(rotateStampRect(region, -90)).toEqual({ ...region, x: 0.5, y: 0.125, width: 0.25, height: 0.75 });
+    expect(rotateStampRect(clockwise, -90)).toEqual(region);
+    expect([1, 2, 3, 4].reduce((box) => rotateStampRect(box, 90), region)).toEqual(region);
+  });
+
+  it("bakes only the visible part of a rotated redaction into the crop", () => {
+    const region = rotateStampRect({ id: "inside", x: 0.125, y: 0.5, width: 0.5, height: 0.5 }, 90);
+    const outside = { id: "outside", x: 0.75, y: 0, width: 0.25, height: 1 };
+    const boxes = getCroppedRedactions([region, outside], { x: 0.25, y: 0.25, width: 0.5, height: 0.5 });
+    expect(boxes).toEqual([{ id: "inside", x: 0, y: 0, width: 0.5, height: 0.75 }]);
+
+    const pixels = new Uint8ClampedArray(4 * 4 * 4).fill(30);
+    const redacted = applyPixelRedaction(pixels, 4, 4, boxes, "solid");
+    const pixelAt = (x: number, y: number) => Array.from(redacted.slice((y * 4 + x) * 4, (y * 4 + x + 1) * 4));
+    expect(pixelAt(1, 2)).toEqual([239, 229, 214, 255]);
+    expect(pixelAt(2, 2)).toEqual([30, 30, 30, 30]);
+    expect(pixelAt(1, 3)).toEqual([30, 30, 30, 30]);
+  });
+
+  it("returns no redactions for an empty list or degenerate crop", () => {
+    expect(getCroppedRedactions([], { x: 0, y: 0, width: 1, height: 1 })).toEqual([]);
+    expect(getCroppedRedactions(
+      [{ id: "full", x: 0, y: 0, width: 1, height: 1 }],
+      { x: 0, y: 0, width: 0, height: 1 },
+    )).toEqual([]);
+  });
+
   it("bakes irreversible mosaic redaction directly into RGBA pixels", () => {
     const width = 40;
     const height = 40;
