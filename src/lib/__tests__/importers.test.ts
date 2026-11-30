@@ -126,6 +126,19 @@ describe("myFlightradar24 CSV importer", () => {
 });
 
 describe("Deduplication", () => {
+  it.each([["SWR", "LX", "Swiss International Air Lines"], ["AUA", "OS", "Austrian Airlines"]])(
+    "matches %s and %s across flight logs",
+    (icao, iata, name) => {
+      const [flighty] = parseFlightCsv(
+        `Date,From,To,Airline,Flight,Flight Flighty ID\n2025-01-01,ZRH,LHR,${icao},318,one`,
+      ).rows;
+      const [open] = parseFlightCsv(
+        `Date,From,To,Airline,Flight_Number\n2025-01-01,ZRH,LHR,${name},${iata}318`,
+      ).rows;
+      expect(deduplicateFlightLegs([flighty.leg!], [open.leg!]).duplicateCount).toBe(1);
+    },
+  );
+
   it("deduplicates by externalId and by natural route+date+flight key", () => {
     const csv = [
       "Date,Airline,Flight,From,To,Canceled,Flight Flighty ID",
