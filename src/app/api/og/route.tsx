@@ -102,10 +102,11 @@ export async function GET(request: Request) {
   const tagline = clampText(searchParams.get("tagline"), computed.travellerClass.oneLiner, 64);
   const visitedCount = clampNum(searchParams.get("countries"), computed.visitedCount, 250);
   const continentsCount = clampNum(searchParams.get("continents"), computed.continentsCount, 7);
+  const defaultRealStamps = passport.stamps.filter((s) => s.kind === "real").length;
   const realStampsCount = clampNum(
     searchParams.get("stamps"),
-    computed.stampedCountriesCount,
-    250,
+    defaultRealStamps,
+    999,
   );
   const totalPoints = clampNum(searchParams.get("points"), computed.total, 999999);
 
@@ -114,6 +115,11 @@ export async function GET(request: Request) {
   const est = estimatePercentiles(totalPoints);
   const homePct = clampNum(searchParams.get("homePct"), est.homePct, 99);
   const worldPct = clampNum(searchParams.get("worldPct"), est.worldPct, 99);
+  const isDemo = rawUser === "demo" || rawUser === "maya";
+  const percentileLine =
+    visitedCount > 0
+      ? `Top ${homePct}% in ${homeName} · Top ${worldPct}% worldwide`
+      : "First stamp ready · 0% of the world";
 
   const assets = loadOgAssets();
   const mascotSrc = assets.mascots[classId] || assets.mascots["ink-collector"];
@@ -321,7 +327,7 @@ export async function GET(request: Request) {
             color: "#202D48",
           }}
         >
-          {`Top ${homePct}% in ${homeName} · Top ${worldPct}% worldwide`}
+          {percentileLine}
         </div>
 
         {/* Divider + Score & Three Stats */}
@@ -496,7 +502,7 @@ export async function GET(request: Request) {
               textTransform: "uppercase",
             }}
           >
-            {rawUser === "demo" || rawUser === "maya" ? "DEMO RESULT" : "TRAVEL PASSPORT"}
+            {isDemo ? "DEMO RESULT" : visitedCount > 0 ? "EST. RANKING" : "TRAVEL PASSPORT"}
           </div>
         </div>
       </div>

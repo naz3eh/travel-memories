@@ -8,6 +8,7 @@ import type { Profile, ScoreBreakdown } from "@/lib/types";
 interface ShareCardModalProps {
   profile: Profile;
   score: ScoreBreakdown;
+  realStampsCount?: number;
   onClose: () => void;
 }
 
@@ -22,14 +23,25 @@ function estimatePercentiles(total: number): { homePct: number; worldPct: number
   return { homePct: 48, worldPct: 62 };
 }
 
-export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps) {
+export function ShareCardModal({
+  profile,
+  score,
+  realStampsCount,
+  onClose,
+}: ShareCardModalProps) {
   const [aspect, setAspect] = useState<ShareAspect>("16:9");
   const [copied, setCopied] = useState(false);
 
+  const stampTotal = realStampsCount ?? score.stampedCountriesCount;
   const firstName = (profile.displayName || profile.username).split(/\s+/)[0];
   const homeCountry = getCountryByCode(profile.homeCountryCode);
   const homeName = homeCountry?.name || "India";
   const { homePct, worldPct } = estimatePercentiles(score.total);
+  const isDemo = profile.username === "demo" || profile.username === "maya";
+  const percentileText =
+    score.visitedCount > 0
+      ? `Top ${homePct}% in ${homeName} · Top ${worldPct}% worldwide`
+      : "First stamp ready · 0% of the world";
 
   const sharePath = `/@${profile.username}`;
   const formatParam = aspect === "9:16" ? "story" : aspect === "1:1" ? "square" : "og";
@@ -43,7 +55,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
     tagline: score.travellerClass.oneLiner,
     countries: String(score.visitedCount),
     continents: String(score.continentsCount),
-    stamps: String(score.stampedCountriesCount),
+    stamps: String(stampTotal),
     points: String(score.total),
     home: homeName,
     homePct: String(homePct),
@@ -116,10 +128,14 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         </div>
 
         {/* V3 Paper Share Card Preview */}
-        <div className="mt-5 flex justify-center rounded-2xl bg-[#EDE7DE] p-4 sm:p-6">
+        <div className="mt-5 flex justify-center rounded-2xl bg-[#EDE7DE] p-3 sm:p-6">
           <div
-            className={`relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E9DAC4] bg-[#FCF5E8] p-5 text-[#202D48] shadow-lg sm:p-7 ${
-              isWide ? "aspect-[16/9] w-full" : isStory ? "aspect-[9/16] w-72" : "aspect-square w-full max-w-md"
+            className={`relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-[#E9DAC4] bg-[#FCF5E8] p-4 text-[#202D48] shadow-lg sm:gap-2 sm:p-7 ${
+              isWide
+                ? "w-full sm:aspect-[16/9]"
+                : isStory
+                  ? "w-full max-w-[18rem] sm:aspect-[9/16]"
+                  : "w-full max-w-md sm:aspect-square"
             }`}
           >
             {/* Faded stamp scatter watermarks */}
@@ -179,7 +195,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
                 isWide ? "text-base sm:text-lg" : "text-center text-sm"
               }`}
             >
-              Top {homePct}% in {homeName} · Top {worldPct}% worldwide
+              {percentileText}
             </p>
 
             {/* Score + 3 Stats */}
@@ -213,7 +229,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
                 </div>
                 <div className={isWide ? "text-left" : "text-center"}>
                   <p className="text-lg font-bold leading-none text-[#202D48]">
-                    {score.stampedCountriesCount}
+                    {stampTotal}
                   </p>
                   <p className="mt-0.5 text-[10px] font-medium text-[#5C6981]">real stamps</p>
                 </div>
@@ -224,9 +240,11 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
             <div className="relative flex items-center justify-between pt-2 text-[10px]">
               <span className="font-bold text-[#202D48]">travelmemories.com/@{profile.username}</span>
               <span className="font-mono-code uppercase tracking-[0.12em] text-[#7C8699]">
-                {profile.username === "demo" || profile.username === "maya"
+                {isDemo
                   ? "DEMO RESULT"
-                  : "TRAVEL PASSPORT"}
+                  : score.visitedCount > 0
+                    ? "EST. RANKING"
+                    : "TRAVEL PASSPORT"}
               </span>
             </div>
           </div>
