@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
 import { Download, Plane, Plus, ShieldCheck, Upload, X } from "lucide-react";
 import { computeFlightDistanceKm } from "@/lib/airports";
+import { getLandedCountries } from "@/lib/flight-countries";
 import { flightDistanceKm, summarizeFlights } from "@/lib/flight-stats";
 import {
   exportToOpenFlightsCsv,
@@ -10,13 +11,15 @@ import {
   prepareFlightImport,
   type FlightImportResult,
 } from "@/lib/importers";
-import type { JourneyLeg, Profile } from "@/lib/types";
+import type { JourneyLeg, Profile, VisitedCountry } from "@/lib/types";
 
 interface FlightsTabProps {
   profile: Profile;
   legs: JourneyLeg[];
+  visitedCountries: VisitedCountry[];
   canEdit?: boolean;
   onAddLegs?: (legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => boolean;
+  onAddVisitedCountries?: (countries: { code: string; year: number }[]) => boolean;
 }
 
 const SAMPLE_FLIGHTY_CSV = `Date,Airline,Flight,From,To,Canceled,Diverted To,PNR,Aircraft Type Name,Seat,Seat Type,Cabin Class,Flight Flighty ID
@@ -32,14 +35,18 @@ function formatFlightDistance(leg: JourneyLeg) {
 export function FlightsTab({
   profile,
   legs,
+  visitedCountries,
   canEdit = false,
   onAddLegs,
+  onAddVisitedCountries,
 }: FlightsTabProps) {
   const [importModal, setImportModal] = useState(false);
   const [manualModal, setManualModal] = useState(false);
   const [preview, setPreview] = useState<FlightImportResult | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importBanner, setImportBanner] = useState<string | null>(null);
+  const [countryReview, setCountryReview] = useState({ open: false, version: 0 });
+  const [countryBanner, setCountryBanner] = useState<string | null>(null);
   const [showAllFlights, setShowAllFlights] = useState(false);
   const importRequest = useRef(0);
 
@@ -57,11 +64,22 @@ export function FlightsTab({
   );
 
   const stats = useMemo(() => summarizeFlights(visibleLegs), [visibleLegs]);
+  const landedCountries = useMemo(
+    () => canEdit ? getLandedCountries(legs, profile.homeCountryCode, visitedCountries) : [],
+    [canEdit, legs, profile.homeCountryCode, visitedCountries],
+  );
+  const showCountryReview = Boolean(onAddVisitedCountries && countryReview.open && landedCountries.length);
   const { unique, duplicateCount, updates, rows: previewRows } = useMemo(
     () => prepareFlightImport(preview, legs),
     [legs, preview],
   );
   const updateCount = updates?.size ?? 0;
+
+  const openCountryReview = () => {
+    setCountryBanner(null);
+    setCountryReview((current) => ({ open: true, version: current.version + 1 }));
+  };
+  const closeCountryReview = () => setCountryReview((current) => ({ ...current, open: false }));
 
   const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -99,6 +117,7 @@ export function FlightsTab({
     setImportError(null);
     setPreview(null);
     setImportModal(false);
+    openCountryReview();
   };
 
   const handleExportOpenFlights = () => {
@@ -180,6 +199,15 @@ export function FlightsTab({
               </button>
             </>
           ) : null}
+          {onAddVisitedCountries && landedCountries.length > 0 && !showCountryReview ? (
+            <button
+              type="button"
+              onClick={openCountryReview}
+              className="font-mono-code rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
+            >
+              Add landed countries ({landedCountries.length})
+            </button>
+          ) : null}
         </div>
         {canEdit ? (
           <button
@@ -197,6 +225,24 @@ export function FlightsTab({
           <ShieldCheck className="h-4 w-4 text-[var(--coral)]" />
           <span>{importBanner}</span>
         </div>
+      ) : null}
+
+      {showCountryReview && onAddVisitedCountries ? (
+        <LandedCountriesPanel
+          key={countryReview.version}
+          candidates={landedCountries}
+          onDismiss={closeCountryReview}
+          onConfirm={(countries) => {
+            if (!onAddVisitedCountries(countries)) return;
+            setCountryBanner(`Added ${countries.length} visited ${countries.length === 1 ? "country" : "countries"} to your passport.`);
+            closeCountryReview();
+          }}
+        />
+      ) : null}
+      {countryBanner ? (
+        <p role="status" className="rounded-2xl border border-[var(--line)] bg-[var(--sky)]/40 px-4 py-3 text-sm text-[var(--ink)]">
+          {countryBanner}
+        </p>
       ) : null}
 
       {/* Flight Log Table */}
@@ -475,6 +521,71 @@ export function FlightsTab({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function LandedCountriesPanel({ candidates, onConfirm, onDismiss }: {
+  candidates: ReturnType<typeof getLandedCountries>;
+  onConfirm: (countries: { code: string; year: number }[]) => void;
+  onDismiss: () => void;
+}) {
+  const headingId = useId();
+  const [checked, setChecked] = useState(() => new Set(
+    candidates.filter((candidate) => !candidate.layoverOnly).map(({ country }) => country.code),
+  ));
+  const selected = candidates.filter(({ country }) => checked.has(country.code));
+  return (
+    <section aria-labelledby={headingId} className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 sm:p-6">
+      <h3 id={headingId} className="font-display text-2xl text-[var(--ink)]">Countries you landed in</h3>
+      <p className="mt-1 text-sm text-[var(--ink-soft)]">Confirm the places you visited. Layovers are unchecked by default.</p>
+      <ul className="mt-4 grid max-h-80 gap-2 overflow-y-auto p-1 sm:grid-cols-2 lg:grid-cols-3">
+        {candidates.map(({ country, landings, firstYear, layoverOnly }) => (
+          <li key={country.code}>
+            <label className="flex h-full cursor-pointer items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-[var(--coral)]"
+                checked={checked.has(country.code)}
+                onChange={(event) => {
+                  const selected = event.target.checked;
+                  setChecked((current) => {
+                    const next = new Set(current);
+                    if (selected) next.add(country.code);
+                    else next.delete(country.code);
+                    return next;
+                  });
+                }}
+              />
+              <span aria-hidden="true" className="text-lg">{country.flag}</span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-[var(--ink)]">{country.name}</span>
+                <span className="font-mono-code block text-[11px] text-[var(--ink-soft)]">
+                  {landings} {landings === 1 ? "landing" : "landings"} · first {firstYear}
+                  {layoverOnly ? " · Layover only" : ""}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={!selected.length}
+          onClick={() => onConfirm(selected.map(({ country, visitYear }) => ({ code: country.code, year: visitYear })))}
+          className="rounded-full bg-[var(--coral)] px-4 py-2 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
+        >
+          Confirm visited ({selected.length})
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-2 text-sm font-semibold text-[var(--ink)]"
+        >
+          Not now
+        </button>
+      </div>
+    </section>
   );
 }
 

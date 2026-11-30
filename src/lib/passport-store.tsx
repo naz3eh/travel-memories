@@ -29,6 +29,7 @@ interface PassportContextValue {
   createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }) => TravellerPassportData | null;
   setActiveUsername: (username: string | null) => void;
   toggleVisitedCountry: (username: string, countryCode: string, year?: number) => void;
+  addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => boolean;
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Stamp | null;
   addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Memory;
   addFlightLegs: (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => boolean;
@@ -210,33 +211,44 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     const code = countryCode.toUpperCase();
     const exists = target.visitedCountries.some((c) => c.countryCode.toUpperCase() === code);
 
-    const nextCountries = exists
-      ? target.visitedCountries.filter((c) => c.countryCode.toUpperCase() !== code)
-      : [
-          ...target.visitedCountries,
-          { countryCode: code, status: "visited" as const, visitYear: year ?? new Date().getFullYear() },
-        ];
-
-    let nextStamps = target.stamps;
-    if (exists) {
-      nextStamps = target.stamps.filter(
+    if (!exists) {
+      addVisitedCountries(username, [{ code, year: year ?? new Date().getFullYear() }]);
+      return;
+    }
+    persistPassports(key, {
+      ...target,
+      visitedCountries: target.visitedCountries.filter((c) => c.countryCode.toUpperCase() !== code),
+      stamps: target.stamps.filter(
         (s) => !(s.countryCode.toUpperCase() === code && s.kind === "generated"),
-      );
-    } else if (!target.stamps.some((s) => s.countryCode.toUpperCase() === code)) {
-      nextStamps = [
-        ...target.stamps,
-        {
+      ),
+    });
+  };
+
+  const addVisitedCountries: PassportContextValue["addVisitedCountries"] = (username, countries) => {
+    const key = username.toLowerCase().replace(/^@/, "");
+    const target = ensureMutable(key);
+    const visitedCountries = [...target.visitedCountries];
+    const stamps = [...target.stamps];
+    const existing = new Set(visitedCountries.map((country) => country.countryCode.toUpperCase()));
+    const stamped = new Set(stamps.map((stamp) => stamp.countryCode.toUpperCase()));
+    for (const country of countries) {
+      const code = country.code.toUpperCase();
+      if (existing.has(code)) continue;
+      existing.add(code);
+      visitedCountries.push({ countryCode: code, status: "visited", visitYear: country.year });
+      if (!stamped.has(code)) {
+        stamps.push({
           id: `st-${code.toLowerCase()}-${Date.now()}`,
           countryCode: code,
           kind: "generated",
           direction: "entry",
           portOfEntry: code,
-          yearOnly: year ?? new Date().getFullYear(),
-        },
-      ];
+          yearOnly: country.year,
+        });
+      }
     }
-
-    persistPassports(key, { ...target, visitedCountries: nextCountries, stamps: nextStamps });
+    return visitedCountries.length === target.visitedCountries.length ||
+      persistPassports(key, { ...target, visitedCountries, stamps });
   };
 
   const addStamp = (username: string, stamp: Omit<Stamp, "id">): Stamp | null => {
@@ -336,6 +348,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         createOrUpdateUserPassport,
         setActiveUsername,
         toggleVisitedCountry,
+        addVisitedCountries,
         addStamp,
         addMemory,
         addFlightLegs,

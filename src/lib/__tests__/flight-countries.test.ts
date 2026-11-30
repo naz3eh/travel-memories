@@ -1,0 +1,71 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { getLandedCountries } from "../flight-countries";
+import { parseFlightCsv, prepareFlightImport } from "../importers";
+import type { JourneyLeg } from "../types";
+
+const flight = (originCode: string, destinationCode: string, departureDate: string, extra: Partial<JourneyLeg> = {}): JourneyLeg => ({
+  id: `${originCode}-${destinationCode}-${departureDate}`,
+  mode: "flight", originCode, destinationCode, departureDate, distanceKm: 0, source: "manual", ...extra,
+});
+
+describe("landed countries", () => {
+  it("offers only recognized arrivals, excluding home, existing and hidden countries", () => {
+    const candidates = getLandedCountries([
+      flight("KEF", "BOM", "2024-01-01"),
+      flight("BOM", "NRT", "2024-01-02"),
+      flight("NRT", "HND", "2024-01-03", { isHidden: true }),
+      flight("NRT", "SIN", "2024-01-04"),
+      flight("SIN", "LAX", "2024-01-05", { isHidden: true }),
+      flight("SIN", "QZZ", "2024-01-06"),
+    ], "in", [{ countryCode: "sg", status: "transit" }]);
+    expect(candidates.map(({ country, landings }) => [country.code, landings])).toEqual([["JP", 1]]);
+    expect(getLandedCountries([], "IN", [])).toEqual([]);
+  });
+
+  it("leaves connections within 24 hours unchecked and uses the first longer stay's year", () => {
+    const arrival = flight("JFK", "LHR", "2023-12-31", { arrivalDate: "2024-01-01", arrivalTime: "09:00" });
+    const connection = flight("EGLL", "CDG", "2024-01-02", { departureTime: "09:00" });
+    const laterArrival = flight("CDG", "LHR", "2025-01-01", { arrivalDate: "2025-01-01", arrivalTime: "08:00" });
+    const laterDeparture = flight("LHR", "JFK", "2025-01-02", { departureTime: "08:01" });
+    expect(getLandedCountries([connection, arrival], "FR", [])[0]).toMatchObject({
+      country: { code: "GB" }, firstYear: 2024, visitYear: 2024, layoverOnly: true,
+    });
+    expect(getLandedCountries([laterDeparture, connection, arrival, laterArrival], "FR", [])[0]).toMatchObject({
+      country: { code: "GB" }, landings: 2, firstYear: 2024, visitYear: 2025, layoverOnly: false,
+    });
+  });
+
+  it("uses the same date when times are missing and ignores hidden connections", () => {
+    const arrival = flight("BOM", "LHR", "2024-05-01");
+    const next = flight("LHR", "BOM", "2024-05-01", { departureTime: "12:00" });
+    expect(getLandedCountries([next, arrival], "IN", [])[0].layoverOnly).toBe(true);
+    expect(getLandedCountries([arrival, { ...next, departureDate: "2024-05-02" }], "IN", [])[0].layoverOnly).toBe(false);
+    expect(getLandedCountries([arrival, { ...next, isHidden: true }], "IN", [])[0].layoverOnly).toBe(false);
+    const timedDeparture = { ...arrival, departureTime: "08:00", durationMin: 540 };
+    expect(getLandedCountries([timedDeparture, { ...next, departureDate: "2024-05-02", departureTime: "06:00" }], "IN", [])[0].layoverOnly).toBe(false);
+  });
+
+  it("uses diversion airports, recognizes catalog territories, and ignores canceled Flighty rows", () => {
+    const csv = [
+      "Date,From,To,Canceled,Diverted To,Gate Arrival (Actual)",
+      "2024-12-31,MIA,JFK,false,SJU,2025-01-01T00:10",
+      "2025-01-01,SJU,LHR,true,,",
+    ].join("\n");
+    const result = prepareFlightImport(parseFlightCsv(csv), []);
+    const candidates = getLandedCountries(result.unique, "IN", []);
+    expect(result.unique).toHaveLength(1);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({ country: { code: "PR", isTerritory: true }, firstYear: 2025 });
+    expect(getLandedCountries([flight("BOM", "JFK", "2024-05-01", { divertedToCode: "SJU", destinationCountryCode: "US" })], "IN", [])[0].country.code).toBe("PR");
+  });
+
+  it("offers landed countries from the merged Flighty and OpenFlights fixture legs", () => {
+    const read = (file: string) => parseFlightCsv(readFileSync(new URL(`./fixtures/${file}`, import.meta.url), "utf8"));
+    const first = prepareFlightImport(read("FlightyExport-QA.csv"), []);
+    const second = prepareFlightImport(read("openflights-backup-QA.csv"), first.unique);
+    const candidates = getLandedCountries([...second.unique, ...first.unique], "IN", []);
+    expect(candidates).toContainEqual(expect.objectContaining({ country: expect.objectContaining({ code: "US" }) }));
+    expect(candidates.some(({ country }) => country.code === "IN")).toBe(false);
+  });
+});

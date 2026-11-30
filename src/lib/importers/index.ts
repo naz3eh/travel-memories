@@ -131,6 +131,8 @@ export function deduplicateFlightLegs(
           durationMin,
           departureTime: duplicate.departureTime ?? leg.departureTime,
           scheduledDepartureTime: duplicate.scheduledDepartureTime ?? leg.scheduledDepartureTime,
+          arrivalDate: duplicate.arrivalDate ??
+            (duplicate.arrivalTime && duplicate.arrivalTime !== leg.arrivalTime ? undefined : leg.arrivalDate),
           arrivalTime: duplicate.arrivalTime ?? leg.arrivalTime,
         });
       }
