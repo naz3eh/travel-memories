@@ -24,7 +24,7 @@ V3 card backdrops use the public-domain Japan crops plus original illustrated ar
 
 ## Type
 
-Fraunces, Manrope, IBM Plex Mono, Newsreader, Public Sans, Space Mono, Bricolage Grotesque, Inter and JetBrains Mono are from [Google Fonts](https://fonts.google.com/), under the SIL Open Font License. Licences are bundled in `assets/licenses`. WOFF2 files are self-hosted; Manrope, Public Sans and Inter use variable weights. Other selected styles are static. Lining score numerals use Manrope.
+Fraunces, Manrope, IBM Plex Mono, Public Sans, Space Mono, Bricolage Grotesque, Inter and JetBrains Mono are from [Google Fonts](https://fonts.google.com/), under the SIL Open Font License. Special Elite is also from Google Fonts, under Apache 2.0. Licences are bundled in `assets/licenses`. WOFF2 files are self-hosted; Manrope, Public Sans and Inter use variable weights. Other selected styles are static. Lining score numerals use Manrope.
 
 ## Libraries and original art
 

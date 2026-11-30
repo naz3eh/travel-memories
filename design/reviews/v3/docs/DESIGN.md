@@ -13,8 +13,8 @@ The landing shows six different assets: three real, credited reference photograp
 | Direction | Display | UI | Codes | Decision |
 |---|---|---|---|---|
 | The personal journal | Fraunces | Manrope | IBM Plex Mono | **Pick:** warm editorial character, clear controls and clean score numerals |
-| The travel essay | Newsreader | Public Sans | Space Mono | Elegant and readable, less recognisable at a glance |
-| The departure lounge | Bricolage Grotesque | Inter | JetBrains Mono | Cheerful and contemporary, slightly more app-like |
+| Stamped correspondence | Special Elite | Public Sans | Space Mono | Distressed typewriter ink; strongest stamp/letter character, best for short display copy |
+| Playful modern | Bricolage Grotesque | Inter | JetBrains Mono | Cheerful and contemporary, slightly more app-like |
 
 Big scores use **Manrope with lining figures**, not display-serif old-style numerals. All figures request `lnum`; score/stat lines also request tabular numerals. Font study route: `#fonts`. All fonts are self-hosted and openly licensed; see ASSETS.md.
 
