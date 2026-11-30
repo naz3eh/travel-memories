@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, Check, Crop, Eraser, RotateCcw, RotateCw, ScanLine, ShieldAlert, Upload, X } from "lucide-react";
 import { COUNTRIES } from "@/lib/countries";
 import { readStampPhoto, STAMP_PHOTO_ACCEPT, STAMP_PHOTO_READ_ERROR, validateStampPhoto } from "@/lib/stamp-intake";
@@ -74,7 +74,8 @@ export function StampUploadStudio({
   const [countryCode, setCountryCode] = useState(defaultCountryCode);
   const [direction, setDirection] = useState<"entry" | "exit" | "both">("entry");
   const [portOfEntry, setPortOfEntry] = useState("NRT");
-  const [stampedDate, setStampedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [stampedDate, setStampedDate] = useState("");
+  const stampDateId = useId();
   const [privacyConfirmed, setPrivacyConfirmed] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [preparingReview, setPreparingReview] = useState(false);
@@ -202,7 +203,7 @@ export function StampUploadStudio({
       invalidateReview();
       setStatusNote("Possible MRZ band found. Review the marked areas before saving.");
     } else {
-      setStatusNote("No MRZ band auto-detected — please double-check and drag over any numbers or names manually.");
+      setStatusNote("No MRZ band auto-detected. Check the whole photo and redact any private details manually.");
     }
   };
 
@@ -269,7 +270,7 @@ export function StampUploadStudio({
   }, [onClose]);
 
   const handleReview = async () => {
-    if (intakeError || loadingPhoto || !sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
+    if (!stampedDate || intakeError || loadingPhoto || !sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
     invalidateReview();
     setPreparingReview(true);
     try {
@@ -289,7 +290,7 @@ export function StampUploadStudio({
   };
 
   const handleSave = () => {
-    if (!review || !privacyConfirmed) return;
+    if (!stampedDate || !review || !privacyConfirmed) return;
     setSaveError(null);
     try {
       const saved = onSave({
@@ -297,8 +298,8 @@ export function StampUploadStudio({
         kind: "real",
         direction,
         portOfEntry: portOfEntry.trim().toUpperCase() || countryCode,
-        stampedDate: stampedDate || undefined,
-        yearOnly: stampedDate ? Number(stampedDate.slice(0, 4)) : new Date().getFullYear(),
+        stampedDate,
+        yearOnly: Number(stampedDate.split("-")[0]),
         redactedImageUrl: review.dataUrl,
       });
       if (!saved) {
@@ -357,7 +358,7 @@ export function StampUploadStudio({
           <p>
             <strong>Protect your passport:</strong> Never upload your photo/bio page, full name,
             passport number, or bottom MRZ code. Draw boxes below to permanently bake pixel
-            redaction into the image — EXIF &amp; GPS metadata are stripped automatically before saving.
+            redaction into the image. EXIF and GPS metadata are stripped automatically before saving.
           </p>
         </div>
 
@@ -620,15 +621,23 @@ export function StampUploadStudio({
             </div>
 
             <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                Stamp Date
+              <label htmlFor={stampDateId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                Stamp Date (required)
               </label>
               <input
+                id={stampDateId}
                 type="date"
+                required
+                aria-describedby={!stampedDate ? `${stampDateId}-hint` : undefined}
                 value={stampedDate}
                 onChange={(e) => setStampedDate(e.target.value)}
                 className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
               />
+              {!stampedDate ? (
+                <p id={`${stampDateId}-hint`} className="mt-1 text-xs text-[var(--ink-soft)]">
+                  Enter the date shown on the stamp.
+                </p>
+              ) : null}
             </div>
 
             {review ? (
@@ -656,7 +665,7 @@ export function StampUploadStudio({
 
             <button
               type="button"
-              disabled={review ? !privacyConfirmed : Boolean(intakeError || loadingPhoto || !editorPreview || preparingReview || draft)}
+              disabled={!stampedDate || (review ? !privacyConfirmed : Boolean(intakeError || loadingPhoto || !editorPreview || preparingReview || draft))}
               onClick={review ? handleSave : handleReview}
               className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)] disabled:opacity-45"
             >
