@@ -10,7 +10,10 @@ import {
   stripExifFromJpegBytes,
 } from "../stamp-privacy";
 
-function syntheticMrzProbe(width: number, start: number, lineCount = 2, stripes = false) {
+function syntheticMrzProbe(
+  width: number, start: number, lineCount = 2, stripes = false,
+  { bandWidth = 548, strokeWidth = 3 } = {},
+) {
   const height = Math.round(width * 2 / 3);
   const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
   const glyphs = [
@@ -24,13 +27,15 @@ function syntheticMrzProbe(width: number, start: number, lineCount = 2, stripes 
     if (localY < 0 || localY >= 34 * lineCount || localY % 34 >= 21) continue;
     const row = Math.floor(localY % 34 / 3);
     const line = Math.floor(localY / 34);
-    for (let x = Math.ceil(26 * width / 600); x < width * 574 / 600; x++) {
+    for (let x = Math.ceil(26 * width / 600); x < width * (26 + bandWidth) / 600; x++) {
       const localX = Math.floor(x * 600 / width) - 26;
       if (localX < 0) continue;
-      const cellX = localX % 16;
-      const column = Math.floor(localX / 16);
+      const cellWidth = 5 * strokeWidth + 1;
+      const cellX = localX % cellWidth;
+      const column = Math.floor(localX / cellWidth);
       const glyph = glyphs[(column + line) % glyphs.length];
-      if (stripes ? localX % 12 >= 4 : cellX >= 15 || !(glyph[row] & (1 << (4 - Math.floor(cellX / 3))))) continue;
+      if (stripes ? localX % 12 >= 4 : cellX >= cellWidth - 1 ||
+        !(glyph[row] & (1 << (4 - Math.floor(cellX / strokeWidth))))) continue;
       const index = (y * width + x) * 4;
       rgba.fill(25, index, index + 3);
     }
@@ -199,6 +204,19 @@ describe("Stamp privacy & pixel redaction pipeline", () => {
 
   it("does not suggest regular stripes even when arranged in two MRZ-sized lines", () => {
     const { rgba, width, height } = syntheticMrzProbe(600, 329, 2, true);
+    expect(detectMrzZonesFromPixels(rgba, width, height)).toEqual([]);
+  });
+
+  it.each([210, 240])("suggests an MRZ covering only %i of 600 pixels in width", (bandWidth) => {
+    const { rgba, width, height } = syntheticMrzProbe(600, 146, 2, false, { bandWidth, strokeWidth: 2 });
+    const zones = detectMrzZonesFromPixels(rgba, width, height);
+    expect(zones).toHaveLength(1);
+    expect(zones[0].y).toBeLessThanOrEqual(146 / height);
+    expect(zones[0].y + zones[0].height).toBeGreaterThanOrEqual(201 / height);
+  });
+
+  it("does not suggest narrow regular stripes", () => {
+    const { rgba, width, height } = syntheticMrzProbe(600, 146, 2, true, { bandWidth: 240 });
     expect(detectMrzZonesFromPixels(rgba, width, height)).toEqual([]);
   });
 

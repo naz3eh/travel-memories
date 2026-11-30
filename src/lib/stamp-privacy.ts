@@ -248,7 +248,7 @@ export function detectMrzZonesFromPixels(
 
     const density = darkPixels / working.width;
     if (transitions < Math.max(18, working.width * 0.045) ||
-        density < 0.08 || density > 0.65 || right - left < working.width * 0.55) continue;
+        density < 0.08 || density > 0.65 || right - left + 1 < working.width * 0.33) continue;
 
     const previous = lines[lines.length - 1];
     if (previous && y - previous.end <= Math.floor(working.width * 0.003)) {
