@@ -124,6 +124,7 @@ export function deduplicateFlightLegs(
       duplicateCount += 1;
       const durationMin = flightDurationMin(leg);
       if (stored.has(duplicate) && duplicate.source === "flighty" && leg.source === "flighty" &&
+          routeDateKey(duplicate) === routeDateKey(leg) &&
           flightDurationMin(duplicate) === undefined && durationMin !== undefined && !updates.has(duplicate)) {
         updates.set(duplicate, {
           ...duplicate,

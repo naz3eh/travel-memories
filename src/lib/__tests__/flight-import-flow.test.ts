@@ -177,6 +177,19 @@ describe("Supplied frequent-flyer QA exports", () => {
     expect(prepareFlightImport(flightyCsv, first.unique).updates).toBeUndefined();
   });
 
+  it("does not apply a diversion's duration to a saved flight with a different destination", () => {
+    const header = "Date,Airline,Flight,From,To,Diverted To,Gate Departure (Actual),Gate Arrival (Actual),Flight Flighty ID\n";
+    const saved = legsFor(parseFlightCsv(header + "2025-01-15,AA,318,EZE,DFW,,,,trip"))[0];
+    const preview = parseFlightCsv(
+      header + "2025-01-15,AA,318,EZE,DFW,MIA,2025-01-15T09:00-03:00,2025-01-15T15:00-05:00,trip",
+    );
+    expect(legsFor(preview)[0]).toMatchObject({ destinationCode: "MIA", durationMin: 480 });
+    expect(saved).toMatchObject({ destinationCode: "DFW" });
+    const prepared = prepareFlightImport(preview, [saved]);
+    expect(prepared).toMatchObject({ unique: [], duplicateCount: 1 });
+    expect(prepared.updates).toBeUndefined();
+  });
+
   it("leaves missing and invalid durations blank in both the export and hours totals", () => {
     const legs = [
       { ...first.unique[0], durationMin: undefined },
