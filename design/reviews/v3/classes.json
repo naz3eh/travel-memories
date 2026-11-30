@@ -1,0 +1,98 @@
+[
+  {
+    "name": "The Centurion",
+    "oneLiner": "Triple digits. The club notices you.",
+    "rule": "\u2265 100 countries (nod to TCC's 100)",
+    "mascot": "Albatross wearing a tiny laurel wreath",
+    "asset": "mascots/centurion.svg",
+    "demoPercent": 1
+  },
+  {
+    "name": "The Ink Collector",
+    "oneLiner": "Your passport is a gallery.",
+    "rule": "\u2265 10 countries with real stamps and \u2265 40% of visited countries stamped",
+    "mascot": "Smiling rubber stamp with ink-pad blush",
+    "asset": "mascots/ink-collector.svg",
+    "demoPercent": 12
+  },
+  {
+    "name": "The Off-Map Explorer",
+    "oneLiner": "You go where the guidebooks run out.",
+    "rule": "Avg rarity of non-home countries \u2265 0.55, with \u2265 6 countries",
+    "mascot": "Mountain goat with a compass on a string",
+    "asset": "mascots/off-map-explorer.svg",
+    "demoPercent": 4
+  },
+  {
+    "name": "The Full Set",
+    "oneLiner": "Every continent, ticked.",
+    "rule": "\u2265 6 continents (Antarctica optional)",
+    "mascot": "Tortoise whose shell is a little globe",
+    "asset": "mascots/full-set.svg",
+    "demoPercent": 2
+  },
+  {
+    "name": "The Border Hopper",
+    "oneLiner": "Who needs airports?",
+    "rule": "\u2265 8 unique land borders and borders \u2265 flights in the last 3 years",
+    "mascot": "Frog with a backpack mid-leap over a dotted line",
+    "asset": "mascots/border-hopper.svg",
+    "demoPercent": 7
+  },
+  {
+    "name": "The Long Hauler",
+    "oneLiner": "Ten hours? That's a nap.",
+    "rule": "\u2265 5 flights, average flight \u2265 5,000 km",
+    "mascot": "Sleepy owl with neck pillow and eye mask",
+    "asset": "mascots/long-hauler.svg",
+    "demoPercent": 8
+  },
+  {
+    "name": "The Window Seat",
+    "oneLiner": "Your second home is 35,000 ft.",
+    "rule": "\u2265 40 flights in the last 12 months (or \u2265 5 Earth laps lifetime with flights \u2265 3 \u00d7 countries)",
+    "mascot": "Paper plane in sunglasses",
+    "asset": "mascots/window-seat.svg",
+    "demoPercent": 11
+  },
+  {
+    "name": "The Weekend Escapist",
+    "oneLiner": "Friday flight, Monday desk.",
+    "rule": "\u2265 8 short-haul (< 1,500 km) round trips in the last 12 months",
+    "mascot": "Tote bag with a sun hat and a 48h tag",
+    "asset": "mascots/weekend-escapist.svg",
+    "demoPercent": 10
+  },
+  {
+    "name": "The Memory Keeper",
+    "oneLiner": "You don't just go. You remember.",
+    "rule": "\u2265 20 memories and memories \u2265 3 \u00d7 countries",
+    "mascot": "Polaroid camera with big eyes",
+    "asset": "mascots/memory-keeper.svg",
+    "demoPercent": 14
+  },
+  {
+    "name": "The Globetrotter",
+    "oneLiner": "Passport always within reach.",
+    "rule": "Fallback: \u2265 25 countries and \u2265 4 continents",
+    "mascot": "Hot-air balloon with a striped envelope",
+    "asset": "mascots/globetrotter.svg",
+    "demoPercent": 9
+  },
+  {
+    "name": "The Wanderer",
+    "oneLiner": "Curious, unhurried, always planning the next one.",
+    "rule": "Fallback: \u2265 3 non-home countries when no specialist or Globetrotter rule qualifies",
+    "mascot": "Fox with a rolled map",
+    "asset": "mascots/wanderer.svg",
+    "demoPercent": 16
+  },
+  {
+    "name": "The Fledgling",
+    "oneLiner": "First stamps. Big plans.",
+    "rule": "Fallback: < 3 non-home countries",
+    "mascot": "Chick peeking out of a half-zipped suitcase (the smiling luggage tag's friend)",
+    "asset": "mascots/fledgling.svg",
+    "demoPercent": 6
+  }
+]

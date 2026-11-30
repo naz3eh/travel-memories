@@ -1,0 +1,16 @@
+{
+  "name": "travel-memories-v3-design-review",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "python3 serve.py"
+  },
+  "dependencies": {
+    "page-flip": "2.0.7",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

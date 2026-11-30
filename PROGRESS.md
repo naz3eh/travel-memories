@@ -1,5 +1,13 @@
 # Progress
 
+## Current — V3 design revision, not production approval
+
+Nazeeh requested V3 while preserving V1/V2. The separate `design/reviews/v3` study replaces fixed text positions with responsive document flow, explores three font pairings/five taglines, returns memories/stamps to the hero, uses the full Sunset palette, adds an original NASA-textured three.js earth with static/low-end/reduced-motion paths, and updates all three social-card formats. Passport exploration includes a generic colour-selectable cover, a real page curl, mobile single pages, a filterable grid and the UX recommendation. Classes/rules/formula are preserved; mascots, demo rarity, leaderboards and comparison are revised.
+
+Native Auto Layout Figma frames are **not delivered yet**: Starter MCP quota is exhausted, and the browser file URL returns CloudFront 403. The lead is asking Nazeeh to upgrade and will confirm access before any Figma editing. SVG exports are not being substituted for the requested native deliverable. The current V2 approval ask was answered with these changes; a new explicit V3 approval is required before production.
+
+The V1/V2 package below is historical and remains preserved. V3 assets/copy decisions and known verification gaps are documented under `design/reviews/v3/docs`.
+
 ## Phase 0 — research
 
 Competitor/demand research, flight-import options, domain findings and the recommended real-stamp-first MVP are in RESEARCH.md. Traveller Score/Class research is integrated as section 7.
@@ -16,7 +24,7 @@ Validation: dependency install/build, JS/Python syntax, asset/action resolution,
 
 ## Outstanding
 
-- Explicit V2 design approval before any production app code.
+- Explicit V3 design approval before any production app code; native Figma Auto Layout frames and final V3 interaction audit remain outstanding.
 - Generated hero film/textures remain undelivered (Higgsfield API returned insufficient credits; spend $0). Code/SVG/photo motion fallback is in the review.
 - Native Figma import is not part of the selected V2 handoff; SVG import fidelity/components/hotspots are not claimed.
 - Phase 2 must include score, class, share-card export, compare and opt-in leaderboards alongside the original MVP. Phase 4 leads with “What kind of traveller are you?” and includes both social formats and comparison/challenge assets.
