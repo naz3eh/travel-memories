@@ -21,11 +21,11 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
   const [format, setFormat] = useState<CardFormat>("og");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "manual">("idle");
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const card = makeCardSnapshot(profile, score);
-  const shareUrl = typeof window === "undefined"
+  const card = profile.visibility === "private" ? null : makeCardSnapshot(profile, score);
+  const shareUrl = typeof window === "undefined" || !card
     ? ""
     : new URL(cardSharePath(card), window.location.origin).href;
-  const imagePath = cardImagePath(card, format);
+  const imagePath = card ? cardImagePath(card, format) : "";
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -53,8 +53,8 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         <div className="min-w-0">
           <h2 id="share-card-title" className="font-display text-2xl">Share Traveller Class</h2>
           <p className="mt-1 text-sm text-[var(--ink-soft)]">
-            {profile.visibility === "private"
-              ? "Your passport is private. You can still save the image."
+            {!card
+              ? "Sharing is off while your passport is private."
               : "Anyone with the link can see this card, not your passport."}
           </p>
         </div>
@@ -68,6 +68,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         </button>
       </div>
 
+      {card ? <>
       <div className="mt-4 inline-flex flex-wrap rounded-full border border-[var(--line)] bg-[var(--paper-warm)] p-1" role="group" aria-label="Image format">
         {formats.map(([value, label]) => (
           <button
@@ -94,8 +95,6 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        {profile.visibility !== "private" ? (
-          <>
             <a
               href={xShareIntent(shareUrl)}
               target="_blank"
@@ -112,8 +111,6 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
               {copyStatus === "copied" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               <span aria-live="polite">{copyStatus === "copied" ? "Link copied" : "Copy card link"}</span>
             </button>
-          </>
-        ) : null}
         <a
           href={imagePath}
           download={`travel-memories-${profile.username}-${format}.png`}
@@ -134,6 +131,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
           />
         </label>
       ) : null}
+      </> : null}
     </dialog>
   );
 }
