@@ -59,7 +59,10 @@ export function TravelGlobe({
 
     const width = container.clientWidth || 440;
     const h = height;
-    renderer.setSize(width, h);
+    renderer.setSize(width, h, false);
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.display = "block";
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
@@ -212,12 +215,15 @@ export function TravelGlobe({
 
     const onResize = () => {
       if (!container) return;
-      const w = container.clientWidth || 440;
+      const w = container.clientWidth || 320;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(w, h, false);
     };
     window.addEventListener("resize", onResize);
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    resizeObserver?.observe(container);
 
     let raf = 0;
     const animate = () => {
@@ -235,6 +241,7 @@ export function TravelGlobe({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("resize", onResize);
+      resizeObserver?.disconnect();
       renderer.dispose();
     };
   }, [visitedCountries, legs, height, interactive, onSelectCountry]);
