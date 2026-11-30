@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Search, Sparkles } from "lucide-react";
 import { ALL_CONTINENTS, COUNTRIES, getCountryByCode } from "@/lib/countries";
@@ -18,6 +18,17 @@ export default function OnboardingPage() {
   const [displayName, setDisplayName] = useState("Nazeeh");
   const [homeCountry, setHomeCountry] = useState("IN");
   const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("handle");
+    if (requested) {
+      const sanitized = requested.toLowerCase().replace(/[^a-z0-9_]/g, "");
+      if (sanitized) {
+        setUsername(sanitized);
+        setDisplayName(sanitized.charAt(0).toUpperCase() + sanitized.slice(1));
+      }
+    }
+  }, []);
 
   const [query, setQuery] = useState("");
   const [continentFilter, setContinentFilter] = useState<string>("All");
