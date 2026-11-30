@@ -115,7 +115,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
                 </p>
                 <p className="font-display text-2xl leading-tight">{profile.displayName}</p>
                 <p className="font-mono-code text-xs text-[#DCEAF2]">
-                  {score.visitedCount} countries · {score.stampedCountriesCount} real stamps · {score.total} pts
+                  {score.visitedCount} countries · {score.stampedCountriesCount} ink countries · {score.total} pts
                 </p>
               </div>
             </div>

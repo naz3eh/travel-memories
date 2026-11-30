@@ -83,11 +83,11 @@ export async function GET(request: Request) {
           >
             {className}
           </div>
-          <div style={{ fontSize: format === "story" ? 84 : 68, lineHeight: 1.05 }}>
+          <div style={{ display: "flex", fontSize: format === "story" ? 84 : 68, lineHeight: 1.05 }}>
             {displayName}
           </div>
-          <div style={{ fontSize: 28, color: "#DCEAF2", fontFamily: "monospace" }}>
-            {visitedCount} countries · {stampedCountriesCount} real stamps · {totalPoints} pts
+          <div style={{ display: "flex", fontSize: 28, color: "#DCEAF2", fontFamily: "monospace" }}>
+            {`${visitedCount} countries · ${stampedCountriesCount} ink countries · ${totalPoints} pts`}
           </div>
         </div>
 
@@ -103,8 +103,8 @@ export async function GET(request: Request) {
             color: "#F3C9AD",
           }}
         >
-          <span>travelmemories.com/@{passport.profile.username}</span>
-          <span>{worldPercent}% OF THE WORLD</span>
+          <span>{`travelmemories.com/@${passport.profile.username}`}</span>
+          <span>{`${worldPercent}% OF THE WORLD`}</span>
         </div>
       </div>
     ),
