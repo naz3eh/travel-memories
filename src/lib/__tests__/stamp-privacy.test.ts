@@ -12,7 +12,7 @@ import {
 
 function syntheticMrzProbe(
   width: number, start: number, lineCount = 2, stripes = false,
-  { bandWidth = 548, strokeWidth = 3 } = {},
+  { bandWidth = 548, strokeWidth = 3, rowScale = 3, linePitch = 34 } = {},
 ) {
   const height = Math.round(width * 2 / 3);
   const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
@@ -24,9 +24,9 @@ function syntheticMrzProbe(
 
   for (let y = 0; y < height; y++) {
     const localY = Math.floor(y * 600 / width) - start;
-    if (localY < 0 || localY >= 34 * lineCount || localY % 34 >= 21) continue;
-    const row = Math.floor(localY % 34 / 3);
-    const line = Math.floor(localY / 34);
+    if (localY < 0 || localY >= linePitch * lineCount || localY % linePitch >= 7 * rowScale) continue;
+    const row = Math.floor(localY % linePitch / rowScale);
+    const line = Math.floor(localY / linePitch);
     for (let x = Math.ceil(26 * width / 600); x < width * (26 + bandWidth) / 600; x++) {
       const localX = Math.floor(x * 600 / width) - 26;
       if (localX < 0) continue;
@@ -219,6 +219,18 @@ describe("Stamp privacy & pixel redaction pipeline", () => {
     const { rgba, width, height } = syntheticMrzProbe(600, 146, 2, true, { bandWidth: 240 });
     expect(detectMrzZonesFromPixels(rgba, width, height)).toEqual([]);
   });
+
+  it.each([{ lines: 2, linePitch: 17 }, { lines: 3, linePitch: 11 }])(
+    "suggests a $lines-line compact MRZ with seven pixel rows per line",
+    ({ lines, linePitch }) => {
+      const start = 146;
+      const { rgba, width, height } = syntheticMrzProbe(600, start, lines, false, { rowScale: 1, linePitch });
+      const zones = detectMrzZonesFromPixels(rgba, width, height);
+      expect(zones).toHaveLength(1);
+      expect(zones[0].y).toBeLessThanOrEqual(start / height);
+      expect(zones[0].y + zones[0].height).toBeGreaterThanOrEqual((start + linePitch * (lines - 1) + 7) / height);
+    },
+  );
 
   it("does not suggest a zone without usable pixels", () => {
     expect(detectMrzZonesFromPixels(new Uint8ClampedArray(), 0, 0)).toEqual([]);

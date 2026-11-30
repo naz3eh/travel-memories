@@ -269,7 +269,7 @@ export function detectMrzZonesFromPixels(
     const start = group[0].start;
     const end = group[group.length - 1].end;
     const bandRatio = (end - start) / working.width;
-    if (shortest < Math.max(2, working.width * 0.012) || tallest > shortest * 2 ||
+    if (shortest < Math.max(2, Math.round(working.width * 0.012)) || tallest > shortest * 2 ||
         bandRatio < 0.04 || bandRatio > 0.24 ||
         group.some((line, index) => line.shapeChanges < 2 ||
           (index > 0 && line.start - group[index - 1].end > tallest * 1.5))) return;
