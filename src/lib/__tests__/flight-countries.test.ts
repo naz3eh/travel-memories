@@ -46,6 +46,17 @@ describe("landed countries", () => {
     expect(getLandedCountries([timedDeparture, { ...next, departureDate: "2024-05-02", departureTime: "06:00" }], "IN", [])[0].layoverOnly).toBe(false);
   });
 
+  it("finds an onward departure that sorts before the inbound across the date line", () => {
+    const inbound = flight("AKL", "HNL", "2025-01-02", {
+      departureTime: "20:00", arrivalDate: "2025-01-02", arrivalTime: "06:00",
+    });
+    const outbound = flight("HNL", "LAX", "2025-01-02", { departureTime: "10:00" });
+    const earlier = { ...outbound, departureTime: "05:59" };
+    expect(getLandedCountries([outbound, inbound], "NZ", [])[0]).toMatchObject({ country: { code: "US" }, layoverOnly: false });
+    expect(getLandedCountries([inbound, { ...outbound, destinationCode: "NRT" }], "NZ", []).find((item) => item.country.code === "US")?.layoverOnly).toBe(true);
+    expect(getLandedCountries([inbound, { ...earlier, destinationCode: "NRT" }], "NZ", []).find((item) => item.country.code === "US")?.layoverOnly).toBe(false);
+  });
+
   it("uses diversion airports, recognizes catalog territories, and ignores canceled Flighty rows", () => {
     const csv = [
       "Date,From,To,Canceled,Diverted To,Gate Arrival (Actual)",

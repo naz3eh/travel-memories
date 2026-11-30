@@ -29,12 +29,16 @@ export function getLandedCountries(
 ): LandedCountry[] {
   const excluded = new Set([homeCountryCode, ...visitedCountries.map((entry) => entry.countryCode)]
     .map((code) => code.toUpperCase()));
-  const flights = legs.filter((leg) => leg.mode === "flight" && !leg.isHidden).sort((a, b) =>
-    a.departureDate.localeCompare(b.departureDate) ||
-    (a.departureTime ?? "").localeCompare(b.departureTime ?? ""),
-  );
+  const flights = legs.filter((leg) => leg.mode === "flight" && !leg.isHidden);
+  const departures = new Map<string, JourneyLeg[]>();
+  for (const leg of flights) {
+    const key = airportKey(leg.originCode);
+    const bucket = departures.get(key);
+    if (bucket) bucket.push(leg);
+    else departures.set(key, [leg]);
+  }
   const arrivals = new Map<string, LandedCountry>();
-  for (const [index, leg] of flights.entries()) {
+  for (const leg of flights) {
     const destination = leg.divertedToCode || leg.destinationCode;
     const airport = findAirport(destination);
     const country = getCountryByCode(airport?.countryCode ??
@@ -43,22 +47,18 @@ export function getLandedCountries(
 
     const arrival = landingClock(leg, airport);
     const year = Number(arrival.date.slice(0, 4));
-    const next = flights[index + 1];
-    let layover = false;
-    if (next && airportKey(next.originCode) === airportKey(destination)) {
-      if (!arrival.time || !next.departureTime) {
-        layover = next.departureDate === arrival.date;
-      } else {
-        const arrived = `${arrival.date}T${arrival.time}`;
-        const departed = `${next.departureDate}T${next.departureTime}`;
-        const arrivalInstant = flightInstant(arrived, airport);
-        const departureInstant = flightInstant(departed, airport);
-        const elapsed = arrivalInstant !== undefined && departureInstant !== undefined
-          ? departureInstant - arrivalInstant
-          : Date.parse(`${departed}Z`) - Date.parse(`${arrived}Z`);
-        layover = elapsed >= 0 && elapsed <= 24 * HOUR_MS;
-      }
-    }
+    const layover = departures.get(airportKey(destination))?.some((next) => {
+      if (next === leg) return false;
+      if (!arrival.time || !next.departureTime) return next.departureDate === arrival.date;
+      const arrived = `${arrival.date}T${arrival.time}`;
+      const departed = `${next.departureDate}T${next.departureTime}`;
+      const arrivalInstant = flightInstant(arrived, airport);
+      const departureInstant = flightInstant(departed, airport);
+      const elapsed = arrivalInstant !== undefined && departureInstant !== undefined
+        ? departureInstant - arrivalInstant
+        : Date.parse(`${departed}Z`) - Date.parse(`${arrived}Z`);
+      return elapsed >= 0 && elapsed <= 24 * HOUR_MS;
+    }) ?? false;
 
     const candidate = arrivals.get(country.code);
     if (!candidate) {
