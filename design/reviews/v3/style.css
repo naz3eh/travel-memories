@@ -45,3 +45,11 @@
 
 .story .card-percentile{flex-direction:column;align-items:center;gap:2px}.story .percentile-separator{display:none}
 @media(max-width:700px){.square .card-percentile{flex-direction:column;align-items:center;gap:2px}.square .percentile-separator{display:none}}
+
+/* Preview the actual export at its intrinsic aspect ratio instead of reflowing
+   a fixed-format keepsake into a smaller, clipped responsive composition. */
+.share-preview .share-card{display:none}
+.share-card-image{display:block;width:100%;height:auto;max-width:1120px;object-fit:contain;align-self:center}
+.share-card-image.square{max-width:850px}.share-card-image.story{max-width:540px}
+/* The isolated asset renderer keeps the editable HTML as the export source. */
+.card-export .share-preview .share-card{display:flex}.card-export .share-card-image{display:none}

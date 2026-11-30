@@ -22,6 +22,7 @@ fs.writeFileSync(root+'exports/globe-still-raw.png',Buffer.from(png.split(',')[1
 execFileSync('python3',['-c',"from PIL import Image; import sys; Image.open(sys.argv[1]).resize((900,900),Image.Resampling.LANCZOS).save(sys.argv[2],quality=94,method=6)",root+'exports/globe-still-raw.png',root+'assets/earth/earth-static.webp']);
 if(process.argv.includes('--globe-only')){await context.close();await browser.close();console.log('Current transparent globe still exported.');process.exit(0);}
 await load('share');
+await page.evaluate(()=>document.body.classList.add('card-export'));
 for(const [format,name] of [['wide','x-wide'],['square','x-square'],['story','story']]){
   await page.locator('[data-format="'+format+'"]').click();
   await page.evaluate(()=>{document.querySelectorAll('.share-card img').forEach(i=>i.loading='eager');});
@@ -30,6 +31,7 @@ for(const [format,name] of [['wide','x-wide'],['square','x-square'],['story','st
   const [w,h]=({wide:[1600,900],square:[1600,1600],story:[1080,1920]})[format];
   execFileSync('python3',['-c',"from PIL import Image; import sys; im=Image.open(sys.argv[1]); w,h=map(int,sys.argv[3:]); assert abs(im.width/im.height-w/h)<0.02,(im.size,(w,h)); im.resize((w,h),Image.Resampling.LANCZOS).save(sys.argv[2])",root+'exports/card-'+name+'-raw.png',root+'exports/travel-memories-'+name+'.png',String(w),String(h)]);
 }
+await page.evaluate(()=>document.body.classList.remove('card-export'));
 for(const route of ['landing','passport','fonts','headers','classes','exploration','share','compare','leaderboard','grid']){
   await load(route);await page.screenshot({path:root+'exports/v3-'+route+'-desktop.png',fullPage:true,scale:'css'});
 }
