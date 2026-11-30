@@ -3,10 +3,11 @@
 import React, { useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { usePassports } from "@/lib/passport-store";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { getCountryByCode } from "@/lib/countries";
+import type { ScoreBreakdown, TravellerPassportData } from "@/lib/types";
 
 export default function ComparePassportsPage() {
   const params = useParams<{ left: string; right: string }>();
@@ -61,121 +62,129 @@ export default function ComparePassportsPage() {
   }
 
   const { leftScore, rightScore, shared, onlyLeft, onlyRight } = comparison;
+  const firstName = (d: typeof leftData) => d.profile.displayName.split(/\s+/)[0] || d.profile.username;
+  const leftName = firstName(leftData);
+  const rightName = firstName(rightData);
+  const km = (n: number) => Math.round(n).toLocaleString("en-US");
+  const rows: [string, string, string][] = [
+    [String(leftScore.visitedCount), "Countries", String(rightScore.visitedCount)],
+    [String(leftScore.continentsCount), "Continents", String(rightScore.continentsCount)],
+    [String(leftScore.stampedCountriesCount), "Stamped countries", String(rightScore.stampedCountriesCount)],
+    [km(leftScore.totalFlightKm), "Kilometres flown", km(rightScore.totalFlightKm)],
+    [String(shared.length), "Places in common", String(shared.length)],
+  ];
+  const names = (codes: string[]) =>
+    codes.map((code) => getCountryByCode(code)?.name ?? code).join(" · ") || "Nothing yet";
 
   return (
     <main className="mx-auto max-w-5xl px-4 pb-16 pt-10 sm:px-6">
-      <div className="text-center">
-        <p className="font-mono-code inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
-          <ArrowLeftRight className="h-3.5 w-3.5" /> PASSPORT COMPARISON
+      <div className="mb-10 flex max-w-[880px] flex-col gap-5">
+        <p className="font-mono-code break-all text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
+          TRAVELMEMORIES.COM/@{leftData.profile.username}/VS/@{rightData.profile.username}
         </p>
-        <h1 className="font-display mt-2 text-4xl text-[var(--ink)] sm:text-5xl">
-          @{leftData.profile.username} <span className="italic text-[var(--coral)]">and</span> @
-          {rightData.profile.username}
+        <h1 className="font-display text-4xl leading-tight text-[var(--ink)] sm:text-5xl">
+          Different paths. Same curiosity.
         </h1>
-        <p className="mt-2 text-sm text-[var(--ink-soft)]">
-          Two travel stories side by side — {shared.length} countries in common,{" "}
-          {onlyLeft.length + onlyRight.length} new places to trade tips on.
+        <p className="max-w-[650px] text-[var(--ink-soft)]">
+          A side-by-side of two collections, not a verdict on who travels better.
         </p>
       </div>
 
-      {/* Side-by-side summary cards */}
-      <section className="mt-8 grid gap-5 md:grid-cols-2">
-        {[
-          { data: leftData, score: leftScore },
-          { data: rightData, score: rightScore },
-        ].map(({ data, score }) => (
-          <div
-            key={data.profile.username}
-            className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm"
-          >
-            <div className="flex items-center gap-4">
-              <img
-                src={score.travellerClass.mascotAsset}
-                alt={score.travellerClass.name}
-                className="h-16 w-16 rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-2"
-              />
-              <div>
-                <Link
-                  href={`/@${data.profile.username}`}
-                  className="font-display text-2xl text-[var(--ink)] hover:underline"
-                >
-                  {data.profile.displayName}
-                </Link>
-                <p className="font-mono-code text-xs uppercase tracking-[0.1em] text-[var(--coral)]">
-                  {score.travellerClass.name} · {score.tier}
-                </p>
-              </div>
-            </div>
+      <section
+        className="grid grid-cols-[1fr_20px_1fr] items-start gap-1 text-center sm:grid-cols-[1fr_70px_1fr] sm:items-center sm:gap-5"
+        data-testid="compare-people"
+      >
+        <Person data={leftData} score={leftScore} />
+        <span
+          className="font-display mt-16 text-[27px] text-[var(--coral)] sm:mt-0 sm:text-[52px]"
+          aria-hidden="true"
+        >
+          &amp;
+        </span>
+        <Person data={rightData} score={rightScore} />
+      </section>
 
-            <div className="mt-5 grid grid-cols-3 gap-3 border-t border-dashed border-[var(--line)] pt-4 text-center">
-              <div>
-                <p className="font-display text-2xl text-[var(--ink)]">{score.total}</p>
-                <p className="font-mono-code text-[10px] uppercase text-[var(--ink-soft)]">Score</p>
-              </div>
-              <div>
-                <p className="font-display text-2xl text-[var(--ink)]">{score.visitedCount}</p>
-                <p className="font-mono-code text-[10px] uppercase text-[var(--ink-soft)]">Countries</p>
-              </div>
-              <div>
-                <p className="font-display text-2xl text-[var(--ink)]">{score.stampedCountriesCount}</p>
-                <p className="font-mono-code text-[10px] uppercase text-[var(--ink-soft)]">Real Ink</p>
-              </div>
-            </div>
+      <section className="mx-auto mb-9 mt-9 max-w-[900px] sm:mt-14" data-testid="compare-table">
+        <div className="font-mono-code grid grid-cols-3 gap-2.5 rounded-t-md bg-[#f2e6d8] px-0.5 py-4 text-center text-[9px] uppercase sm:gap-5 sm:px-2.5 sm:text-[11px]">
+          <span>{leftName}</span>
+          <span className="text-[9px]">The story so far</span>
+          <span>{rightName}</span>
+        </div>
+        {rows.map(([l, label, r]) => (
+          <div
+            key={label}
+            className="lining-tabular grid grid-cols-3 gap-2.5 border-b border-[var(--rule)] px-0.5 py-4 text-center text-[13px] text-[var(--ink)] sm:gap-5 sm:px-2.5 sm:text-[15px]"
+          >
+            <span>{l}</span>
+            <span className="text-[9px] text-[var(--ink-soft)] sm:text-[11px]">{label}</span>
+            <span>{r}</span>
           </div>
         ))}
       </section>
 
-      {/* Country Overlap Breakdown */}
-      <section className="mt-8 grid gap-5 md:grid-cols-3">
-        <CountryBucket title={`Shared (${shared.length})`} codes={shared} accent />
-        <CountryBucket
-          title={`Only @${leftData.profile.username} (${onlyLeft.length})`}
-          codes={onlyLeft}
-        />
-        <CountryBucket
-          title={`Only @${rightData.profile.username} (${onlyRight.length})`}
-          codes={onlyRight}
-        />
+      <section className="mb-10 grid gap-8 text-center sm:grid-cols-2">
+        <div>
+          <h3 className="font-display mb-3 text-lg text-[var(--ink)]">Only in {leftName}’s collection</h3>
+          <p className="text-xs text-[var(--ink-soft)]">{names(onlyLeft)}</p>
+        </div>
+        <div>
+          <h3 className="font-display mb-3 text-lg text-[var(--ink)]">Only in {rightName}’s collection</h3>
+          <p className="text-xs text-[var(--ink-soft)]">{names(onlyRight)}</p>
+        </div>
       </section>
+
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <Link
+          href="/onboarding"
+          className="inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3.5 text-sm font-semibold text-[#FCF8F2] shadow-sm transition hover:opacity-90"
+        >
+          Add yourself to the comparison
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+        <Link
+          href="/leaderboards"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--ink)] px-6 py-3.5 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--ink)] hover:text-white"
+        >
+          See your circle
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
     </main>
   );
 }
 
-function CountryBucket({
-  title,
-  codes,
-  accent = false,
+function Person({
+  data,
+  score,
 }: {
-  title: string;
-  codes: string[];
-  accent?: boolean;
+  data: TravellerPassportData;
+  score: ScoreBreakdown;
 }) {
+  const home = getCountryByCode(data.profile.homeCountryCode);
+  const first = data.profile.displayName.split(/\s+/)[0] || data.profile.username;
   return (
-    <div
-      className={`rounded-3xl border p-5 ${
-        accent
-          ? "border-[var(--coral)]/45 bg-[var(--coral)]/8"
-          : "border-[var(--line)] bg-[var(--paper)]"
-      }`}
-    >
-      <p className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink)]">{title}</p>
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {codes.length === 0 ? (
-          <span className="text-xs text-[var(--ink-soft)]">None yet</span>
-        ) : (
-          codes.map((code) => {
-            const c = getCountryByCode(code);
-            return (
-              <span
-                key={code}
-                className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-xs text-[var(--ink)]"
-              >
-                {c ? `${c.flag} ${c.name}` : code}
-              </span>
-            );
-          })
-        )}
-      </div>
-    </div>
+    <article className="flex min-w-0 flex-col items-center gap-2.5 sm:gap-3">
+      <img
+        src={score.travellerClass.mascotAsset}
+        alt={score.travellerClass.name}
+        className="h-[135px] w-[135px] object-contain sm:h-[230px] sm:w-[230px]"
+      />
+      <p className="font-mono-code text-[7px] uppercase tracking-[0.14em] text-[var(--coral)] sm:text-xs">
+        {home?.flag} {first} ·{" "}
+        <Link href={`/@${data.profile.username}`} className="hover:underline">
+          @{data.profile.username}
+        </Link>
+      </p>
+      <h2 className="font-display min-h-[58px] text-[26px] leading-tight text-[var(--ink)] sm:min-h-[1.2em] sm:text-[35px]">
+        {score.travellerClass.name}
+      </h2>
+      <p className="min-h-[30px] text-[9px] text-[var(--ink-soft)] sm:min-h-0 sm:text-xs">
+        {score.travellerClass.oneLiner}
+      </p>
+      <strong className="lining-tabular text-[40px] font-semibold leading-none tracking-[-0.04em] text-[var(--ink)] sm:text-[58px]">
+        {score.total.toLocaleString("en-US")}
+      </strong>
+      <span className="text-[9px] text-[var(--ink-soft)] sm:text-xs">{score.tier} class</span>
+    </article>
   );
 }
