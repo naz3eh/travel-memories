@@ -102,7 +102,10 @@ export function deduplicateFlightLegs(
     }
     if (a.source === b.source && a.externalId && b.externalId && a.externalId !== b.externalId) return false;
     if (serviceA || serviceB) return a.source !== b.source && sameTime;
-    return !differentTime;
+    return !differentTime || (a.source !== b.source && Boolean(
+      (a.scheduledDepartureTime && a.scheduledDepartureTime === b.departureTime) ||
+      (b.scheduledDepartureTime && b.scheduledDepartureTime === a.departureTime),
+    ));
   };
 
   for (const leg of existing) record(leg);

@@ -124,6 +124,7 @@ export interface JourneyLeg {
   durationMin?: number;
   departureDate: string; // YYYY-MM-DD
   departureTime?: string;
+  scheduledDepartureTime?: string;
   arrivalTime?: string;
   seat?: string;
   seatType?: SeatType;

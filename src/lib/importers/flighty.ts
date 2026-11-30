@@ -181,6 +181,7 @@ export function parseFlightyCsv(csvText: string): FlightImportResult {
       durationMin,
       departureDate,
       departureTime,
+      scheduledDepartureTime: extractTimeString(scheduledDeparture),
       arrivalTime: extractTimeString(actualArrival || scheduledArrival),
       seat: col(r, "Seat"),
       seatType: mapSeatType(col(r, "Seat Type")),

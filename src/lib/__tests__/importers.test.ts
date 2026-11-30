@@ -137,6 +137,18 @@ describe("myFlightradar24 CSV importer", () => {
 });
 
 describe("Deduplication", () => {
+  it("matches a delayed Flighty departure against its exact scheduled time across logs", () => {
+    const [flighty] = parseFlightCsv(
+      "Date,From,To,Flight,Gate Departure (Actual),Gate Departure (Scheduled)\n" +
+      "2025-01-01,BOM,DEL,,2025-01-01T09:20,2025-01-01T08:00",
+    ).rows;
+    const open = (time: string) => parseFlightCsv(
+      `Date,From,To,Flight_Number\n2025-01-01 ${time},BOM,DEL,`,
+    ).rows[0].leg!;
+    expect(deduplicateFlightLegs([flighty.leg!], [open("08:00")]).duplicateCount).toBe(1);
+    expect(deduplicateFlightLegs([flighty.leg!], [open("08:01")]).unique).toHaveLength(1);
+  });
+
   it.each([["SWR", "LX", "Swiss International Air Lines"], ["AUA", "OS", "Austrian Airlines"]])(
     "matches %s and %s across flight logs",
     (icao, iata, name) => {
