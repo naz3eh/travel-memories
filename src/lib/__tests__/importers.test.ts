@@ -100,6 +100,17 @@ describe("OpenFlights CSV importer & exporter", () => {
 });
 
 describe("myFlightradar24 CSV importer", () => {
+  it("gives different same-day departures unique IDs across files", () => {
+    const parse = (time: string) => parseFlightCsv(
+      `Date,Flight number,From,To,Dep time\n2025-01-01,,BOM,DEL,${time}`,
+    ).rows[0].leg!;
+    const first = parse("08:00");
+    const second = parse("17:00");
+    expect(deduplicateFlightLegs([first], [second]).unique).toEqual([second]);
+    expect(first.id).not.toBe(second.id);
+    expect(parse("08:00").id).toBe(first.id);
+  });
+
   it("extracts bracketed IATA codes, maps numeric codes, and flags blank dates", () => {
     const csv = [
       "Date,Flight number,From,To,Dep time,Arr time,Duration,Airline,Aircraft,Registration,Seat number,Seat type,Flight class,Flight reason,Note",
