@@ -3,11 +3,13 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { DEMO_LEADERBOARD } from "@/lib/demo-data";
+import { usePassports } from "@/lib/passport-store";
 
 type Scope = "Global" | "India" | "Following";
 type Timeframe = "all" | "year";
 
 export default function LeaderboardsPage() {
+  const { allProfiles } = usePassports();
   const [scope, setScope] = useState<Scope>("Global");
   const [timeframe, setTimeframe] = useState<Timeframe>("all");
 
@@ -85,12 +87,18 @@ export default function LeaderboardsPage() {
                     {String(idx + 1).padStart(2, "0")}
                   </td>
                   <td className="px-4 py-3.5">
-                    <Link
-                      href={entry.username === "demo" || entry.username === "maya" ? `/@${entry.username}` : "/@demo"}
-                      className="font-semibold text-[var(--ink)] hover:underline"
-                    >
-                      {entry.flag} {entry.displayName}
-                    </Link>
+                    {allProfiles[entry.username] && allProfiles[entry.username].profile.visibility !== "private" ? (
+                      <Link
+                        href={`/@${entry.username}`}
+                        className="font-semibold text-[var(--ink)] hover:underline"
+                      >
+                        {entry.flag} {entry.displayName}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold text-[var(--ink)]">
+                        {entry.flag} {entry.displayName}
+                      </span>
+                    )}
                     <p className="font-mono-code text-[11px] text-[var(--ink-soft)]">
                       @{entry.username}
                     </p>
