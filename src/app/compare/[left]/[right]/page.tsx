@@ -71,7 +71,6 @@ export default function ComparePassportsPage() {
     [String(leftScore.continentsCount), "Continents", String(rightScore.continentsCount)],
     [String(leftScore.stampedCountriesCount), "Stamped countries", String(rightScore.stampedCountriesCount)],
     [km(leftScore.totalFlightKm), "Kilometres flown", km(rightScore.totalFlightKm)],
-    [String(shared.length), "Places in common", String(shared.length)],
   ];
   const names = (codes: string[]) =>
     codes.map((code) => getCountryByCode(code)?.name ?? code).join(" · ") || "Nothing yet";
@@ -120,6 +119,13 @@ export default function ComparePassportsPage() {
             <span>{r}</span>
           </div>
         ))}
+        <div
+          className="lining-tabular flex flex-col items-center gap-1 border-b border-[var(--rule)] px-0.5 py-4 text-center text-[13px] text-[var(--ink)] sm:px-2.5 sm:text-[15px]"
+          data-testid="compare-shared"
+        >
+          <span>{shared.length}</span>
+          <span className="text-[9px] text-[var(--ink-soft)] sm:text-[11px]">Places in common</span>
+        </div>
       </section>
 
       <section className="mb-10 grid gap-8 text-center sm:grid-cols-2">
