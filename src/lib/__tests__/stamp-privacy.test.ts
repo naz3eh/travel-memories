@@ -10,6 +10,39 @@ import {
   stripExifFromJpegBytes,
 } from "../stamp-privacy";
 
+function syntheticMrzProbe(
+  width: number, start: number, lineCount = 2, stripes = false,
+  { bandWidth = 548, strokeWidth = 3, rowScale = 3, linePitch = 34 } = {},
+) {
+  const height = Math.round(width * 2 / 3);
+  const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
+  const glyphs = [
+    [0b10001, 0b10001, 0b01110, 0b00100, 0b01110, 0b10001, 0b10001],
+    [0b00100, 0b01010, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001],
+    [0b00011, 0b00110, 0b01100, 0b11000, 0b01100, 0b00110, 0b00011],
+  ];
+
+  for (let y = 0; y < height; y++) {
+    const localY = Math.floor(y * 600 / width) - start;
+    if (localY < 0 || localY >= linePitch * lineCount || localY % linePitch >= 7 * rowScale) continue;
+    const row = Math.floor(localY % linePitch / rowScale);
+    const line = Math.floor(localY / linePitch);
+    for (let x = Math.ceil(26 * width / 600); x < width * (26 + bandWidth) / 600; x++) {
+      const localX = Math.floor(x * 600 / width) - 26;
+      if (localX < 0) continue;
+      const cellWidth = 5 * strokeWidth + 1;
+      const cellX = localX % cellWidth;
+      const column = Math.floor(localX / cellWidth);
+      const glyph = glyphs[(column + line) % glyphs.length];
+      if (stripes ? localX % 12 >= 4 : cellX >= cellWidth - 1 ||
+        !(glyph[row] & (1 << (4 - Math.floor(cellX / strokeWidth))))) continue;
+      const index = (y * width + x) * 4;
+      rgba.fill(25, index, index + 3);
+    }
+  }
+  return { rgba, width, height };
+}
+
 describe("Stamp privacy & pixel redaction pipeline", () => {
   it("keeps manual and previously detected boxes when a different band is detected after rotation", () => {
     const manual = { id: "manual", x: 0.1, y: 0.1, width: 0.2, height: 0.3 };
@@ -126,11 +159,11 @@ describe("Stamp privacy & pixel redaction pipeline", () => {
     const width = 120;
     const height = 100;
     const rgba = new Uint8ClampedArray(width * height * 4).fill(245);
-    // Paint two dense alternating monospace character bands at rows 80..85 and 89..94
+    // Paint two low-resolution character bands with varied strokes.
     for (const row of [80, 81, 82, 83, 84, 89, 90, 91, 92, 93]) {
       for (let x = 4; x < width - 4; x++) {
         const idx = (row * width + x) * 4;
-        const dark = x % 3 === 0;
+        const dark = (x + (row % 3 === 0 && x % 2 === 0 ? 1 : 0)) % 3 === 0;
         const v = dark ? 25 : 240;
         rgba[idx] = v;
         rgba[idx + 1] = v;
@@ -144,6 +177,85 @@ describe("Stamp privacy & pixel redaction pipeline", () => {
     expect(zones[0].autoDetected).toBe(true);
     expect(zones[0].y).toBeGreaterThan(0.7);
     expect(zones[0].height).toBeGreaterThan(0.08);
+  });
+
+  it.each([
+    { width: 600, start: 329, lines: 2, position: "bottom" },
+    { width: 4032, start: 329, lines: 2, position: "bottom" },
+    { width: 600, start: 146, lines: 3, position: "mid-page" },
+  ])("suggests a $lines-line $position band in a $width px photo", ({ width, start, lines }) => {
+    const probe = syntheticMrzProbe(width, start, lines);
+    const zones = detectMrzZonesFromPixels(probe.rgba, width, probe.height);
+    expect(zones).toHaveLength(1);
+    expect(zones[0].y).toBeCloseTo((start - 11) / 400, 1);
+    expect(zones[0].y + zones[0].height).toBeGreaterThanOrEqual((start + 34 * (lines - 1) + 21) / 400);
+  });
+
+  it("finds the MRZ below a nearby line of wide printed text", () => {
+    const { rgba, width, height } = syntheticMrzProbe(600, 329);
+    const heading = syntheticMrzProbe(600, 309, 1);
+    rgba.set(heading.rgba.subarray(309 * width * 4, 317 * width * 4), 309 * width * 4);
+
+    const zones = detectMrzZonesFromPixels(rgba, width, height);
+    expect(zones).toHaveLength(1);
+    expect(zones[0].y).toBeGreaterThanOrEqual(317 / height);
+    expect(zones[0].y + zones[0].height).toBeGreaterThanOrEqual(384 / height);
+  });
+
+  it.each([
+    { extraStart: 256, extraHeight: 21, ambiguous: false },
+    { extraStart: 248, extraHeight: 18, ambiguous: false },
+    { extraStart: 248, extraHeight: 21, ambiguous: true },
+  ])("protects all three MRZ lines with qualifying text below at row $extraStart ($extraHeight px tall)", ({
+    extraStart, extraHeight, ambiguous,
+  }) => {
+    const start = 146;
+    const { rgba, width, height } = syntheticMrzProbe(600, start, 3);
+    const extra = syntheticMrzProbe(600, extraStart, 1);
+    rgba.set(extra.rgba.subarray(extraStart * width * 4, (extraStart + extraHeight) * width * 4), extraStart * width * 4);
+
+    const zones = detectMrzZonesFromPixels(rgba, width, height);
+    expect(zones).toHaveLength(1);
+    expect(zones[0].y).toBeLessThanOrEqual(start / height);
+    const end = zones[0].y + zones[0].height;
+    expect(end).toBeGreaterThanOrEqual((start + 2 * 34 + 21) / height);
+    if (ambiguous) expect(end).toBeGreaterThanOrEqual((extraStart + extraHeight) / height);
+    else expect(end).toBeLessThan(extraStart / height);
+  });
+
+  it("does not suggest regular stripes even when arranged in two MRZ-sized lines", () => {
+    const { rgba, width, height } = syntheticMrzProbe(600, 329, 2, true);
+    expect(detectMrzZonesFromPixels(rgba, width, height)).toEqual([]);
+  });
+
+  it.each([210, 240])("suggests an MRZ covering only %i of 600 pixels in width", (bandWidth) => {
+    const { rgba, width, height } = syntheticMrzProbe(600, 146, 2, false, { bandWidth, strokeWidth: 2 });
+    const zones = detectMrzZonesFromPixels(rgba, width, height);
+    expect(zones).toHaveLength(1);
+    expect(zones[0].y).toBeLessThanOrEqual(146 / height);
+    expect(zones[0].y + zones[0].height).toBeGreaterThanOrEqual(201 / height);
+  });
+
+  it("does not suggest narrow regular stripes", () => {
+    const { rgba, width, height } = syntheticMrzProbe(600, 146, 2, true, { bandWidth: 240 });
+    expect(detectMrzZonesFromPixels(rgba, width, height)).toEqual([]);
+  });
+
+  it.each([{ lines: 2, linePitch: 17 }, { lines: 3, linePitch: 11 }])(
+    "suggests a $lines-line compact MRZ with seven pixel rows per line",
+    ({ lines, linePitch }) => {
+      const start = 146;
+      const { rgba, width, height } = syntheticMrzProbe(600, start, lines, false, { rowScale: 1, linePitch });
+      const zones = detectMrzZonesFromPixels(rgba, width, height);
+      expect(zones).toHaveLength(1);
+      expect(zones[0].y).toBeLessThanOrEqual(start / height);
+      expect(zones[0].y + zones[0].height).toBeGreaterThanOrEqual((start + linePitch * (lines - 1) + 7) / height);
+    },
+  );
+
+  it("does not suggest a zone without usable pixels", () => {
+    expect(detectMrzZonesFromPixels(new Uint8ClampedArray(), 0, 0)).toEqual([]);
+    expect(detectMrzZonesFromPixels(new Uint8ClampedArray(), 600, 400)).toEqual([]);
   });
 
   it("detects MRZ chevrons and passport numbers in text", () => {

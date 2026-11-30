@@ -5,11 +5,10 @@ import { AlertTriangle, Check, Crop, Eraser, RotateCcw, RotateCw, ScanLine, Shie
 import { COUNTRIES } from "@/lib/countries";
 import { decodeStampPhoto, readStampPhoto, STAMP_PHOTO_ACCEPT, STAMP_PHOTO_READ_ERROR, validateStampPhoto } from "@/lib/stamp-intake";
 import {
-  detectMrzZonesFromPixels,
-  drawStampCanvas,
   mergeDetectedRedactions,
   processStampImageInBrowser,
   rotateStampRect,
+  suggestMrzZonesInBrowser,
   type RedactionMode,
   type RedactionRegion,
   type StampRect,
@@ -156,7 +155,7 @@ export function StampUploadStudio({
   const loadSample = () => loadPhotoDraft(
     () => decodeStampPhoto("/assets/samples/brazil-original.png"),
     (photo) => {
-      startEditing(photo, "Loaded sample stamp. Try 'Auto-detect MRZ' or drag to draw redaction boxes.");
+      startEditing(photo, "Loaded sample stamp. Try 'Suggest MRZ' or drag to draw redaction boxes.");
       setCountryCode("BR");
       setPortOfEntry("GRU");
     },
@@ -174,16 +173,17 @@ export function StampUploadStudio({
 
   const handleAutoDetectMrz = () => {
     if (!sourceImage || gestureRef.current) return;
-    const canvas = drawStampCanvas(sourceImage, rotationDeg, undefined, Infinity);
-    const ctx = canvas.getContext("2d")!;
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const detected = detectMrzZonesFromPixels(data.data, canvas.width, canvas.height);
-    if (detected.length > 0) {
-      setRegions((prev) => mergeDetectedRedactions(prev, detected));
-      invalidateReview();
-      setStatusNote("Possible MRZ band found. Review the marked areas before saving.");
-    } else {
-      setStatusNote("No MRZ band auto-detected. Check the whole photo and redact any private details manually.");
+    try {
+      const detected = suggestMrzZonesInBrowser(sourceImage, rotationDeg);
+      if (detected.length > 0) {
+        setRegions((prev) => mergeDetectedRedactions(prev, detected));
+        invalidateReview();
+        setStatusNote("Possible MRZ marked. Check the whole photo and redact any missed private details.");
+      } else {
+        setStatusNote("No MRZ suggested. Check the whole photo and redact any private details manually.");
+      }
+    } catch {
+      setStatusNote("Couldn't suggest an MRZ. Check the whole photo and redact any private details manually.");
     }
   };
 
@@ -337,7 +337,7 @@ export function StampUploadStudio({
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[var(--coral)]" />
           <p>
             <strong>Protect your passport:</strong> Never upload your photo/bio page, full name,
-            passport number, or bottom MRZ code. Draw boxes below to permanently bake pixel
+            passport number, or machine-readable zone (MRZ). Draw boxes below to permanently bake pixel
             redaction into the image. EXIF and GPS metadata are stripped automatically before saving.
           </p>
         </div>
@@ -502,7 +502,7 @@ export function StampUploadStudio({
                     disabled={!editorPreview}
                     className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[var(--coral)]/50 bg-[var(--coral)]/10 px-3 py-1.5 text-[11px] uppercase text-[var(--coral)]"
                   >
-                    <ScanLine className="h-3.5 w-3.5" /> Auto-detect MRZ
+                    <ScanLine className="h-3.5 w-3.5" /> Suggest MRZ
                   </button>
                   <button
                     type="button"
