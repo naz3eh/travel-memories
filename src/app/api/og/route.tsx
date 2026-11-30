@@ -13,7 +13,25 @@ export async function GET(request: Request) {
     ...DEMO_SAM_DATA,
     profile: { ...DEMO_SAM_DATA.profile, username: rawUser, displayName: `@${rawUser}` },
   };
-  const score = calculateTravellerScore(passport);
+  const computed = calculateTravellerScore(passport);
+
+  const clampNum = (val: string | null, fallback: number, max = 999999) => {
+    if (val === null || val === "") return fallback;
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 0 && n <= max ? n : fallback;
+  };
+  const clampText = (val: string | null, fallback: string, maxLen = 48) => {
+    const clean = (val || "").trim();
+    return clean ? clean.slice(0, maxLen) : fallback;
+  };
+
+  const displayName = clampText(searchParams.get("name"), passport.profile.displayName, 48);
+  const tier = clampText(searchParams.get("tier"), computed.tier, 28);
+  const className = clampText(searchParams.get("class"), computed.travellerClass.name, 36);
+  const visitedCount = clampNum(searchParams.get("countries"), computed.visitedCount, 250);
+  const stampedCountriesCount = clampNum(searchParams.get("stamps"), computed.stampedCountriesCount, 250);
+  const totalPoints = clampNum(searchParams.get("points"), computed.total, 999999);
+  const worldPercent = clampNum(searchParams.get("world"), computed.worldPercent, 100);
 
   const width = format === "story" ? 1080 : 1200;
   const height = format === "story" ? 1920 : 630;
@@ -49,7 +67,7 @@ export async function GET(request: Request) {
               textTransform: "uppercase",
             }}
           >
-            {score.tier}
+            {tier}
           </div>
         </div>
 
@@ -63,14 +81,13 @@ export async function GET(request: Request) {
               textTransform: "uppercase",
             }}
           >
-            {score.travellerClass.name}
+            {className}
           </div>
           <div style={{ fontSize: format === "story" ? 84 : 68, lineHeight: 1.05 }}>
-            {passport.profile.displayName}
+            {displayName}
           </div>
           <div style={{ fontSize: 28, color: "#DCEAF2", fontFamily: "monospace" }}>
-            {score.visitedCount} countries · {score.stampedCountriesCount} real stamps ·{" "}
-            {score.total} pts
+            {visitedCount} countries · {stampedCountriesCount} real stamps · {totalPoints} pts
           </div>
         </div>
 
@@ -87,7 +104,7 @@ export async function GET(request: Request) {
           }}
         >
           <span>travelmemories.com/@{passport.profile.username}</span>
-          <span>{score.worldPercent}% OF THE WORLD</span>
+          <span>{worldPercent}% OF THE WORLD</span>
         </div>
       </div>
     ),

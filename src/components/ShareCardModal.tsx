@@ -15,7 +15,18 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
   const [copied, setCopied] = useState(false);
 
   const sharePath = `/@${profile.username}`;
-  const ogUrl = `/api/og?username=${encodeURIComponent(profile.username)}&format=${aspect === "9:16" ? "story" : "og"}`;
+  const ogParams = new URLSearchParams({
+    username: profile.username,
+    format: aspect === "9:16" ? "story" : "og",
+    name: profile.displayName,
+    tier: score.tier,
+    class: score.travellerClass.name,
+    countries: String(score.visitedCount),
+    stamps: String(score.stampedCountriesCount),
+    points: String(score.total),
+    world: String(score.worldPercent),
+  });
+  const ogUrl = `/api/og?${ogParams.toString()}`;
 
   const copyLink = async () => {
     const fullUrl =
