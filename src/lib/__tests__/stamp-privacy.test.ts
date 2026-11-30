@@ -186,6 +186,17 @@ describe("Stamp privacy & pixel redaction pipeline", () => {
     expect(zones[0].y + zones[0].height).toBeGreaterThanOrEqual((start + 34 * (lines - 1) + 21) / 400);
   });
 
+  it("finds the MRZ below a nearby line of wide printed text", () => {
+    const { rgba, width, height } = syntheticMrzProbe(600, 329);
+    const heading = syntheticMrzProbe(600, 309, 1);
+    rgba.set(heading.rgba.subarray(309 * width * 4, 317 * width * 4), 309 * width * 4);
+
+    const zones = detectMrzZonesFromPixels(rgba, width, height);
+    expect(zones).toHaveLength(1);
+    expect(zones[0].y).toBeGreaterThanOrEqual(317 / height);
+    expect(zones[0].y + zones[0].height).toBeGreaterThanOrEqual(384 / height);
+  });
+
   it("does not suggest regular stripes even when arranged in two MRZ-sized lines", () => {
     const { rgba, width, height } = syntheticMrzProbe(600, 329, 2, true);
     expect(detectMrzZonesFromPixels(rgba, width, height)).toEqual([]);

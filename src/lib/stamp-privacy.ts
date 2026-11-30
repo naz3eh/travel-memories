@@ -260,13 +260,8 @@ export function detectMrzZonesFromPixels(
     row = spare ?? new Uint8Array(working.width);
   }
 
-  const bands: RedactionRegion[] = [];
-  for (let i = 0; i < lines.length;) {
-    let j = i + 1;
-    while (j < lines.length && lines[j].start - lines[j - 1].end <= working.width * 0.06) j++;
-    const group = lines.slice(i, j);
-    i = j;
-    if (group.length !== 2 && group.length !== 3) continue;
+  const getBand = (group: typeof lines) => {
+    if (group.length !== 2 && group.length !== 3) return;
 
     const heights = group.map((line) => line.end - line.start);
     const shortest = Math.min(...heights);
@@ -277,22 +272,42 @@ export function detectMrzZonesFromPixels(
     if (shortest < Math.max(2, working.width * 0.012) || tallest > shortest * 2 ||
         bandRatio < 0.04 || bandRatio > 0.24 ||
         group.some((line, index) => line.shapeChanges < 2 ||
-          (index > 0 && line.start - group[index - 1].end > tallest * 1.5))) continue;
+          (index > 0 && line.start - group[index - 1].end > tallest * 1.5))) return;
 
     const padding = Math.ceil(tallest / 2);
-    const y0 = Math.max(0, start - padding);
-    const y1 = Math.min(working.height, end + padding);
-    bands.push({
-      id: bands.length ? `auto-mrz-band-${bands.length}` : "auto-mrz-band",
-      x: 0,
-      y: y0 / working.height,
-      width: 1,
-      height: (y1 - y0) / working.height,
-      reason: "Possible machine-readable zone",
-      autoDetected: true,
-    });
+    return { start: Math.max(0, start - padding), end: Math.min(working.height, end + padding) };
+  };
+
+  const bands: { start: number; end: number }[] = [];
+  for (let i = 0; i < lines.length;) {
+    let j = i + 1;
+    while (j < lines.length && lines[j].start - lines[j - 1].end <= working.width * 0.06) j++;
+    const group = lines.slice(i, j);
+    i = j;
+    const wholeBand = getBand(group);
+    if (wholeBand) {
+      bands.push(wholeBand);
+      continue;
+    }
+
+    const subBands: typeof bands = [];
+    for (let end = group.length; end >= 2;) {
+      const threeLineBand = end >= 3 ? getBand(group.slice(end - 3, end)) : undefined;
+      const band = threeLineBand ?? getBand(group.slice(end - 2, end));
+      if (band) subBands.push(band);
+      end -= threeLineBand ? 3 : band ? 2 : 1;
+    }
+    bands.push(...subBands.reverse());
   }
-  return bands;
+  return bands.map(({ start, end }, index) => ({
+    id: index ? `auto-mrz-band-${index}` : "auto-mrz-band",
+    x: 0,
+    y: start / working.height,
+    width: 1,
+    height: (end - start) / working.height,
+    reason: "Possible machine-readable zone",
+    autoDetected: true,
+  }));
 }
 
 export function suggestMrzZonesInBrowser(image: HTMLImageElement, rotationDeg: number): RedactionRegion[] {
