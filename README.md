@@ -1,9 +1,10 @@
 # Travel Memories
 
-Design-only Phase 0–V2 review package. **No production app code yet: V2 awaits Nazeeh's explicit approval.** Real immigration-stamp memories lead the product; illustrations are original travel art, never official records.
+Design-only Phase 0–V3 review package. **No production app code yet. Nazeeh approved the core V3 direction; final header selection, refinements and native Figma delivery are the remaining design handoff. Phase 2 belongs to a separate build session.** Real immigration-stamp memories lead the product; illustrations are original travel art, never official records.
 
 ## Review
 
+- [Hosted V3 review](https://travel-memories-v3-review--f862l8ei.preview.devinapps.com) — responsive memories-first landing, three distinct font pairings/five taglines, original NASA-textured earth, three share-card formats and a flip-through passport exploration. Native Figma Auto Layout delivery awaits restored access; see [V3 decisions](design/reviews/v3/docs/DESIGN.md).
 - [Hosted V2 review](https://travel-memories-v2-review--berl10rt.preview.devinapps.com) — Sunset boarding-pass direction, score/class reveal, share cards, comparison and leaderboards. Org sign-in required; the App is session-backed.
 - [Preserved V1 review](https://travel-memories-review--s9y1zrl5.preview.devinapps.com).
 - [Existing V1 Figma](https://www.figma.com/design/2VSMxmYYVXNahWfiVqX11K?node-id=4-2) — left untouched. Nazeeh chose hosted prototype + SVG frames for V2 instead of a Figma upgrade.
@@ -19,9 +20,12 @@ Read [RESEARCH.md](RESEARCH.md), [DESIGN.md](DESIGN.md), [ASSETS.md](ASSETS.md) 
 | `design/reviews/v2` | V2 source, scene builders, original icons/mascots, assets and motion study |
 | `design/reviews/v2/exports/figma-ready` | 48 self-contained SVG review frames; not audited native Figma components |
 | `design/reviews/v2/exports/share` | X 1600×900 and Story 1080×1920 PNGs |
+| `design/reviews/v3` | Separate responsive V3 design study; V1/V2 are not modified |
 | `design/stamp-kit` | Original supplied stamp-kit ZIP; extracted masters/specs are also in both reviews |
 
 ## Run a review locally
+
+V3: `cd design/reviews/v3`, `npm ci`, `npm run build`, then `REVIEW_PORT=4320 npm start`.
 
 V2: `cd design/reviews/v2`, `npm ci`, `npm run build`, then `REVIEW_PORT=4180 npm start`.
 

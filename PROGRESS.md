@@ -1,4 +1,22 @@
+## V3 approved direction — final refinements
+
+Nazeeh approved the core design. Three text-only header options are with him; final selection and native editable Auto Layout frames remain. Phase 2 belongs to a separate build session, not this design review.
+
+The final pass removes every `tm` badge and illustrated-stamp `/ TM` label, improves route anchoring/atmosphere and percentile emphasis, and unifies passport paper with mixed real/illustrated spreads. Mobile backward turns are fixed in the pinned page-flip build and covered by a Node regression check. Recorded local Chrome verification passed on `5d43869` at 1440px desktop and 390px touch-emulated mobile, including restored cover colours and complete preview/download cards. [V3 recording](https://app.devin.ai/sessions/4e5bb9040e8746999a6c0db6d3a1c758?testRecording=cfd38213-c4d1-4158-978b-ae5a72dffd43). Physical devices, device performance, native Figma and accessibility certification are not claimed.
+
+---
+
 # Progress
+
+## Current — V3 core approved, final handoff pending
+
+Nazeeh requested V3 while preserving V1/V2. The separate `design/reviews/v3` study replaces fixed text positions with responsive document flow, explores three font pairings/five taglines, returns memories/stamps to the hero, uses the full Sunset palette, adds an original NASA-textured three.js earth with static/low-end/reduced-motion paths, and updates all three social-card formats. Passport exploration includes a generic colour-selectable cover, a real page curl, mobile single pages, a filterable grid and the UX recommendation. Classes/rules/formula are preserved; mascots, demo rarity, leaderboards and comparison are revised.
+
+Native Auto Layout Figma frames are **not delivered yet**: Starter MCP quota was exhausted, and the browser file URL returned CloudFront 403. The lead is resolving access and will confirm before any Figma editing. SVG exports are not being substituted for the requested native deliverable. Core V3 is approved; final header selection precedes Phase 2 in its separate build session.
+
+The V1/V2 package below is historical and remains preserved. V3 assets/copy decisions and known verification gaps are documented under `design/reviews/v3/docs`.
+
+The [V3 hosted review](https://travel-memories-v3-review--f862l8ei.preview.devinapps.com) is live behind org sign-in; keep this managing session unarchived. Static checks pass for V1/V2 and V3, including the 12-class demo distribution, SVG/font integrity and all three PNG dimensions. The font board was revised after lead feedback: editorial Fraunces, typewriter Special Elite and playful-modern Bricolage Grotesque are deliberately distinct. The fresh recorded V3 interaction pass is complete.
 
 ## Phase 0 — research
 
@@ -16,7 +34,7 @@ Validation: dependency install/build, JS/Python syntax, asset/action resolution,
 
 ## Outstanding
 
-- Explicit V2 design approval before any production app code.
+- Final header choice and native editable Figma Auto Layout frames remain outstanding. Phase 2 belongs to a separate session after the header choice.
 - Generated hero film/textures remain undelivered (Higgsfield API returned insufficient credits; spend $0). Code/SVG/photo motion fallback is in the review.
 - Native Figma import is not part of the selected V2 handoff; SVG import fidelity/components/hotspots are not claimed.
 - Phase 2 must include score, class, share-card export, compare and opt-in leaderboards alongside the original MVP. Phase 4 leads with “What kind of traveller are you?” and includes both social formats and comparison/challenge assets.

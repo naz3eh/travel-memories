@@ -1,5 +1,7 @@
 # Travel Memories — asset ledger
 
+V3 sources, font/library licences, NASA texture provenance, privacy-safe stamp crops and the unchanged **$0** generation ledger are in the [V3 asset ledger](design/reviews/v3/docs/ASSETS.md). The records below preserve the V1/V2 history.
+
 Phase 1 design study only. Currency: USD. Entire-project Higgsfield hard cap: **$8**; target **≤ $5**. Stamp workstream reports **$0** paid generations.
 
 ## Higgsfield generation ledger
