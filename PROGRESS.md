@@ -1,3 +1,11 @@
+## Phase 2 — MVP engineering
+
+- **Foundation (PR #3, merged):** Next.js 15 App Router, TypeScript, Tailwind CSS v4, multi-modal Postgres/Supabase migration (`journeys` + `journey_legs` with `mode` column, privacy-safe `get_passport_by_username` RPC, private storage buckets with owner RLS, `ink_verified` guard trigger), ISO countries with `rarity_2019_v1`, airport Haversine lookup, Traveller Score/Class engine, Flighty/OpenFlights/myFR24 CSV importers + OpenFlights exporter, pixel-baked stamp redaction/EXIF-stripping pipeline, and 21 passing Vitest unit tests.
+- **Core MVP UI (in progress):** Built the full V3 experience using the approved variable Fraunces italic (`SOFT 100`, `WONK 0`, `opsz 24`) wordmark, tracked 12.5px IBM Plex Mono nav, Manrope 600 coral CTAs, and Night Flight mode across landing (`/`), 30-second onboarding (`/onboarding`), `/@username` passport profile (Three.js globe with reduced-motion fallback, Passport Booklet + Grid, Real Stamp Upload & Pixel-Redaction Privacy Studio, POAP-style Memories + shareable `/@username/memory/:serial`, Flighty/OpenFlights/myFR24 CSV import + OpenFlights export + manual flight entry, 6-slide Traveller Class Reveal, inline privacy settings), `/@you/vs/@friend` comparison, `/classes`, `/leaderboards`, and dynamic `/api/og` 16:9 & 9:16 card generation.
+- **Decisions logged:** Because no `travel-memories` Supabase project exists yet and the connected Supabase MCP is read-only, the MVP runs with full interactive browser persistence + rich `@demo` / `@maya` seed data and is ready to switch onto live Supabase as soon as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are configured in Vercel.
+
+---
+
 ## V3 approved direction — final refinements
 
 Nazeeh approved the core design. Three text-only header options are with him; final selection and native editable Auto Layout frames remain. Phase 2 belongs to a separate build session, not this design review.

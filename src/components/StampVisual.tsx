@@ -1,0 +1,77 @@
+"use client";
+
+import React, { useMemo } from "react";
+import { generateOriginalStampSvg } from "@/lib/generated-stamps";
+import { getCountryByCode } from "@/lib/countries";
+import type { Stamp } from "@/lib/types";
+
+interface StampVisualProps {
+  stamp: Stamp;
+  size?: "sm" | "md" | "lg";
+  hideExactDates?: boolean;
+}
+
+export function StampVisual({ stamp, size = "md", hideExactDates = false }: StampVisualProps) {
+  const country = getCountryByCode(stamp.countryCode);
+
+  const generatedSvgUri = useMemo(() => {
+    if (stamp.kind === "real" && stamp.redactedImageUrl) return null;
+    const svg = generateOriginalStampSvg({
+      countryCode: stamp.countryCode,
+      portOfEntry: stamp.portOfEntry,
+      date: hideExactDates ? undefined : stamp.stampedDate,
+      yearOnly: stamp.yearOnly,
+      direction: stamp.direction,
+      inkColor: stamp.inkColor,
+    });
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  }, [stamp, hideExactDates]);
+
+  const boxSize =
+    size === "sm" ? "h-28 w-28" : size === "lg" ? "h-44 w-44" : "h-36 w-36";
+
+  const src =
+    stamp.kind === "real" && stamp.redactedImageUrl
+      ? stamp.redactedImageUrl
+      : generatedSvgUri || "/assets/stamps/01-japan.svg";
+
+  return (
+    <div className="group relative flex flex-col items-center gap-2">
+      <div
+        className={`relative flex ${boxSize} items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-2 shadow-sm transition-transform duration-200 group-hover:-rotate-1 group-hover:scale-[1.03]`}
+      >
+        <img
+          src={src}
+          alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} stamp`}
+          className="h-full w-full object-contain"
+        />
+        {stamp.kind === "real" ? (
+          <span
+            className="font-mono-code absolute right-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[9px] uppercase tracking-[0.08em]"
+            style={{
+              backgroundColor: stamp.inkVerified ? "var(--ink)" : "var(--coral)",
+              color: "#FCF8F2",
+            }}
+          >
+            {stamp.inkVerified ? "Verified ink" : "Real ink"}
+          </span>
+        ) : (
+          <span className="font-mono-code absolute right-1.5 top-1.5 rounded-full bg-[var(--paper-warm)] px-1.5 py-0.5 text-[9px] uppercase tracking-[0.08em] text-[var(--ink-soft)] border border-[var(--line)]">
+            Illustrated
+          </span>
+        )}
+      </div>
+      <div className="text-center">
+        <p className="text-sm font-semibold text-[var(--ink)]">
+          {country ? `${country.flag} ${country.name}` : stamp.countryCode}
+        </p>
+        <p className="font-mono-code text-[11px] uppercase tracking-[0.08em] text-[var(--ink-soft)]">
+          {stamp.portOfEntry ? `${stamp.portOfEntry} · ` : ""}
+          {hideExactDates
+            ? stamp.yearOnly || (stamp.stampedDate ? stamp.stampedDate.slice(0, 4) : "—")
+            : stamp.stampedDate || stamp.yearOnly || "—"}
+        </p>
+      </div>
+    </div>
+  );
+}

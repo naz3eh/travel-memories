@@ -1,0 +1,304 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Check, Search, Sparkles } from "lucide-react";
+import { ALL_CONTINENTS, COUNTRIES, getCountryByCode } from "@/lib/countries";
+import { usePassports } from "@/lib/passport-store";
+import { generateOriginalStampSvg } from "@/lib/generated-stamps";
+import { TravelGlobe } from "@/components/TravelGlobe";
+import type { Profile } from "@/lib/types";
+
+export default function OnboardingPage() {
+  const router = useRouter();
+  const { createOrUpdateUserPassport, toggleVisitedCountry, getPassport } = usePassports();
+
+  const [step, setStep] = useState<1 | 2>(1);
+  const [username, setUsername] = useState("nazeeh");
+  const [displayName, setDisplayName] = useState("Nazeeh");
+  const [homeCountry, setHomeCountry] = useState("IN");
+  const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
+
+  const [query, setQuery] = useState("");
+  const [continentFilter, setContinentFilter] = useState<string>("All");
+  const [visitYear, setVisitYear] = useState<number>(new Date().getFullYear());
+  const [lastSlammedCode, setLastSlammedCode] = useState<string | null>(null);
+
+  const cleanHandle = username.toLowerCase().replace(/[^a-z0-9_]/g, "") || "traveller";
+  const currentPassport = step === 2 ? getPassport(cleanHandle) : null;
+
+  const filteredCountries = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return COUNTRIES.filter((c) => {
+      if (c.isTerritory) return false;
+      if (continentFilter !== "All" && c.continent !== continentFilter) return false;
+      if (!q) return true;
+      return c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q);
+    });
+  }, [query, continentFilter]);
+
+  const handleStart = (e: React.FormEvent) => {
+    e.preventDefault();
+    createOrUpdateUserPassport({
+      username: cleanHandle,
+      displayName: displayName.trim() || cleanHandle,
+      homeCountryCode: homeCountry,
+      coverColor,
+      visibility: "public",
+    });
+    setStep(2);
+  };
+
+  const handlePickCountry = (code: string) => {
+    const already = currentPassport?.visitedCountries.some(
+      (c) => c.countryCode.toUpperCase() === code,
+    );
+    toggleVisitedCountry(cleanHandle, code, visitYear);
+    if (!already) {
+      setLastSlammedCode(code);
+    }
+  };
+
+  const slammedSvgUri = useMemo(() => {
+    if (!lastSlammedCode) return null;
+    const svg = generateOriginalStampSvg({
+      countryCode: lastSlammedCode,
+      yearOnly: visitYear,
+      direction: "entry",
+    });
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  }, [lastSlammedCode, visitYear]);
+
+  const visitedSet = new Set(
+    (currentPassport?.visitedCountries ?? []).map((c) => c.countryCode.toUpperCase()),
+  );
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+      {step === 1 ? (
+        <section className="mx-auto max-w-xl rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
+          <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
+            STEP 1 OF 2 · ISSUE YOUR PASSPORT
+          </p>
+          <h1 className="font-display mt-1 text-3xl text-[var(--ink)] sm:text-4xl">
+            Claim your handle
+          </h1>
+          <p className="mt-2 text-sm text-[var(--ink-soft)]">
+            Pick your public link and cover color. You&apos;ll slam your first stamp on the very next screen.
+          </p>
+
+          <form onSubmit={handleStart} className="mt-6 space-y-4">
+            <div>
+              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                Public handle
+              </label>
+              <div className="mt-1 flex items-center rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5">
+                <span className="font-mono-code text-xs text-[var(--ink-soft)]">
+                  travelmemories.com/@
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="font-mono-code w-full bg-transparent py-2.5 text-sm text-[var(--ink)] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                  Display name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2.5 text-sm text-[var(--ink)]"
+                />
+              </div>
+              <div>
+                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                  Home country
+                </label>
+                <select
+                  value={homeCountry}
+                  onChange={(e) => setHomeCountry(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
+                >
+                  {COUNTRIES.filter((c) => !c.isTerritory).map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.flag} {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                Passport cover color
+              </label>
+              <div className="mt-2 grid grid-cols-3 gap-2.5">
+                {(
+                  [
+                    { id: "navy", label: "Deep Navy", swatch: "#202D48" },
+                    { id: "coral", label: "Stamp Coral", swatch: "#8F3728" },
+                    { id: "sand", label: "Vintage Sand", swatch: "#5B4A3A" },
+                  ] as const
+                ).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCoverColor(c.id)}
+                    className={`flex items-center gap-2 rounded-xl border p-2.5 text-left text-xs font-medium ${
+                      coverColor === c.id
+                        ? "border-[var(--coral)] bg-[var(--coral)]/10 text-[var(--ink)]"
+                        : "border-[var(--line)] bg-[var(--paper-warm)] text-[var(--ink-soft)]"
+                    }`}
+                  >
+                    <span
+                      className="h-5 w-5 rounded-full"
+                      style={{ backgroundColor: c.swatch }}
+                    />
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] py-3.5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+            >
+              Start picking countries <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
+        </section>
+      ) : (
+        <section className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
+                STEP 2 OF 2 · TAP COUNTRIES TO SLAM STAMPS
+              </p>
+              <h1 className="font-display text-3xl text-[var(--ink)] sm:text-4xl">
+                Where have you been, {displayName}?
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push(`/@${cleanHandle}`)}
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+            >
+              Open @{cleanHandle}&apos;s passport ({visitedSet.size})
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Country Picker */}
+            <div className="space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 lg:col-span-7">
+              <div className="flex flex-wrap gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--ink-soft)]" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search Japan, Portugal, Iceland..."
+                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] py-2 pl-9 pr-3 text-sm text-[var(--ink)]"
+                  />
+                </div>
+                <input
+                  type="number"
+                  min={1950}
+                  max={2030}
+                  value={visitYear}
+                  onChange={(e) => setVisitYear(Number(e.target.value) || 2025)}
+                  aria-label="Optional visit year"
+                  className="font-mono-code w-24 rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm text-[var(--ink)]"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {["All", ...ALL_CONTINENTS].map((cont) => (
+                  <button
+                    key={cont}
+                    type="button"
+                    onClick={() => setContinentFilter(cont)}
+                    className={`font-mono-code rounded-full px-3 py-1 text-[10.5px] uppercase tracking-[0.08em] ${
+                      continentFilter === cont
+                        ? "bg-[var(--ink)] text-[var(--paper)]"
+                        : "border border-[var(--line)] text-[var(--ink-soft)]"
+                    }`}
+                  >
+                    {cont}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid max-h-[340px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
+                {filteredCountries.map((c) => {
+                  const active = visitedSet.has(c.code);
+                  return (
+                    <button
+                      key={c.code}
+                      type="button"
+                      onClick={() => handlePickCountry(c.code)}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                        active
+                          ? "border-[var(--coral)] bg-[var(--coral)]/12 font-semibold text-[var(--ink)]"
+                          : "border-[var(--line)] bg-[var(--paper-warm)] text-[var(--ink-soft)] hover:border-[var(--ink)]"
+                      }`}
+                    >
+                      <span className="truncate">
+                        {c.flag} {c.name}
+                      </span>
+                      {active ? <Check className="h-3.5 w-3.5 shrink-0 text-[var(--coral)]" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Live Stamp Slam Feedback + Globe */}
+            <div className="space-y-4 lg:col-span-5">
+              <div className="flex min-h-[170px] items-center justify-between gap-4 rounded-3xl border border-[var(--line)] bg-[var(--paper-warm)] p-5">
+                <div className="space-y-1">
+                  <p className="font-mono-code inline-flex items-center gap-1 text-[10.5px] uppercase tracking-[0.12em] text-[var(--coral)]">
+                    <Sparkles className="h-3 w-3" /> LATEST STAMP SLAMMED
+                  </p>
+                  <p className="font-display text-2xl text-[var(--ink)]">
+                    {lastSlammedCode
+                      ? `${getCountryByCode(lastSlammedCode)?.flag ?? ""} ${getCountryByCode(lastSlammedCode)?.name ?? lastSlammedCode}`
+                      : "Tap any country"}
+                  </p>
+                  <p className="font-mono-code text-xs text-[var(--ink-soft)]">
+                    {visitedSet.size} countries stamped
+                  </p>
+                </div>
+
+                {slammedSvgUri ? (
+                  <img
+                    key={lastSlammedCode}
+                    src={slammedSvgUri}
+                    alt="Slammed stamp preview"
+                    className="h-28 w-28 animate-bounce object-contain [animation-iteration-count:1]"
+                  />
+                ) : null}
+              </div>
+
+              <TravelGlobe
+                visitedCountries={currentPassport?.visitedCountries ?? []}
+                height={260}
+              />
+            </div>
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}
