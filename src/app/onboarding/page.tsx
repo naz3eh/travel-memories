@@ -4,9 +4,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Search, Sparkles } from "lucide-react";
 import { ALL_CONTINENTS, COUNTRIES, getCountryByCode } from "@/lib/countries";
+import { DEMO_PROFILES } from "@/lib/demo-data";
 import { usePassports } from "@/lib/passport-store";
 import { generateOriginalStampSvg } from "@/lib/generated-stamps";
-import { TravelGlobe } from "@/components/TravelGlobe";
+import { isPassportHandle, PASSPORT_HANDLE_PATTERN } from "@/lib/share-card";
 import type { Profile } from "@/lib/types";
 
 export default function OnboardingPage() {
@@ -14,28 +15,26 @@ export default function OnboardingPage() {
   const { createOrUpdateUserPassport, toggleVisitedCountry, getPassport } = usePassports();
 
   const [step, setStep] = useState<1 | 2>(1);
-  const [username, setUsername] = useState("nazeeh");
-  const [displayName, setDisplayName] = useState("Nazeeh");
-  const [homeCountry, setHomeCountry] = useState("IN");
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [homeCountry, setHomeCountry] = useState("");
   const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
+  const [formError, setFormError] = useState("");
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("handle");
-    if (requested) {
-      const sanitized = requested.toLowerCase().replace(/[^a-z0-9_]/g, "");
-      if (sanitized) {
-        setUsername(sanitized);
-        setDisplayName(sanitized.charAt(0).toUpperCase() + sanitized.slice(1));
-      }
-    }
+    if (requested && isPassportHandle(requested)) setUsername(requested.toLowerCase());
   }, []);
 
   const [query, setQuery] = useState("");
   const [continentFilter, setContinentFilter] = useState<string>("All");
-  const [visitYear, setVisitYear] = useState<number>(new Date().getFullYear());
-  const [lastSlammedCode, setLastSlammedCode] = useState<string | null>(null);
+  const currentYear = new Date().getFullYear();
+  const [yearInput, setYearInput] = useState("");
+  const [yearError, setYearError] = useState(false);
+  const [lastStamp, setLastStamp] = useState<{ code: string; year: number } | null>(null);
+  const lastSlammedCode = lastStamp?.code;
 
-  const cleanHandle = username.toLowerCase().replace(/[^a-z0-9_]/g, "") || "traveller";
+  const cleanHandle = username.toLowerCase();
   const currentPassport = step === 2 ? getPassport(cleanHandle) : null;
 
   const filteredCountries = useMemo(() => {
@@ -50,95 +49,126 @@ export default function OnboardingPage() {
 
   const handleStart = (e: React.FormEvent) => {
     e.preventDefault();
-    createOrUpdateUserPassport({
+    if (Object.hasOwn(DEMO_PROFILES, cleanHandle)) {
+      setFormError("That handle belongs to an example passport. Pick another one.");
+      return;
+    }
+    const created = createOrUpdateUserPassport({
       username: cleanHandle,
       displayName: displayName.trim() || cleanHandle,
       homeCountryCode: homeCountry,
       coverColor,
-      visibility: "public",
     });
+    if (!created) return;
     setStep(2);
+    window.scrollTo(0, 0);
   };
 
   const handlePickCountry = (code: string) => {
     const already = currentPassport?.visitedCountries.some(
       (c) => c.countryCode.toUpperCase() === code,
     );
+    const visitYear = yearInput === "" ? currentYear : Number(yearInput);
+    if (!already && yearInput && (!/^\d{4}$/.test(yearInput) || visitYear < 1950 || visitYear > currentYear)) {
+      setYearError(true);
+      return;
+    }
     toggleVisitedCountry(cleanHandle, code, visitYear);
     if (!already) {
-      setLastSlammedCode(code);
+      setLastStamp({ code, year: visitYear });
+    } else if (lastSlammedCode === code) {
+      setLastStamp(null);
     }
   };
 
   const slammedSvgUri = useMemo(() => {
-    if (!lastSlammedCode) return null;
+    if (!lastStamp) return null;
     const svg = generateOriginalStampSvg({
-      countryCode: lastSlammedCode,
-      yearOnly: visitYear,
+      countryCode: lastStamp.code,
+      yearOnly: lastStamp.year,
       direction: "entry",
     });
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [lastSlammedCode, visitYear]);
+  }, [lastStamp]);
 
   const visitedSet = new Set(
     (currentPassport?.visitedCountries ?? []).map((c) => c.countryCode.toUpperCase()),
   );
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+    <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
       {step === 1 ? (
         <section className="mx-auto max-w-xl rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
           <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
             STEP 1 OF 2 · ISSUE YOUR PASSPORT
           </p>
           <h1 className="font-display mt-1 text-3xl text-[var(--ink)] sm:text-4xl">
-            Claim your handle
+            Make your passport
           </h1>
           <p className="mt-2 text-sm text-[var(--ink-soft)]">
-            Pick your public link and cover color. You&apos;ll slam your first stamp on the very next screen.
+            No account needed. Your passport stays on this device; you can share a Traveller Class card.
           </p>
 
           <form onSubmit={handleStart} className="mt-6 space-y-4">
             <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                Public handle
+              <label htmlFor="passport-handle" className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                Passport handle
               </label>
               <div className="mt-1 flex items-center rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5">
                 <span className="font-mono-code text-xs text-[var(--ink-soft)]">
-                  travelmemories.com/@
+                  @
                 </span>
                 <input
+                  id="passport-handle"
                   type="text"
                   required
+                  maxLength={24}
+                  pattern={PASSPORT_HANDLE_PATTERN}
+                  title="Use letters, numbers, or underscores."
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="e.g. alex_travels"
+                  aria-invalid={formError ? true : undefined}
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="font-mono-code w-full bg-transparent py-2.5 text-sm text-[var(--ink)] focus:outline-none"
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    setFormError("");
+                  }}
+                  className="font-mono-code w-full bg-transparent py-2.5 text-base text-[var(--ink)] focus:outline-none"
                 />
               </div>
+              {formError ? <p role="alert" className="mt-1 text-sm text-[var(--coral-deep)]">{formError}</p> : null}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <label htmlFor="passport-name" className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
                   Display name
                 </label>
                 <input
+                  id="passport-name"
                   type="text"
                   required
+                  maxLength={40}
+                  autoComplete="nickname"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2.5 text-sm text-[var(--ink)]"
+                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2.5 text-base text-[var(--ink)]"
                 />
               </div>
               <div>
-                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <label htmlFor="passport-home" className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
                   Home country
                 </label>
                 <select
+                  id="passport-home"
+                  required
                   value={homeCountry}
                   onChange={(e) => setHomeCountry(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
+                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-base text-[var(--ink)]"
                 >
+                  <option value="" disabled>Select your home country</option>
                   {COUNTRIES.filter((c) => !c.isTerritory).map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.flag} {c.name}
@@ -163,6 +193,7 @@ export default function OnboardingPage() {
                   <button
                     key={c.id}
                     type="button"
+                    aria-pressed={coverColor === c.id}
                     onClick={() => setCoverColor(c.id)}
                     className={`flex items-center gap-2 rounded-xl border p-2.5 text-left text-xs font-medium ${
                       coverColor === c.id
@@ -191,48 +222,53 @@ export default function OnboardingPage() {
       ) : (
         <section className="space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
                 STEP 2 OF 2 · TAP COUNTRIES TO SLAM STAMPS
               </p>
-              <h1 className="font-display text-3xl text-[var(--ink)] sm:text-4xl">
+              <h1 className="font-display break-words text-3xl text-[var(--ink)] sm:text-4xl">
                 Where have you been, {displayName}?
               </h1>
+              <p className="mt-1 text-sm text-[var(--ink-soft)]">We added your home country. Tap any others you’ve visited.</p>
             </div>
-            <button
-              type="button"
-              onClick={() => router.push(`/@${cleanHandle}`)}
-              className="inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
-            >
-              Open @{cleanHandle}&apos;s passport ({visitedSet.size})
-              <ArrowRight className="h-4 w-4" />
-            </button>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Country Picker */}
             <div className="space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 lg:col-span-7">
-              <div className="flex flex-wrap gap-2">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--ink-soft)]" />
+              <div className="flex items-end gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute bottom-3.5 left-3 h-4 w-4 text-[var(--ink-soft)]" />
                   <input
-                    type="text"
+                    type="search"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search Japan, Portugal, Iceland..."
-                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] py-2 pl-9 pr-3 text-sm text-[var(--ink)]"
+                    placeholder="Search countries"
+                    aria-label="Search countries"
+                    className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] pl-9 pr-2 text-base text-[var(--ink)]"
                   />
                 </div>
-                <input
-                  type="number"
-                  min={1950}
-                  max={2030}
-                  value={visitYear}
-                  onChange={(e) => setVisitYear(Number(e.target.value) || 2025)}
-                  aria-label="Optional visit year"
-                  className="font-mono-code w-24 rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm text-[var(--ink)]"
-                />
+                <label className="font-mono-code text-xs text-[var(--ink-soft)]">
+                  Visit year
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={yearInput}
+                    placeholder={String(currentYear)}
+                    aria-invalid={yearError || undefined}
+                    aria-describedby={yearError ? "visit-year-error" : undefined}
+                    onChange={(e) => {
+                      setYearInput(e.target.value);
+                      setYearError(false);
+                    }}
+                    className="mt-1 block min-h-11 w-20 rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-2 text-base text-[var(--ink)]"
+                  />
+                </label>
               </div>
+              {yearError ? <p id="visit-year-error" role="alert" className="text-sm text-[var(--coral-deep)]">
+                Enter a year between 1950 and {currentYear}, or leave it blank to use {currentYear}.
+              </p> : null}
 
               <div className="flex flex-wrap gap-1.5">
                 {["All", ...ALL_CONTINENTS].map((cont) => (
@@ -258,20 +294,34 @@ export default function OnboardingPage() {
                     <button
                       key={c.code}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => handlePickCountry(c.code)}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      className={`flex min-h-11 items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
                         active
                           ? "border-[var(--coral)] bg-[var(--coral)]/12 font-semibold text-[var(--ink)]"
                           : "border-[var(--line)] bg-[var(--paper-warm)] text-[var(--ink-soft)] hover:border-[var(--ink)]"
                       }`}
                     >
-                      <span className="truncate">
+                      <span>
                         {c.flag} {c.name}
                       </span>
                       {active ? <Check className="h-3.5 w-3.5 shrink-0 text-[var(--coral)]" /> : null}
                     </button>
                   );
                 })}
+              </div>
+              {!filteredCountries.length ? <p className="text-sm text-[var(--ink-soft)]">No countries match. Try another search or region.</p> : null}
+              <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
+                <button
+                  type="button"
+                  onClick={() => router.push(`/@${cleanHandle}?reveal=1`)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--coral)] px-5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+                >
+                  Reveal my Traveller Class <ArrowRight className="h-4 w-4" />
+                </button>
+                <span aria-live="polite" className="font-mono-code text-xs text-[var(--ink-soft)]">
+                  {visitedSet.size} {visitedSet.size === 1 ? "country" : "countries"} added
+                </span>
               </div>
             </div>
 
@@ -287,9 +337,6 @@ export default function OnboardingPage() {
                       ? `${getCountryByCode(lastSlammedCode)?.flag ?? ""} ${getCountryByCode(lastSlammedCode)?.name ?? lastSlammedCode}`
                       : "Tap any country"}
                   </p>
-                  <p className="font-mono-code text-xs text-[var(--ink-soft)]">
-                    {visitedSet.size} countries stamped
-                  </p>
                 </div>
 
                 {slammedSvgUri ? (
@@ -302,10 +349,6 @@ export default function OnboardingPage() {
                 ) : null}
               </div>
 
-              <TravelGlobe
-                visitedCountries={currentPassport?.visitedCountries ?? []}
-                height={260}
-              />
             </div>
           </div>
         </section>

@@ -4,10 +4,9 @@ import { ImageResponse } from "next/og";
 import { DEMO_PROFILES, DEMO_SAM_DATA } from "@/lib/demo-data";
 import { getCountryByCode } from "@/lib/countries";
 import { calculateTravellerScore } from "@/lib/scoring";
+import { CARD_DIMENSIONS, type CardFormat } from "@/lib/share-card";
 
 export const runtime = "nodejs";
-
-type CardFormat = "og" | "square" | "story";
 
 const PUBLIC_DIR = path.join(process.cwd(), "public");
 
@@ -87,9 +86,15 @@ export async function GET(request: Request) {
   const format: CardFormat =
     rawFormat === "story" ? "story" : rawFormat === "square" ? "square" : "og";
 
-  const passport = DEMO_PROFILES[rawUser] ?? {
+  const isDemo = Object.hasOwn(DEMO_PROFILES, rawUser);
+  const passport = isDemo ? DEMO_PROFILES[rawUser] : {
     ...DEMO_SAM_DATA,
     profile: { ...DEMO_SAM_DATA.profile, username: rawUser, displayName: `@${rawUser}` },
+    visitedCountries: [],
+    stamps: [],
+    legs: [],
+    memories: [],
+    landBorders: [],
   };
   const computed = calculateTravellerScore(passport);
 
@@ -118,26 +123,17 @@ export async function GET(request: Request) {
   );
   const totalPoints = clampNum(searchParams.get("points"), computed.total, 999999);
 
-  const homeCountry = getCountryByCode(passport.profile.homeCountryCode);
-  const homeName = clampText(searchParams.get("home"), homeCountry?.name || "India", 28);
-  const est = estimatePercentiles(totalPoints);
-  const homePct = clampNum(searchParams.get("homePct"), est.homePct, 99);
-  const worldPct = clampNum(searchParams.get("worldPct"), est.worldPct, 99);
-  const isDemo = rawUser === "demo" || rawUser === "maya";
+  const homeName = getCountryByCode(passport.profile.homeCountryCode)?.name ?? "India";
+  const { homePct, worldPct } = estimatePercentiles(computed.total);
   const percentileLine =
-    visitedCount > 0
+    isDemo && visitedCount > 0
       ? [`Top ${homePct}% in ${homeName}`, `Top ${worldPct}% worldwide`]
-      : ["First stamp ready", "0% of the world"];
+      : null;
 
   const assets = loadOgAssets();
   const mascotSrc = assets.mascots[classId] || assets.mascots["ink-collector"];
 
-  const dims: Record<CardFormat, { width: number; height: number }> = {
-    og: { width: 1200, height: 630 },
-    square: { width: 1080, height: 1080 },
-    story: { width: 1080, height: 1920 },
-  };
-  const { width, height } = dims[format];
+  const { width, height } = CARD_DIMENSIONS[format];
   const isWide = format === "og";
   const isStory = format === "story";
   const sz = {
@@ -273,7 +269,7 @@ export async function GET(request: Request) {
     />
   );
 
-  const percentile = (
+  const percentile = percentileLine ? (
     <div
       style={{
         display: "flex",
@@ -299,7 +295,7 @@ export async function GET(request: Request) {
         `${percentileLine[0]} · ${percentileLine[1]}`
       )}
     </div>
-  );
+  ) : null;
 
   const stat = (value: number, label: string) => (
     <div
@@ -390,12 +386,12 @@ export async function GET(request: Request) {
 
   const url = (
     <div style={{ display: "flex", fontFamily: "Manrope", fontWeight: 600, fontSize: sz.url, color: ink }}>
-      {`travelmemories.com/@${passport.profile.username}`}
+      {`@${rawUser}`}
     </div>
   );
   const footerTag = (
     <div style={{ ...mono, color: "#7C8699", fontSize: Math.round(sz.small * 0.85) }}>
-      {isDemo ? "DEMO RESULT" : visitedCount > 0 ? "EST. RANKING" : "TRAVEL PASSPORT"}
+      {isDemo ? "DEMO RESULT" : "TRAVEL PASSPORT"}
     </div>
   );
   const divider = (

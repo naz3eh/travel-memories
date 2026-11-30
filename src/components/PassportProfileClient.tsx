@@ -17,8 +17,9 @@ import { ShareCardModal } from "@/components/ShareCardModal";
 
 type TabId = "stamps" | "memories" | "flights" | "score";
 
-export function PassportProfileClient({ username }: { username: string }) {
+export function PassportProfileClient({ username, reveal = false }: { username: string; reveal?: boolean }) {
   const {
+    ready,
     getPassport,
     activeUsername,
     addStamp,
@@ -53,6 +54,9 @@ export function PassportProfileClient({ username }: { username: string }) {
   }, [data]);
 
   if (!data || !score) {
+    if (!ready) {
+      return <main className="mx-auto max-w-3xl px-4 py-20 text-center" aria-busy="true">Loading passport…</main>;
+    }
     return (
       <main className="mx-auto max-w-3xl px-4 py-20 text-center">
         <p className="font-mono-code text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
@@ -62,14 +66,14 @@ export function PassportProfileClient({ username }: { username: string }) {
           No passport at @{username} yet
         </h1>
         <p className="mt-3 text-[var(--ink-soft)]">
-          This handle is open — claim it and slam your first stamp in under 30 seconds.
+          This passport isn’t on this device. You can still create your own or explore an example.
         </p>
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
-            href={`/onboarding?handle=${encodeURIComponent(username)}`}
+            href="/onboarding"
             className="rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[#FCF8F2]"
           >
-            Claim @{username}
+            Create my passport
           </Link>
           <Link
             href="/@demo"
@@ -96,6 +100,30 @@ export function PassportProfileClient({ username }: { username: string }) {
         <p className="mt-2 text-sm text-[var(--ink-soft)]">
           Only the owner can view this travel passport right now.
         </p>
+      </main>
+    );
+  }
+
+  const shareModal = showShare ? (
+    <ShareCardModal
+      profile={data.profile}
+      score={score}
+      onClose={() => setShowShare(false)}
+    />
+  ) : null;
+
+  if (reveal && isOwner) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
+        <Link href={`/@${data.profile.username}`} className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--ink)] underline underline-offset-4">
+          View my passport
+        </Link>
+        <TravellerClassReveal
+          profile={data.profile}
+          score={score}
+          onShare={() => setShowShare(true)}
+        />
+        {shareModal}
       </main>
     );
   }
@@ -132,6 +160,11 @@ export function PassportProfileClient({ username }: { username: string }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {!activeUsername ? (
+              <Link href="/onboarding" className="inline-flex min-h-11 items-center rounded-full bg-[var(--coral)] px-4 text-sm font-semibold text-[#FCF8F2]">
+                Create my passport
+              </Link>
+            ) : null}
             {isOwner ? (
               <button
                 type="button"
@@ -339,13 +372,7 @@ export function PassportProfileClient({ username }: { username: string }) {
         />
       ) : null}
 
-      {showShare ? (
-        <ShareCardModal
-          profile={data.profile}
-          score={score}
-          onClose={() => setShowShare(false)}
-        />
-      ) : null}
+      {shareModal}
     </main>
   );
 }
