@@ -24,7 +24,7 @@ V3 card backdrops use the public-domain Japan crops plus original illustrated ar
 
 ## Type
 
-Fraunces, Manrope, IBM Plex Mono, Public Sans, Space Mono, Bricolage Grotesque, Inter and JetBrains Mono are from [Google Fonts](https://fonts.google.com/), under the SIL Open Font License. Special Elite is also from Google Fonts, under Apache 2.0. Licences are bundled in `assets/licenses`. WOFF2 files are self-hosted; Manrope, Public Sans and Inter use variable weights. Other selected styles are static. Lining score numerals use Manrope.
+Fraunces, Manrope, IBM Plex Mono, Public Sans, Space Mono, Bricolage Grotesque, Inter and JetBrains Mono are from [Google Fonts](https://fonts.google.com/), under the SIL Open Font License. Special Elite is also from Google Fonts, under Apache 2.0. Licences are bundled in `assets/licenses`. WOFF2 files are self-hosted; Fraunces italic, Manrope, Public Sans and Inter use variable axes/weights. Other selected styles are static. Lining score numerals use Manrope.
 
 ## Libraries and original art
 
@@ -37,4 +37,4 @@ Fraunces, Manrope, IBM Plex Mono, Public Sans, Space Mono, Bricolage Grotesque, 
 
 The sample `travelmemories.com/@sam` address is mock copy, not a purchased domain or real profile. Percentiles, scores, rarity distributions and leaderboard people are demo values.
 
-- Final header study adds self-hosted Fraunces 400 italic from the official Google Fonts CSS endpoint, under its existing OFL licence. Bricolage, Manrope and IBM Plex Mono reuse the documented licensed fonts.
+- The selected header replaces the former static italic face with the full [official variable Fraunces italic source](https://raw.githubusercontent.com/google/fonts/main/ofl/fraunces/Fraunces-Italic%5BSOFT%2CWONK%2Copsz%2Cwght%5D.ttf), compressed locally to WOFF2 with FontTools, under the existing OFL licence. Axes are genuinely present: wght 100–900, opsz 9–144, SOFT 0–100, WONK 0–1. Wordmarks use wght 500 / opsz 24 / SOFT 100 / WONK 0. Bricolage, Manrope and IBM Plex Mono reuse the documented licensed fonts.

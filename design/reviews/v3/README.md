@@ -1,6 +1,6 @@
 # Travel Memories V3 design review
 
-Static, responsive design study; **not production application code**. V1 and V2 are preserved. Nazeeh approved the core V3 direction. Final header selection and the native Figma handoff remain; Phase 2 is a separate build session.
+Static, responsive design study; **not production application code**. V1 and V2 are preserved. Nazeeh approved V3 and selected the soft italic journal wordmark with mono navigation. Native Figma handoff still needs access; Phase 2 is a separate build session.
 
 ```sh
 npm ci
