@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, Check, Crop, Eraser, RotateCcw, RotateCw, ScanLine, ShieldAlert, Upload, X } from "lucide-react";
 import { COUNTRIES } from "@/lib/countries";
+import { decodeStampPhoto, readStampPhoto, STAMP_PHOTO_ACCEPT, STAMP_PHOTO_READ_ERROR, validateStampPhoto } from "@/lib/stamp-intake";
 import {
   detectMrzZonesFromPixels,
   drawStampCanvas,
@@ -17,7 +18,7 @@ import type { Stamp } from "@/lib/types";
 
 interface StampUploadStudioProps {
   defaultCountryCode?: string;
-  onSave: (stamp: Omit<Stamp, "id">) => void;
+  onSave: (stamp: Omit<Stamp, "id">) => boolean;
   onClose: () => void;
 }
 
@@ -58,7 +59,6 @@ export function StampUploadStudio({
   onSave,
   onClose,
 }: StampUploadStudioProps) {
-  const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [sourceImage, setSourceImage] = useState<HTMLImageElement | null>(null);
   const [editorPreview, setEditorPreview] = useState<ProcessedStamp | null>(null);
   const [review, setReview] = useState<ProcessedStamp | null>(null);
@@ -73,43 +73,38 @@ export function StampUploadStudio({
   const [countryCode, setCountryCode] = useState(defaultCountryCode);
   const [direction, setDirection] = useState<"entry" | "exit" | "both">("entry");
   const [portOfEntry, setPortOfEntry] = useState("NRT");
-  const [stampedDate, setStampedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [stampedDate, setStampedDate] = useState("");
+  const stampDateId = useId();
   const [privacyConfirmed, setPrivacyConfirmed] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [preparingReview, setPreparingReview] = useState(false);
+  const [loadingPhoto, setLoadingPhoto] = useState(false);
+  const [intakeError, setIntakeError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
+  const loadRequest = useRef(0);
 
   const invalidateReview = () => {
     setReview(null);
     setPrivacyConfirmed(false);
+    setSaveError(null);
   };
 
-  const startEditing = (src: string, note: string) => {
-    setImageSrc(src);
-    setSourceImage(null);
+  const startEditing = (photo: HTMLImageElement, note: string) => {
+    if (sourceImage) setStampedDate("");
+    setSourceImage(photo);
     setEditorPreview(null);
     setRegions([]);
     setCrop(undefined);
+    setDraft(null);
+    gestureRef.current = null;
     setTool("redact");
     setRotationDeg(0);
     invalidateReview();
     setStatusNote(note);
   };
-
-  useEffect(() => {
-    if (!imageSrc) return;
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.onload = () => setSourceImage(image);
-    image.onerror = () => setStatusNote("This photo could not be opened.");
-    image.src = imageSrc;
-    return () => {
-      image.onload = null;
-      image.onerror = null;
-    };
-  }, [imageSrc]);
 
   useEffect(() => {
     if (!sourceImage) return;
@@ -127,23 +122,45 @@ export function StampUploadStudio({
     return () => { current = false; };
   }, [sourceImage, rotationDeg, cleanBg, regions, redactionMode]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        startEditing(reader.result, "Loaded photo. Drag on the stamp to redact any passport numbers or MRZ lines.");
-      }
-    };
-    reader.readAsDataURL(file);
+  const loadPhotoDraft = async (
+    readPhoto: () => Promise<HTMLImageElement>,
+    onLoaded: (photo: HTMLImageElement) => void,
+    validationError: string | null = null,
+  ) => {
+    const request = ++loadRequest.current;
+    setIntakeError(validationError);
+    setLoadingPhoto(!validationError);
+    if (validationError) return;
+    try {
+      const photo = await readPhoto();
+      if (request === loadRequest.current) onLoaded(photo);
+    } catch {
+      if (request === loadRequest.current) setIntakeError(STAMP_PHOTO_READ_ERROR);
+    } finally {
+      if (request === loadRequest.current) setLoadingPhoto(false);
+    }
   };
 
-  const loadSample = () => {
-    startEditing("/assets/samples/brazil-original.png", "Loaded sample stamp. Try 'Auto-detect MRZ' or drag to draw redaction boxes.");
-    setCountryCode("BR");
-    setPortOfEntry("GRU");
+  const loadPhoto = (file: File) => loadPhotoDraft(
+    () => readStampPhoto(file),
+    (photo) => startEditing(photo, "Loaded photo. Drag on the stamp to redact any passport numbers or MRZ lines."),
+    validateStampPhoto(file),
+  );
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) void loadPhoto(file);
   };
+
+  const loadSample = () => loadPhotoDraft(
+    () => decodeStampPhoto("/assets/samples/brazil-original.png"),
+    (photo) => {
+      startEditing(photo, "Loaded sample stamp. Try 'Auto-detect MRZ' or drag to draw redaction boxes.");
+      setCountryCode("BR");
+      setPortOfEntry("GRU");
+    },
+  );
 
   const handleRotate = (deltaDeg: -90 | 90) => {
     if (!editorPreview || gestureRef.current) return;
@@ -166,7 +183,7 @@ export function StampUploadStudio({
       invalidateReview();
       setStatusNote("Possible MRZ band found. Review the marked areas before saving.");
     } else {
-      setStatusNote("No MRZ band auto-detected — please double-check and drag over any numbers or names manually.");
+      setStatusNote("No MRZ band auto-detected. Check the whole photo and redact any private details manually.");
     }
   };
 
@@ -233,7 +250,7 @@ export function StampUploadStudio({
   }, [onClose]);
 
   const handleReview = async () => {
-    if (!sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
+    if (!stampedDate || loadingPhoto || !sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
     invalidateReview();
     setPreparingReview(true);
     try {
@@ -253,20 +270,40 @@ export function StampUploadStudio({
   };
 
   const handleSave = () => {
-    if (!review || !privacyConfirmed) return;
-    onSave({
-      countryCode,
-      kind: "real",
-      direction,
-      portOfEntry: portOfEntry.trim().toUpperCase() || countryCode,
-      stampedDate: stampedDate || undefined,
-      yearOnly: stampedDate ? Number(stampedDate.slice(0, 4)) : new Date().getFullYear(),
-      redactedImageUrl: review.dataUrl,
-    });
-    onClose();
+    if (!stampedDate || !review || !privacyConfirmed) return;
+    setSaveError(null);
+    try {
+      const saved = onSave({
+        countryCode,
+        kind: "real",
+        direction,
+        portOfEntry: portOfEntry.trim().toUpperCase() || countryCode,
+        stampedDate,
+        yearOnly: Number(stampedDate.split("-")[0]),
+        redactedImageUrl: review.dataUrl,
+      });
+      if (!saved) {
+        setSaveError("This browser couldn't store the stamp. Free up browser storage and try again. Your edits are still here.");
+        return;
+      }
+      onClose();
+    } catch {
+      setSaveError("We couldn't save this stamp. Your edits are still here; try again.");
+    }
   };
 
   const visibleCrop = draft?.tool === "crop" ? draft.rect : crop;
+  const photoPicker = (
+    <label className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] focus-within:ring-2 focus-within:ring-[var(--ink)]">
+      {sourceImage || intakeError || loadingPhoto ? "Replace photo" : "Choose photo"}
+      <input
+        type="file"
+        accept={STAMP_PHOTO_ACCEPT}
+        onChange={handleFileChange}
+        className="sr-only"
+      />
+    </label>
+  );
 
   return (
     <div
@@ -301,7 +338,7 @@ export function StampUploadStudio({
           <p>
             <strong>Protect your passport:</strong> Never upload your photo/bio page, full name,
             passport number, or bottom MRZ code. Draw boxes below to permanently bake pixel
-            redaction into the image — EXIF &amp; GPS metadata are stripped automatically before saving.
+            redaction into the image. EXIF and GPS metadata are stripped automatically before saving.
           </p>
         </div>
 
@@ -333,8 +370,16 @@ export function StampUploadStudio({
                   Back to editing
                 </button>
               </div>
-            ) : !imageSrc ? (
-              <div className="flex min-h-[300px] flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-[var(--line)] bg-[var(--paper-warm)] p-6 text-center">
+            ) : !sourceImage ? (
+              <div
+                className="flex min-h-[300px] flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-[var(--line)] bg-[var(--paper-warm)] p-6 text-center"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files[0];
+                  if (file) void loadPhoto(file);
+                }}
+              >
                 <Upload className="h-8 w-8 text-[var(--coral)]" />
                 <div>
                   <p className="font-semibold text-[var(--ink)]">
@@ -345,15 +390,7 @@ export function StampUploadStudio({
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
-                  <label className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]">
-                    Choose photo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleFileChange}
-                      className="hidden"
-                    />
-                  </label>
+                  {photoPicker}
                   <button
                     type="button"
                     onClick={loadSample}
@@ -507,8 +544,11 @@ export function StampUploadStudio({
                   <p className="text-xs text-[var(--ink-soft)]">Drag to draw a crop. Drag inside it to move it.</p>
                 ) : null}
                 {statusNote ? <p role="status" className="text-xs text-[var(--ink-soft)]">{statusNote}</p> : null}
+                <div className="flex">{photoPicker}</div>
               </>
             )}
+            {loadingPhoto ? <p role="status" className="text-xs text-[var(--ink-soft)]">Opening photo…</p> : null}
+            {intakeError ? <p role="alert" className="text-sm text-[var(--coral)]">{intakeError}</p> : null}
           </div>
 
           {/* Right: Metadata & Privacy Attestation */}
@@ -561,15 +601,23 @@ export function StampUploadStudio({
             </div>
 
             <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                Stamp Date
+              <label htmlFor={stampDateId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                Stamp Date (required)
               </label>
               <input
+                id={stampDateId}
                 type="date"
+                required
+                aria-describedby={!stampedDate ? `${stampDateId}-hint` : undefined}
                 value={stampedDate}
                 onChange={(e) => setStampedDate(e.target.value)}
                 className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
               />
+              {!stampedDate ? (
+                <p id={`${stampDateId}-hint`} className="mt-1 text-xs text-[var(--ink-soft)]">
+                  Enter the date shown on the stamp.
+                </p>
+              ) : null}
             </div>
 
             {review ? (
@@ -593,9 +641,11 @@ export function StampUploadStudio({
               </>
             ) : null}
 
+            {saveError ? <p role="alert" className="text-sm text-[var(--coral)]">{saveError}</p> : null}
+
             <button
               type="button"
-              disabled={review ? !privacyConfirmed : !editorPreview || preparingReview || Boolean(draft)}
+              disabled={!stampedDate || loadingPhoto || (review ? !privacyConfirmed : Boolean(!editorPreview || preparingReview || draft))}
               onClick={review ? handleSave : handleReview}
               className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)] disabled:opacity-45"
             >

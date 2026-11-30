@@ -29,7 +29,7 @@ interface PassportContextValue {
   createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }) => TravellerPassportData | null;
   setActiveUsername: (username: string | null) => void;
   toggleVisitedCountry: (username: string, countryCode: string, year?: number) => void;
-  addStamp: (username: string, stamp: Omit<Stamp, "id">) => Stamp;
+  addStamp: (username: string, stamp: Omit<Stamp, "id">) => Stamp | null;
   addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Memory;
   addFlightLegs: (username: string, legs: JourneyLeg[]) => void;
   updateProfileSettings: (username: string, patch: Partial<Profile>) => void;
@@ -79,7 +79,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const persistPassports = (key: string, nextPassport: TravellerPassportData): boolean => {
+  const persistPassports = (key: string, nextPassport: TravellerPassportData, reportError = true): boolean => {
     let latestStored: Record<string, TravellerPassportData> = userPassports;
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -97,9 +97,11 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       setStorageError(null);
       return true;
     } catch {
-      setStorageError(
-        "Browser storage is full — this photo or edit could not be saved. Try a smaller image.",
-      );
+      if (reportError) {
+        setStorageError(
+          "Browser storage is full, so this photo or edit couldn't be saved. Try a smaller image.",
+        );
+      }
       return false;
     }
   };
@@ -237,7 +239,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     persistPassports(key, { ...target, visitedCountries: nextCountries, stamps: nextStamps });
   };
 
-  const addStamp = (username: string, stamp: Omit<Stamp, "id">): Stamp => {
+  const addStamp = (username: string, stamp: Omit<Stamp, "id">): Stamp | null => {
     const key = username.toLowerCase().replace(/^@/, "");
     const target = ensureMutable(key);
     const code = stamp.countryCode.toUpperCase();
@@ -259,12 +261,12 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
           },
         ];
 
-    persistPassports(key, {
+    const saved = persistPassports(key, {
       ...target,
       visitedCountries: nextCountries,
       stamps: [created, ...target.stamps],
-    });
-    return created;
+    }, false);
+    return saved ? created : null;
   };
 
   const addMemory = (username: string, memory: Omit<Memory, "id" | "serialNumber">): Memory => {
