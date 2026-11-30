@@ -275,7 +275,16 @@ export function detectMrzZonesFromPixels(
           (index > 0 && line.start - group[index - 1].end > tallest * 1.5))) return;
 
     const padding = Math.ceil(tallest / 2);
-    return { start: Math.max(0, start - padding), end: Math.min(working.height, end + padding) };
+    const firstPitch = group[1].start - start;
+    const lastPitch = group.length === 3 ? group[2].start - group[1].start : firstPitch;
+    const heightVariation = (tallest - shortest) / tallest;
+    const pitchVariation = Math.abs(firstPitch - lastPitch) / Math.max(firstPitch, lastPitch);
+    const score = heightVariation + pitchVariation + (group.length === 2 ? 0.1 : 0);
+    return {
+      start: Math.max(0, start - padding),
+      end: Math.min(working.height, end + padding),
+      score,
+    };
   };
 
   const bands: { start: number; end: number }[] = [];
@@ -290,14 +299,37 @@ export function detectMrzZonesFromPixels(
       continue;
     }
 
-    const subBands: typeof bands = [];
-    for (let end = group.length; end >= 2;) {
-      const threeLineBand = end >= 3 ? getBand(group.slice(end - 3, end)) : undefined;
-      const band = threeLineBand ?? getBand(group.slice(end - 2, end));
-      if (band) subBands.push(band);
-      end -= threeLineBand ? 3 : band ? 2 : 1;
+    const candidates: (NonNullable<ReturnType<typeof getBand>> & { firstLine: number; lastLine: number })[] = [];
+    for (let firstLine = 0; firstLine + 1 < group.length; firstLine++) {
+      for (const size of [2, 3]) {
+        const lastLine = firstLine + size - 1;
+        if (lastLine >= group.length) continue;
+        const band = getBand(group.slice(firstLine, lastLine + 1));
+        if (band) candidates.push({ ...band, firstLine, lastLine });
+      }
     }
-    bands.push(...subBands.reverse());
+
+    const bestScores = group.map(() => Infinity);
+    const ambiguityMargin = 0.05;
+    const selected = candidates.sort((a, b) => a.score - b.score).filter((candidate) => {
+      const { firstLine, lastLine, score } = candidate;
+      const bestOverlap = Math.min(...bestScores.slice(firstLine, lastLine + 1));
+      if (score > bestOverlap + ambiguityMargin) return false;
+      for (let line = firstLine; line <= lastLine; line++) bestScores[line] = Math.min(bestScores[line], score);
+      return true;
+    });
+
+    let merged: (typeof selected)[number] | undefined;
+    for (const candidate of selected.sort((a, b) => a.firstLine - b.firstLine)) {
+      if (merged && candidate.firstLine <= merged.lastLine) {
+        merged.start = Math.min(merged.start, candidate.start);
+        merged.end = Math.max(merged.end, candidate.end);
+        merged.lastLine = Math.max(merged.lastLine, candidate.lastLine);
+      } else {
+        merged = candidate;
+        bands.push(merged);
+      }
+    }
   }
   return bands.map(({ start, end }, index) => ({
     id: index ? `auto-mrz-band-${index}` : "auto-mrz-band",

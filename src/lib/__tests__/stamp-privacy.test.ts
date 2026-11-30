@@ -202,6 +202,27 @@ describe("Stamp privacy & pixel redaction pipeline", () => {
     expect(zones[0].y + zones[0].height).toBeGreaterThanOrEqual(384 / height);
   });
 
+  it.each([
+    { extraStart: 256, extraHeight: 21, ambiguous: false },
+    { extraStart: 248, extraHeight: 18, ambiguous: false },
+    { extraStart: 248, extraHeight: 21, ambiguous: true },
+  ])("protects all three MRZ lines with qualifying text below at row $extraStart ($extraHeight px tall)", ({
+    extraStart, extraHeight, ambiguous,
+  }) => {
+    const start = 146;
+    const { rgba, width, height } = syntheticMrzProbe(600, start, 3);
+    const extra = syntheticMrzProbe(600, extraStart, 1);
+    rgba.set(extra.rgba.subarray(extraStart * width * 4, (extraStart + extraHeight) * width * 4), extraStart * width * 4);
+
+    const zones = detectMrzZonesFromPixels(rgba, width, height);
+    expect(zones).toHaveLength(1);
+    expect(zones[0].y).toBeLessThanOrEqual(start / height);
+    const end = zones[0].y + zones[0].height;
+    expect(end).toBeGreaterThanOrEqual((start + 2 * 34 + 21) / height);
+    if (ambiguous) expect(end).toBeGreaterThanOrEqual((extraStart + extraHeight) / height);
+    else expect(end).toBeLessThan(extraStart / height);
+  });
+
   it("does not suggest regular stripes even when arranged in two MRZ-sized lines", () => {
     const { rgba, width, height } = syntheticMrzProbe(600, 329, 2, true);
     expect(detectMrzZonesFromPixels(rgba, width, height)).toEqual([]);
