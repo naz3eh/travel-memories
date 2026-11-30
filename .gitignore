@@ -10,3 +10,4 @@ out/
 .vercel/
 coverage/
 next-env.d.ts
+*.tsbuildinfo
