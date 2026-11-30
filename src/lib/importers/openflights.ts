@@ -75,8 +75,8 @@ export function parseOpenFlightsCsv(csvText: string): FlightImportResult {
   for (let i = 1; i < matrix.length; i++) {
     const r = matrix[i];
     const rawDate = col(r, "Date");
-    const fromRaw = col(r, "From").toUpperCase();
-    const toRaw = col(r, "To").toUpperCase();
+    const fromRaw = (col(r, "From") || col(r, "Origin") || col(r, "Departure airport")).toUpperCase();
+    const toRaw = (col(r, "To") || col(r, "Destination") || col(r, "Arrival airport")).toUpperCase();
 
     if (!fromRaw || !toRaw) {
       rows.push({

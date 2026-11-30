@@ -61,6 +61,15 @@ describe("Flighty CSV importer", () => {
 });
 
 describe("OpenFlights CSV importer & exporter", () => {
+  it.each([["Origin", "Destination"], ["Departure airport", "Arrival airport"]])(
+    "imports the accepted airport headers %s and %s",
+    (from, to) => {
+      const result = parseFlightCsv(`Date,${from},${to},Flight_Number\n2025-01-01,BOM,SIN,SQ423`);
+      expect(result).toMatchObject({ format: "openflights", importedCount: 1, skippedCount: 0 });
+      expect(result.rows[0].leg).toMatchObject({ originCode: "BOM", destinationCode: "SIN" });
+    },
+  );
+
   it("parses UTF-8 BOM OpenFlights CSV and converts miles to km", () => {
     const csv =
       "\uFEFFDate,From,To,Flight_Number,Airline,Distance,Duration,Seat,Seat_Type,Class,Reason,Plane,Registration,Trip,Note\r\n" +
