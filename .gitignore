@@ -4,3 +4,9 @@ __pycache__/
 .DS_Store
 .env
 .env.*
+!.env.example
+.next/
+out/
+.vercel/
+coverage/
+next-env.d.ts
