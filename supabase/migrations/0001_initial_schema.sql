@@ -183,6 +183,24 @@ create trigger trg_guard_stamp_ink_verified
   before insert or update on public.stamps
   for each row execute function public.guard_stamp_ink_verified();
 
+-- Preserve hidden state on legs if an owner deletes a hidden parent journey
+create or replace function public.preserve_hidden_journey_legs()
+returns trigger language plpgsql as $$
+begin
+  if old.is_hidden then
+    update public.journey_legs
+    set is_hidden = true
+    where journey_id = old.id;
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists trg_preserve_hidden_journey_legs on public.journeys;
+create trigger trg_preserve_hidden_journey_legs
+  before delete on public.journeys
+  for each row execute function public.preserve_hidden_journey_legs();
+
 -- Helper: can viewer see publicly listed profile? (unlisted requires share link RPC)
 create or replace function public.can_view_public_profile(target_profile_id uuid)
 returns boolean language sql stable security definer as $$
@@ -190,15 +208,6 @@ returns boolean language sql stable security definer as $$
     select 1 from public.profiles p
     where p.id = target_profile_id
       and (p.visibility = 'public' or p.id = auth.uid())
-  );
-$$;
-
--- Helper: is a journey visible (or null)?
-create or replace function public.is_journey_visible(target_journey_id uuid)
-returns boolean language sql stable security definer as $$
-  select target_journey_id is null or exists (
-    select 1 from public.journeys j
-    where j.id = target_journey_id and not j.is_hidden
   );
 $$;
 
@@ -330,7 +339,19 @@ begin
       ))
       from public.journey_legs l
       where l.profile_id = v_profile.id
-        and (v_is_owner or (not l.is_hidden and public.is_journey_visible(l.journey_id)))
+        and (
+          v_is_owner
+          or (
+            not l.is_hidden
+            and (
+              l.journey_id is null
+              or exists (
+                select 1 from public.journeys j
+                where j.id = l.journey_id and not j.is_hidden
+              )
+            )
+          )
+        )
     ), '[]'::jsonb),
     'landBorders', coalesce((
       select jsonb_agg(jsonb_build_object(
