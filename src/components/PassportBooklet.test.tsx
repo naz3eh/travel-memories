@@ -1,0 +1,32 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { PassportBooklet } from "./PassportBooklet";
+import { DEMO_SAM_DATA } from "@/lib/demo-data";
+
+it("renders labelled controls, an announced position and distinguishable stamp labels", () => {
+  const markup = renderToStaticMarkup(
+    <PassportBooklet profile={DEMO_SAM_DATA.profile} stamps={DEMO_SAM_DATA.stamps} />,
+  );
+
+  expect(markup).toContain('aria-pressed="true"');
+  expect(markup).toContain('aria-pressed="false"');
+  expect(markup).toContain('aria-keyshortcuts="ArrowLeft"');
+  expect(markup).toContain('aria-keyshortcuts="ArrowRight"');
+  expect(markup).toContain('aria-disabled="true"');
+  expect(markup).toContain('role="status"');
+  expect(markup).toContain('aria-label="Stamps on page 1"');
+  expect(markup).toContain('alt="Japan real immigration entry stamp"');
+  expect(markup).toContain('alt="Japan real immigration exit stamp"');
+});
+
+it("exposes a labelled stamp list instead of the pagination controls in Grid view", () => {
+  const markup = renderToStaticMarkup(
+    <PassportBooklet
+      profile={{ ...DEMO_SAM_DATA.profile, preferredAlbumView: "grid" }}
+      stamps={DEMO_SAM_DATA.stamps}
+    />,
+  );
+  expect(markup).toContain('aria-label="Stamp grid"');
+  expect(markup).not.toContain('aria-keyshortcuts=');
+});

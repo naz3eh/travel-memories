@@ -34,15 +34,16 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false }: Stam
     stamp.kind === "real" && stamp.redactedImageUrl
       ? stamp.redactedImageUrl
       : generatedSvgUri || "/assets/stamps/01-japan.svg";
+  const direction = stamp.direction === "both" ? "entry and exit" : stamp.direction;
 
   return (
-    <div className="group relative flex flex-col items-center gap-2">
+    <div className="group relative flex min-w-0 max-w-full flex-col items-center gap-2">
       <div
-        className={`relative flex ${boxSize} items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-2 shadow-sm transition-transform duration-200 group-hover:-rotate-1 group-hover:scale-[1.03]`}
+        className={`relative flex ${boxSize} max-w-full items-center justify-center overflow-hidden rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-2 shadow-sm transition-transform duration-200 motion-safe:group-hover:-rotate-1 motion-safe:group-hover:scale-[1.03]`}
       >
         <img
           src={src}
-          alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} stamp`}
+          alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} ${direction} stamp`}
           className="h-full w-full object-contain"
         />
         {stamp.kind === "real" ? (

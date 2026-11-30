@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import * as THREE from "three";
 import { getCountryByCode } from "@/lib/countries";
 import { findAirport } from "@/lib/airports";
+import { prefersStaticGlobe } from "@/lib/globe-preferences";
 import type { JourneyLeg, VisitedCountry } from "@/lib/types";
 
 interface TravelGlobeProps {
@@ -13,6 +14,9 @@ interface TravelGlobeProps {
   interactive?: boolean;
   onSelectCountry?: (code: string) => void;
 }
+
+const noLegs: JourneyLeg[] = [];
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]";
 
 function latLonToUnitVec3(lat: number, lon: number): THREE.Vector3 {
   const a = (lat * Math.PI) / 180;
@@ -32,24 +36,46 @@ function latLonToUnitVec3(lat: number, lon: number): THREE.Vector3 {
  */
 export function TravelGlobe({
   visitedCountries,
-  legs = [],
+  legs = noLegs,
   height = 420,
   interactive = true,
   onSelectCountry,
 }: TravelGlobeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [fallback, setFallback] = useState(false);
+  const [staticPreferred, setStaticPreferred] = useState(true);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [hoveredName, setHoveredName] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const guideId = useId();
+  const pinned = visitedCountries.filter((country) => country.status !== "transit");
+  const fallback = staticPreferred || webglUnavailable;
+
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const device = navigator as Navigator & {
+      deviceMemory?: number;
+      connection?: EventTarget & { saveData?: boolean };
+    };
+    const connection = device.connection;
+    const updatePreference = () => setStaticPreferred(prefersStaticGlobe({
+      reducedMotion: motion.matches,
+      saveData: connection?.saveData,
+      deviceMemory: device.deviceMemory,
+      hardwareConcurrency: device.hardwareConcurrency,
+    }));
+    updatePreference();
+    motion.addEventListener("change", updatePreference);
+    connection?.addEventListener("change", updatePreference);
+    return () => {
+      motion.removeEventListener("change", updatePreference);
+      connection?.removeEventListener("change", updatePreference);
+    };
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
-
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reducedMotion) {
-      setFallback(true);
-      return;
-    }
+    if (fallback || !container) return;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -57,20 +83,22 @@ export function TravelGlobe({
         antialias: true,
         alpha: true,
         powerPreference: "low-power",
+        failIfMajorPerformanceCaveat: true,
       });
     } catch {
-      setFallback(true);
+      setWebglUnavailable(true);
       return;
     }
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
 
-    container.innerHTML = "";
     container.appendChild(renderer.domElement);
+    const onContextLost = () => setWebglUnavailable(true);
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
 
     const scene = new THREE.Scene();
     const initialW = container.clientWidth || 440;
@@ -87,6 +115,7 @@ export function TravelGlobe({
     const globeGroup = new THREE.Group();
     globeGroup.rotation.set(0.14, -0.85, 0.1);
     scene.add(globeGroup);
+    let needsRender = true;
 
     // Unit-radius earth sphere with NASA Blue Marble texture
     const sphereGeo = new THREE.SphereGeometry(1, 64, 44);
@@ -95,7 +124,9 @@ export function TravelGlobe({
       typeof window !== "undefined" && window.innerWidth < 700
         ? "/assets/earth/nasa-blue-marble-1024.webp"
         : "/assets/earth/nasa-blue-marble-2048.jpg";
-    const earthTex = textureLoader.load(texturePath);
+    const earthTex = textureLoader.load(texturePath, () => {
+      needsRender = true;
+    });
     earthTex.colorSpace = THREE.SRGBColorSpace;
     earthTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const sphereMat = new THREE.MeshPhongMaterial({
@@ -266,6 +297,7 @@ export function TravelGlobe({
         globeGroup.rotation.x = Math.max(-0.9, Math.min(0.9, globeGroup.rotation.x + dy * 0.005));
         prevX = e.clientX;
         prevY = e.clientY;
+        needsRender = true;
         return;
       }
 
@@ -297,9 +329,25 @@ export function TravelGlobe({
       }
     };
 
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!interactive || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      switch (event.key) {
+        case "ArrowLeft": globeGroup.rotation.y -= 0.15; break;
+        case "ArrowRight": globeGroup.rotation.y += 0.15; break;
+        case "ArrowUp": globeGroup.rotation.x = Math.max(-0.9, globeGroup.rotation.x - 0.15); break;
+        case "ArrowDown": globeGroup.rotation.x = Math.min(0.9, globeGroup.rotation.x + 0.15); break;
+        default: return;
+      }
+      event.preventDefault();
+      needsRender = true;
+    };
+    const onPointerCancel = () => { isDragging = false; };
+
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointermove", onPointerMove);
+    container.addEventListener("keydown", onKeyDown);
+    renderer.domElement.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
 
     const onResize = () => {
       if (!container) return;
@@ -318,23 +366,41 @@ export function TravelGlobe({
     resizeObserver?.observe(container);
     onResize();
 
-    let raf = 0;
-    const animate = () => {
+    let inView = true;
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+    });
+    visibilityObserver.observe(container);
+
+    let lastFrame = 0;
+    let lastDraw = -Infinity;
+    const animate = (now: number) => {
       raf = window.requestAnimationFrame(animate);
-      if (!isDragging) {
-        globeGroup.rotation.y += 0.0014;
+      const elapsed = Math.min(now - lastFrame, 50);
+      lastFrame = now;
+      if (!inView || document.hidden) return;
+      if (interactive && !pausedRef.current && !isDragging) {
+        globeGroup.rotation.y += 0.000084 * elapsed;
+        needsRender = true;
       }
+      if (!needsRender || now - lastDraw < 1000 / 30) return;
+      lastDraw = now;
+      needsRender = false;
       updateVisibilityAndRender();
     };
-    animate();
+    let raf = window.requestAnimationFrame(animate);
 
     return () => {
       window.cancelAnimationFrame(raf);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+      container.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
       window.removeEventListener("resize", onResize);
       resizeObserver?.disconnect();
+      visibilityObserver.disconnect();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.geometry?.dispose();
@@ -344,42 +410,70 @@ export function TravelGlobe({
       });
       earthTex.dispose();
       renderer.dispose();
+      renderer.domElement.remove();
     };
-  }, [visitedCountries, legs, height, interactive, onSelectCountry]);
-
-  if (fallback) {
-    return (
-      <div
-        className="relative flex items-center justify-center overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--paper-warm)] p-6"
-        style={{ height }}
-      >
-        <img
-          src="/assets/earth/earth-static.webp"
-          alt="World globe showing visited countries"
-          className="h-[82%] w-auto rounded-full object-contain shadow-md"
-        />
-        <span className="font-mono-code absolute bottom-3 right-4 rounded-full bg-[var(--paper)]/90 px-3 py-1 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]">
-          {visitedCountries.filter((c) => c.status !== "transit").length} countries pinned
-        </span>
-      </div>
-    );
-  }
+  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry]);
 
   return (
-    <div
-      className="relative overflow-hidden rounded-3xl border border-[var(--line)] bg-[radial-gradient(circle_at_50%_45%,rgba(220,234,242,0.42),rgba(252,248,242,0.96)_68%)]"
-      style={{ height }}
-    >
-      <div ref={containerRef} className="h-full w-full" />
-      {hoveredName ? (
-        <div className="font-mono-code pointer-events-none absolute left-4 top-4 rounded-full bg-[var(--ink)] px-3 py-1.5 text-xs text-[var(--paper)] shadow-md">
-          {hoveredName}
+    <section aria-label="Travel globe">
+      <div
+        className="relative rounded-3xl border border-[var(--rule)] bg-[var(--paper-warm)]"
+        style={{ height }}
+      >
+        {fallback ? (
+          <div className="flex h-full items-center justify-center p-6">
+            <img
+              src="/assets/earth/earth-static.webp"
+              alt="Static illustration of Earth"
+              className="h-[82%] w-auto max-w-full rounded-full object-contain shadow-md"
+            />
+          </div>
+        ) : (
+          <div
+            ref={containerRef}
+            role={interactive ? "group" : undefined}
+            aria-label={interactive ? "Rotate globe" : undefined}
+            aria-describedby={interactive ? guideId : undefined}
+            aria-hidden={interactive ? undefined : true}
+            tabIndex={interactive ? 0 : undefined}
+            className={`${focusRing} h-full w-full overflow-hidden rounded-3xl bg-[radial-gradient(circle_at_50%_45%,rgba(220,234,242,0.42),rgba(252,248,242,0.96)_68%)]`}
+          />
+        )}
+        {!fallback && hoveredName ? (
+          <div className="font-mono-code pointer-events-none absolute left-4 top-4 rounded-full bg-[var(--ink)] px-3 py-1.5 text-xs text-[var(--paper)] shadow-md">
+            {hoveredName}
+          </div>
+        ) : null}
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-end gap-2">
+          <p id={guideId} className="font-mono-code rounded-full bg-[var(--paper)] px-3 py-1 text-xs text-[var(--ink)]">
+            {fallback ? "Static globe" : interactive ? "Drag or focus the globe and use arrow keys" : "Globe"}
+          </p>
+          {!fallback && interactive ? (
+            <button
+              type="button"
+              className={`${focusRing} font-mono-code pointer-events-auto rounded-full bg-[var(--paper)] px-3 py-2 text-xs text-[var(--ink)]`}
+              onClick={() => {
+                pausedRef.current = !pausedRef.current;
+                setPaused(pausedRef.current);
+              }}
+            >
+              {paused ? "Resume rotation" : "Pause rotation"}
+            </button>
+          ) : null}
         </div>
-      ) : (
-        <div className="font-mono-code pointer-events-none absolute bottom-3 right-4 rounded-full bg-[var(--paper)]/90 px-3 py-1 text-[10.5px] uppercase tracking-[0.1em] text-[var(--ink-soft)]">
-          Drag to spin · {visitedCountries.filter((c) => c.status !== "transit").length} pinned · {legs.length} flights
-        </div>
-      )}
-    </div>
+      </div>
+      <details className="mt-2 text-sm">
+        <summary className={`${focusRing} w-fit cursor-pointer rounded px-2 py-1`}>
+          {pinned.length} countries pinned · {legs.length} flights
+        </summary>
+        {pinned.length > 0 ? (
+          <ul className="ml-7 list-disc py-2">
+            {pinned.map(({ countryCode }) => (
+              <li key={countryCode}>{getCountryByCode(countryCode)?.name ?? countryCode}</li>
+            ))}
+          </ul>
+        ) : <p className="px-2 py-1">No countries pinned yet.</p>}
+      </details>
+    </section>
   );
 }
