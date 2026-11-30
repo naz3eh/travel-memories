@@ -30,9 +30,9 @@ export default function OnboardingPage() {
   const [continentFilter, setContinentFilter] = useState<string>("All");
   const currentYear = new Date().getFullYear();
   const [yearInput, setYearInput] = useState("");
-  const chosenYear = Number(yearInput);
-  const visitYear = chosenYear >= 1950 && chosenYear <= currentYear ? chosenYear : currentYear;
-  const [lastSlammedCode, setLastSlammedCode] = useState<string | null>(null);
+  const [yearError, setYearError] = useState(false);
+  const [lastStamp, setLastStamp] = useState<{ code: string; year: number } | null>(null);
+  const lastSlammedCode = lastStamp?.code;
 
   const cleanHandle = username.toLowerCase();
   const currentPassport = step === 2 ? getPassport(cleanHandle) : null;
@@ -68,23 +68,28 @@ export default function OnboardingPage() {
     const already = currentPassport?.visitedCountries.some(
       (c) => c.countryCode.toUpperCase() === code,
     );
+    const visitYear = yearInput === "" ? currentYear : Number(yearInput);
+    if (!already && yearInput && (!/^\d{4}$/.test(yearInput) || visitYear < 1950 || visitYear > currentYear)) {
+      setYearError(true);
+      return;
+    }
     toggleVisitedCountry(cleanHandle, code, visitYear);
     if (!already) {
-      setLastSlammedCode(code);
+      setLastStamp({ code, year: visitYear });
     } else if (lastSlammedCode === code) {
-      setLastSlammedCode(null);
+      setLastStamp(null);
     }
   };
 
   const slammedSvgUri = useMemo(() => {
-    if (!lastSlammedCode) return null;
+    if (!lastStamp) return null;
     const svg = generateOriginalStampSvg({
-      countryCode: lastSlammedCode,
-      yearOnly: visitYear,
+      countryCode: lastStamp.code,
+      yearOnly: lastStamp.year,
       direction: "entry",
     });
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [lastSlammedCode, visitYear]);
+  }, [lastStamp]);
 
   const visitedSet = new Set(
     (currentPassport?.visitedCountries ?? []).map((c) => c.countryCode.toUpperCase()),
@@ -246,17 +251,24 @@ export default function OnboardingPage() {
                 <label className="font-mono-code text-xs text-[var(--ink-soft)]">
                   Visit year
                   <input
-                    type="number"
+                    type="text"
                     inputMode="numeric"
-                    min={1950}
-                    max={currentYear}
+                    maxLength={4}
                     value={yearInput}
                     placeholder={String(currentYear)}
-                    onChange={(e) => setYearInput(e.target.value)}
+                    aria-invalid={yearError || undefined}
+                    aria-describedby={yearError ? "visit-year-error" : undefined}
+                    onChange={(e) => {
+                      setYearInput(e.target.value);
+                      setYearError(false);
+                    }}
                     className="mt-1 block min-h-11 w-20 rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-2 text-base text-[var(--ink)]"
                   />
                 </label>
               </div>
+              {yearError ? <p id="visit-year-error" role="alert" className="text-sm text-[var(--coral-deep)]">
+                Enter a year between 1950 and {currentYear}, or leave it blank to use {currentYear}.
+              </p> : null}
 
               <div className="flex flex-wrap gap-1.5">
                 {["All", ...ALL_CONTINENTS].map((cont) => (
