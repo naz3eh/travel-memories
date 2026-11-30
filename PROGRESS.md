@@ -8,6 +8,8 @@ Native Auto Layout Figma frames are **not delivered yet**: Starter MCP quota is 
 
 The V1/V2 package below is historical and remains preserved. V3 assets/copy decisions and known verification gaps are documented under `design/reviews/v3/docs`.
 
+The [V3 hosted review](https://travel-memories-v3-review--f862l8ei.preview.devinapps.com) is live behind org sign-in; keep this managing session unarchived. Static checks pass for V1/V2 and V3, including the 12-class demo distribution, SVG/font integrity and all three PNG dimensions. The font board was revised after lead feedback: editorial Fraunces, typewriter Special Elite and playful-modern Bricolage Grotesque are deliberately distinct. Recorded V3 interaction testing is not yet performed.
+
 ## Phase 0 — research
 
 Competitor/demand research, flight-import options, domain findings and the recommended real-stamp-first MVP are in RESEARCH.md. Traveller Score/Class research is integrated as section 7.

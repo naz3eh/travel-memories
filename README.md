@@ -4,7 +4,7 @@ Design-only Phase 0–V3 review package. **No production app code yet: V3 revisi
 
 ## Review
 
-- V3: responsive memories-first landing, three font pairings/five taglines, original NASA-textured earth, three share-card formats and a flip-through passport exploration. Native Figma Auto Layout delivery awaits restored access; see [V3 decisions](design/reviews/v3/docs/DESIGN.md).
+- [Hosted V3 review](https://travel-memories-v3-review--f862l8ei.preview.devinapps.com) — responsive memories-first landing, three distinct font pairings/five taglines, original NASA-textured earth, three share-card formats and a flip-through passport exploration. Native Figma Auto Layout delivery awaits restored access; see [V3 decisions](design/reviews/v3/docs/DESIGN.md).
 - [Hosted V2 review](https://travel-memories-v2-review--berl10rt.preview.devinapps.com) — Sunset boarding-pass direction, score/class reveal, share cards, comparison and leaderboards. Org sign-in required; the App is session-backed.
 - [Preserved V1 review](https://travel-memories-review--s9y1zrl5.preview.devinapps.com).
 - [Existing V1 Figma](https://www.figma.com/design/2VSMxmYYVXNahWfiVqX11K?node-id=4-2) — left untouched. Nazeeh chose hosted prototype + SVG frames for V2 instead of a Figma upgrade.
