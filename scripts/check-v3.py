@@ -1,5 +1,6 @@
 """Portable integrity checks for the V3 design package (stdlib only)."""
 import json
+import re
 import struct
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -13,8 +14,13 @@ for cls in classes:
     asset = REVIEW / 'assets' / cls['asset']
     assert asset.is_file(), asset
     ET.parse(asset)
+metadata = json.loads((REVIEW / 'stamp-metadata.json').read_text())
 for path in (REVIEW / 'assets/stamps').glob('*.svg'):
-    ET.parse(path)
+    text = ' '.join(ET.parse(path).getroot().itertext())
+    printed_date = re.search(r'\b\d{2} [A-Z]{3} (20\d{2})\b', text)
+    assert printed_date, path
+    assert metadata[path.name]['date'] == printed_date.group(0), path
+    assert metadata[path.name]['year'] == printed_date.group(1), path
 assert len(list((REVIEW / 'assets/stamps').glob('*.svg'))) == 12
 for path in (REVIEW / 'assets/fonts').glob('*.woff2'):
     assert path.read_bytes()[:4] == b'wOF2', path
