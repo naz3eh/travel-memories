@@ -12,13 +12,13 @@ import { usePassports } from "@/lib/passport-store";
 type Scope = "Following" | "Country" | "Global";
 
 export default function LeaderboardsPage() {
-  const { allProfiles, activeUsername, accountEnabled } = usePassports();
+  const { allProfiles, activeUsername, accountEnabled, getPassport } = usePassports();
   const [scope, setScope] = useState<Scope>("Following");
   const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>("all");
   const [publicEntries, setPublicEntries] = useState<LeaderboardEntry[]>([]);
   const [following, setFollowing] = useState<string[]>([]);
   const [loadError, setLoadError] = useState(false);
-  const activeProfile = activeUsername ? allProfiles[activeUsername]?.profile : null;
+  const activeProfile = activeUsername ? getPassport(activeUsername)?.profile : null;
   const country = getCountryByCode(activeProfile?.homeCountryCode ?? "IN");
   const SCOPES: { id: Scope; label: string }[] = [
     { id: "Following", label: "Following" },
@@ -60,8 +60,8 @@ export default function LeaderboardsPage() {
   const visibleEntries = entries.slice(0, 50);
   const currentEntry = entries.find(entry => entry.isCurrentUser);
   if (currentEntry && !visibleEntries.includes(currentEntry)) visibleEntries.push(currentEntry);
-  const you = activeUsername && allProfiles[activeUsername] ? activeUsername : entries.find((e) => e.isCurrentUser)?.username;
-  const friend = entries.find((e) => e.username !== you && allProfiles[e.username]);
+  const you = activeUsername && getPassport(activeUsername) ? activeUsername : entries.find((e) => e.isCurrentUser)?.username;
+  const friend = entries.find((e) => e.username !== you && getPassport(e.username));
 
   const segment = (pressed: boolean) =>
     `whitespace-nowrap rounded-full px-[19px] py-2.5 text-xs font-semibold transition ${
@@ -121,7 +121,7 @@ export default function LeaderboardsPage() {
       {loadError ? <p role="status" className="mb-4 text-sm text-[var(--ink-soft)]">Public rankings couldn’t be loaded. Your passport is still shown; reload to try again.</p> : null}
       <ol className="mb-6 list-none p-0" data-testid="leaderboard-list">
         {visibleEntries.map((entry) => {
-          const profile = allProfiles[entry.username];
+          const profile = getPassport(entry.username);
           const linkable = profile && profile.profile.visibility !== "private";
           return (
             <li
