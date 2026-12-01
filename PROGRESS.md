@@ -6,6 +6,8 @@ Final craft polish: Night background relief is reduced about 40%; the stray Day 
 
 Browser follow-up: decorative postmarks do not intercept globe controls. The embedded landing class reveal omits the detailed formula panel (the full profile keeps it), so lazy hydration stays within its reserved space instead of moving the page. All six class slides and sharing remain interactive.
 
+Live-globe colour parity: Day uses the same muted sand/ochre stops and middle teal as the approved poster, illuminated neutrally rather than adding a second yellow cast. Bump relief and directional shading remain; the approved poster and Night material are unchanged.
+
 Local unit/type/build and preserved design checks pass. Browser regression, AA sampling and Lighthouse mobile scores are pending the preview verification below. No paid assets or services; generation spend remains $0.
 
 ## V4 — approved mood-frame history

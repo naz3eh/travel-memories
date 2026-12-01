@@ -15,7 +15,7 @@ const projection = geoEquirectangular().scale(2048/(2*Math.PI)).translate([1024,
 const grain = await sharp(new URL('assets/crinkle.webp',root).pathname).resize(2048,1024).toBuffer();
 for (const time of ['day','night']) {
   const night = time === 'night';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><defs><linearGradient id="pigment" x2="1" y2="1"><stop stop-color="${night?'#bdc7be':'#e6cba2'}"/><stop offset=".5" stop-color="${night?'#a3b0aa':'#d0b180'}"/><stop offset="1" stop-color="${night?'#7d9399':'#b59a69'}"/></linearGradient></defs><path fill="${night?'#486a79':'#90ada7'}" d="M0 0H2048V1024H0Z"/><path d="${geoPath(projection)(land)}" fill="url(#pigment)" stroke="${night?'#657b80':'#ac9e7f'}" stroke-width="1" stroke-linejoin="round"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><defs><linearGradient id="pigment" x2="1" y2="1"><stop stop-color="${night?'#bdc7be':'#e8d5b2'}"/><stop offset=".5" stop-color="${night?'#a3b0aa':'#d4bc90'}"/><stop offset="1" stop-color="${night?'#7d9399':'#b9a06f'}"/></linearGradient></defs><path fill="${night?'#486a79':'#8caaa4'}" d="M0 0H2048V1024H0Z"/><path d="${geoPath(projection)(land)}" fill="url(#pigment)" stroke="${night?'#657b80':'#b9a06f'}" stroke-width="1" stroke-linejoin="round"/></svg>`;
   await sharp(Buffer.from(svg)).composite([{ input:grain, blend:'soft-light' }]).webp({quality:83}).toFile(new URL(`world-${time}.webp`,output).pathname);
   fs.copyFileSync(new URL(`assets/cloud-${time}.svg`,root), new URL(`cloud-${time}.svg`,output));
   await sharp(new URL(`assets/atlas-${time}.svg`,root).pathname).webp({quality:88}).toFile(new URL(`atlas-${time}.webp`,output).pathname);

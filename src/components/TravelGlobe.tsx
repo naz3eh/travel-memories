@@ -116,8 +116,10 @@ export function TravelGlobe({
     camera.position.set(0, 0, 3.65);
 
     const night = themeMode === "night";
-    scene.add(new THREE.AmbientLight(night ? 0xadc6dc : 0xfff1d6, night ? 1.1 : 1.8));
-    const sun = new THREE.DirectionalLight(night ? 0xcbe9ff : 0xfff0cf, night ? 2 : 2.2);
+    // Day warmth belongs in the painted pigment, not a second yellow light
+    // wash: multiplying the two turns sand orange and teal water green.
+    scene.add(new THREE.AmbientLight(night ? 0xadc6dc : 0xffffff, night ? 1.1 : 1.8));
+    const sun = new THREE.DirectionalLight(night ? 0xcbe9ff : 0xffffff, night ? 2 : 2.2);
     sun.position.set(night ? 3 : -3, 3, 5);
     scene.add(sun);
 
