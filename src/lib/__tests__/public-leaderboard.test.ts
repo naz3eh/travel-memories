@@ -37,9 +37,18 @@ describe("anonymous public leaderboard reader", () => {
     expect(rpc.mock.calls).toEqual([["list_leaderboard_passports", { page_offset: 0 }], ["list_leaderboard_passports", { page_offset: 250 }]]);
     expect(client).toHaveBeenCalledWith("https://qa.example.invalid", "test-only-anonymous-key", {
       auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: expect.any(Function) },
     });
-    expect(await publicLeaderboardEntries()).toBe(entries);
     expect(client).toHaveBeenCalledTimes(1);
+  });
+
+  it("rechecks visibility on every call after a public owner withdraws", async () => {
+    rpc.mockResolvedValueOnce({ data: [payload(row("withdrawn"))], error: null })
+      .mockResolvedValueOnce({ data: [], error: null });
+    const { publicLeaderboardEntries } = await import("../public-leaderboard");
+    expect((await publicLeaderboardEntries()).map(entry => entry.username)).toEqual(["withdrawn"]);
+    expect(await publicLeaderboardEntries()).toEqual([]);
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 
   it("also excludes private, unlisted and opted-out data at the serialization boundary", async () => {

@@ -13,16 +13,14 @@ function camelize(value: unknown): unknown {
 
 // Server-only callers use an anonymous client, not cookies or a service-role key.
 // Thus the public-reader RPC cannot include owner-only hidden travel records.
-let pending: Promise<LeaderboardEntry[]> | null = null;
-let expiresAt = 0;
 export async function publicLeaderboardEntries(): Promise<LeaderboardEntry[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return [];
-  if (pending && Date.now() < expiresAt) return pending;
-  expiresAt = Date.now() + 15000;
-  pending = (async () => {
-    const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const client = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
+    });
     const entries: LeaderboardEntry[] = [];
     for (let offset = 0; ; offset += 250) {
       const { data, error } = await client.rpc("list_leaderboard_passports", { page_offset: offset });
@@ -36,6 +34,4 @@ export async function publicLeaderboardEntries(): Promise<LeaderboardEntry[]> {
       }
       if (page.length < 250) return entries;
     }
-  })().catch(error => { pending = null; throw error; });
-  return pending;
 }
