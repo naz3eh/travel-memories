@@ -1,5 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { getPassportPageView, passportSwipeDirection, turnPassportPage } from "./passport-pages";
+import { buildPassportStampPages, getPassportPageView, passportSwipeDirection, turnPassportPage } from "./passport-pages";
+import type { Stamp } from "./types";
+
+const stamp = (id: string, countryCode: string, direction: Stamp["direction"], stampedDate: string): Stamp =>
+  ({ id, countryCode, direction, stampedDate, kind: "real", portOfEntry: "", inkVerified: true });
+
+describe("passport stamp grouping", () => {
+  it("puts shuffled entries and exits together without losing or mutating any stamp", () => {
+    const stamps = [
+      stamp("jp-exit", "JP", "exit", "2025-04-20"),
+      stamp("pt-entry", "PT", "entry", "2025-05-10"),
+      stamp("jp-entry", "JP", "entry", "2025-04-10"),
+      stamp("pt-exit", "PT", "exit", "2025-05-20"),
+    ];
+    const before = stamps.map(s => s.id);
+    expect(buildPassportStampPages(stamps).map(page => page.map(s => s.id)))
+      .toEqual([["jp-entry", "jp-exit", "pt-entry", "pt-exit"]]);
+    expect(stamps.map(s => s.id)).toEqual(before);
+  });
+
+  it("starts a new leaf rather than splitting a pair across the four-stamp limit", () => {
+    const stamps = [
+      stamp("jp-entry", "JP", "entry", "2025-04-10"), stamp("jp-exit", "JP", "exit", "2025-04-20"),
+      stamp("pt", "PT", "both", "2025-05-10"),
+      stamp("ma-entry", "MA", "entry", "2025-06-10"), stamp("ma-exit", "MA", "exit", "2025-06-20"),
+    ];
+    expect(buildPassportStampPages(stamps).map(page => page.map(s => s.id)))
+      .toEqual([["jp-entry", "jp-exit", "pt"], ["ma-entry", "ma-exit"]]);
+  });
+
+  it("keeps separate visits in date order and never reintroduces hidden stamps", () => {
+    const stamps = [
+      stamp("second-exit", "JP", "exit", "2025-06-20"), stamp("first-entry", "JP", "entry", "2024-04-10"),
+      { ...stamp("hidden", "MA", "both", "2025-05-01"), isHidden: true },
+      stamp("second-entry", "JP", "entry", "2025-06-10"), stamp("first-exit", "JP", "exit", "2024-04-20"),
+    ];
+    expect(buildPassportStampPages(stamps).flat().map(s => s.id))
+      .toEqual(["first-entry", "first-exit", "second-entry", "second-exit"]);
+    expect(buildPassportStampPages([])).toEqual([[]]);
+  });
+});
 
 describe("passport pagination", () => {
   it("turns both ways in single-page mode and stops at the cover and last page", () => {

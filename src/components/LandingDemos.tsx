@@ -3,9 +3,8 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 
 const Passport = dynamic(() => import("./LandingDemoContent").then(m => m.LandingPassport), {ssr:false});
-const ClassReveal = dynamic(() => import("./LandingDemoContent").then(m => m.LandingClassReveal), {ssr:false});
 
-function Demo({kind}:{kind:"passport"|"class"}) {
+export function LandingPassport() {
   const anchor=useRef<HTMLDivElement>(null);
   const [visible,setVisible]=useState(false);
   useEffect(()=>{
@@ -17,9 +16,7 @@ function Demo({kind}:{kind:"passport"|"class"}) {
     observer.observe(anchor.current);
     return ()=>observer.disconnect();
   },[]);
-  return <div ref={anchor} style={{minHeight:kind==="passport"?480:600}}>
-    {visible ? kind==="passport" ? <Passport/> : <ClassReveal/> : <p className="journal-support">{kind==="passport"?"Your stamps, page by page.":"A traveller class that feels like you."}</p>}
+  return <div ref={anchor} className="landing-passport-demo">
+    {visible ? <Passport/> : <p className="journal-support">Your stamps, page by page.</p>}
   </div>;
 }
-export function LandingPassport(){return <Demo kind="passport"/>;}
-export function LandingClassReveal(){return <Demo kind="class"/>;}

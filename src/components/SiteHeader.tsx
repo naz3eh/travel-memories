@@ -34,7 +34,7 @@ export function SiteHeader() {
   const showCta = activeUsername || pathname !== "/onboarding";
 
   return (
-    <header className={`site-header sticky top-0 z-40 backdrop-blur-md ${pathname === "/" ? "landing-header" : ""}`}>
+    <header className={`site-header z-40 backdrop-blur-md ${pathname === "/" ? "landing-header relative" : "sticky top-0"}`}>
       <div className="site-header-row mx-auto flex h-20 max-w-[1380px] items-center justify-between gap-3 px-4 sm:px-7 xl:h-24">
         {/* Approved Wordmark: Fraunces italic, weight 500, SOFT 100, WONK 0, plain text, no logo mark, no trailing period */}
         <Link

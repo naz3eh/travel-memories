@@ -392,7 +392,7 @@ export async function GET(request: Request) {
     </div>
   );
   const footerTag = (
-    <div style={{ ...mono, color: "#7C8699", fontSize: Math.round(sz.small * 0.85) }}>
+    <div style={{ ...mono, color: muted, fontSize: Math.round(sz.small * 0.85) }}>
       {isDemo ? "DEMO RESULT" : "TRAVEL PASSPORT"}
     </div>
   );
@@ -429,7 +429,7 @@ export async function GET(request: Request) {
     <div style={column}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
         {wordmark}
-        <div style={{ ...mono, color: "#52607A" }}>{serialBadge}</div>
+        <div style={{ ...mono, color: muted }}>{serialBadge}</div>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
         {identity}

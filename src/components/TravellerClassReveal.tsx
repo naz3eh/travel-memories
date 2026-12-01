@@ -156,7 +156,7 @@ export function TravellerClassReveal({
               type="button"
               disabled={slide === slides.length - 1}
               onClick={() => move(1)}
-              className="font-mono-code inline-flex min-h-11 items-center gap-1 rounded-full bg-[#BD503E] px-3 py-2 text-xs uppercase text-[#FCF8F2] disabled:opacity-45"
+              className="font-mono-code inline-flex min-h-11 items-center gap-1 rounded-full bg-[#BD503E] px-3 py-2 text-xs uppercase text-[#FCF8F2] disabled:cursor-not-allowed disabled:bg-[#FCF8F2]/10 disabled:text-[#FCF8F2]/35"
             >
               Next <ChevronRight className="h-4 w-4" />
             </button>

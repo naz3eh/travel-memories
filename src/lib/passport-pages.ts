@@ -1,3 +1,33 @@
+import type { Stamp } from "./types";
+
+/** Keep a country's entry/exit pairs together, even when uploads arrive out of order. */
+export function buildPassportStampPages(stamps: Stamp[]): Stamp[][] {
+  const countries = new Map<string, Stamp[]>();
+  for (const stamp of stamps) {
+    if (stamp.isHidden) continue;
+    const group = countries.get(stamp.countryCode) ?? [];
+    group.push(stamp);
+    countries.set(stamp.countryCode, group);
+  }
+  const pages: Stamp[][] = [];
+  let page: Stamp[] = [];
+  const date = (stamp: Stamp) => stamp.stampedDate ?? `${stamp.yearOnly ?? 9999}-01-01`;
+  for (const group of countries.values()) {
+    group.sort((a, b) => date(a).localeCompare(date(b)));
+    for (let i = 0; i < group.length; i++) {
+      const pair = group[i].direction === "entry" && group[i + 1]?.direction === "exit";
+      const unit = pair ? [group[i], group[++i]] : [group[i]];
+      if (page.length + unit.length > 4) {
+        pages.push(page);
+        page = [];
+      }
+      page.push(...unit);
+    }
+  }
+  if (page.length || !pages.length) pages.push(page);
+  return pages;
+}
+
 export function getPassportPageView(cursor: number, pageCount: number, singlePage: boolean) {
   const page = Math.max(0, Math.min(cursor, pageCount - 1));
   const index = singlePage ? page : Math.floor(page / 2);

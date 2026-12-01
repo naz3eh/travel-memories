@@ -100,6 +100,7 @@ export function TravelGlobe({
     }
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -193,10 +194,12 @@ export function TravelGlobe({
 
     // Hand-dotted routes, clipped by the same front-hemisphere test as their pins.
     const localCamera = new THREE.Vector3();
-    const { routes, endpoints } = collectFlightArcs(legs);
+    const hero = variant === "hero";
+    const recentLegs = hero ? legs : [...legs].sort((a, b) => b.departureDate.localeCompare(a.departureDate));
+    const { routes, endpoints } = collectFlightArcs(recentLegs, hero ? 64 : 10);
     const lineMat = new THREE.LineDashedMaterial({
-      color: night ? 0xf4c9a3 : 0x9d4935, transparent: true, opacity: 0.92, depthWrite: false,
-      dashSize: .009, gapSize: .018,
+      color: night ? 0xf4c9a3 : 0x9d4935, transparent: true, opacity: hero ? .92 : .5, depthWrite: false,
+      dashSize: hero ? .009 : .006, gapSize: hero ? .018 : .025,
     });
     fadeRouteAtLimb(lineMat, localCamera);
     for (const points of routes.values()) {
@@ -401,12 +404,12 @@ export function TravelGlobe({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry, themeMode]);
+  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry, themeMode, variant]);
 
   return (
     <section aria-label="Travel globe" className={`travel-globe ${variant === "hero" ? "is-hero" : ""}`}>
       <div
-        className="relative rounded-3xl border border-[var(--rule)] bg-[var(--paper-warm)]"
+        className="relative"
         style={{ height }}
       >
         {fallback ? (
@@ -425,7 +428,7 @@ export function TravelGlobe({
             aria-describedby={interactive ? guideId : undefined}
             aria-hidden={interactive ? undefined : true}
             tabIndex={interactive ? 0 : undefined}
-            className={`${focusRing} h-full w-full overflow-hidden rounded-3xl bg-[radial-gradient(circle_at_50%_45%,rgba(220,234,242,0.42),rgba(252,248,242,0.96)_68%)]`}
+            className={`${focusRing} h-full w-full overflow-hidden`}
             data-globe-canvas
           />
         )}
@@ -435,7 +438,7 @@ export function TravelGlobe({
           </div>
         ) : null}
         <div className="globe-guide pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-end gap-2">
-          <p id={guideId} className="font-mono-code rounded-full bg-[var(--paper)] px-3 py-1 text-xs text-[var(--ink)]">
+          <p id={guideId} className="sr-only">
             {fallback ? "Static globe" : interactive ? "Drag or focus the globe and use arrow keys" : "Globe"}
           </p>
           {!fallback && interactive ? (

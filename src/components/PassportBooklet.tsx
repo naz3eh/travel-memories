@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Globe2, LayoutGrid, Plus } from "lucide-react";
 import { StampVisual } from "@/components/StampVisual";
-import { getPassportPageView, passportSwipeDirection, turnPassportPage } from "@/lib/passport-pages";
+import { buildPassportStampPages, getPassportPageView, passportSwipeDirection, turnPassportPage } from "@/lib/passport-pages";
 import type { Profile, Stamp } from "@/lib/types";
 import styles from "./PassportBooklet.module.css";
 
@@ -56,15 +56,7 @@ export function PassportBooklet({
 
   const visibleStamps = useMemo(() => stamps.filter((s) => !s.isHidden), [stamps]);
 
-  // Group into pages of 4 stamps each
-  const pages = useMemo(() => {
-    const chunks: Stamp[][] = [];
-    for (let i = 0; i < visibleStamps.length; i += 4) {
-      chunks.push(visibleStamps.slice(i, i + 4));
-    }
-    if (chunks.length === 0) chunks.push([]);
-    return chunks;
-  }, [visibleStamps]);
+  const pages = useMemo(() => buildPassportStampPages(visibleStamps), [visibleStamps]);
 
   const pageCount = pages.length + 1;
   const { index, count, firstPage, lastPage } = getPassportPageView(cursor, pageCount, singlePage);
@@ -187,9 +179,10 @@ export function PassportBooklet({
             </button>
             <div className="order-4 w-full text-center md:order-2 md:w-auto">
               <p role="status" className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink)]">
-                {position}
+                <span aria-hidden="true">{firstPage === 0 ? "Cover" : `Page ${firstPage} of ${pages.length}`}</span>
+                <span className="sr-only">{position}</span>
               </p>
-              <p id={instructionsId} className="font-mono-code mt-1 text-xs text-[var(--muted)]">
+              <p id={instructionsId} className="sr-only">
                 With page controls focused, use ← or →. Swipe to turn on touchscreens.
               </p>
             </div>
@@ -284,7 +277,7 @@ function VisaPage({
 }) {
   return (
     <div
-      className={`relative flex min-h-[460px] flex-col justify-between bg-[var(--paper)] p-6 ${
+      className={`passport-visa-page relative flex min-h-[620px] flex-col justify-between bg-[var(--paper)] p-5 sm:p-6 ${
         isRightPage ? "md:border-l md:border-[var(--line)]" : ""
       }`}
       style={{
@@ -303,22 +296,22 @@ function VisaPage({
 
       {stamps.length === 0 ? (
         <div className="flex flex-1 items-center justify-center text-center">
-          <p className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink-soft)] opacity-60">
+          <p className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink-soft)]">
             Blank visa page — waiting for your next border crossing
           </p>
         </div>
       ) : (
-        <ul aria-label={`Stamps on page ${pageNumber}`} role="list" className="grid flex-1 grid-cols-2 place-items-center gap-3 py-4">
-          {stamps.map((stamp) => (
-            <li key={stamp.id} className="min-w-0 max-w-full">
-              <StampVisual stamp={stamp} size="sm" hideExactDates={hideExactDates} />
+        <ul aria-label={`Stamps on page ${pageNumber}`} role="list" className={`passport-ink-layout passport-ink-layout-${pageNumber % 2}`}>
+          {stamps.map((stamp, index) => (
+            <li key={stamp.id} className={`passport-ink-position passport-ink-position-${index}`}>
+              <StampVisual stamp={stamp} appearance="ink" hideExactDates={hideExactDates} />
             </li>
           ))}
         </ul>
       )}
 
       <div className="border-t border-dashed border-[var(--line)] pt-2 text-center">
-        <span className="font-mono-code text-[9.5px] uppercase tracking-[0.18em] text-[var(--ink-soft)] opacity-55">
+        <span className="font-mono-code text-[9.5px] uppercase tracking-[0.18em] text-[var(--ink-soft)]">
           TRAVEL MEMORIES · PASSPORT BOOKLET
         </span>
       </div>

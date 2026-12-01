@@ -7,7 +7,7 @@ import { ALL_CONTINENTS, getCountryByCode } from "@/lib/countries";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { usePassports } from "@/lib/passport-store";
 import { TravelGlobe } from "@/components/TravelGlobe";
-import { SplitFlapCounter } from "@/components/SplitFlapCounter";
+import { ProfileStat } from "@/components/ProfileStat";
 import { PassportBooklet } from "@/components/PassportBooklet";
 import { MemoriesTab } from "@/components/MemoriesTab";
 import { FlightsTab } from "@/components/FlightsTab";
@@ -252,12 +252,12 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
           </div>
         ) : null}
 
-        {/* Solari Split-Flap Stats Strip */}
+        {/* Lining serif numerals, matching the landing journal strip. */}
         <div className="mt-6 grid grid-cols-2 gap-5 border-t border-dashed border-[var(--line)] pt-6 sm:grid-cols-4">
-          <SplitFlapCounter value={score.visitedCount} label="Countries" sublabel={`${score.worldPercent}% of the world`} />
-          <SplitFlapCounter value={score.stampedCountriesCount} label="Real Stamps" sublabel={`${data.stamps.length} total stamps`} />
-          <SplitFlapCounter value={score.totalFlights} label="Flights" sublabel={`${(score.totalFlightKm / 40075).toFixed(1)}× Earth laps`} />
-          <SplitFlapCounter value={score.total} label="Traveller Score" sublabel={score.tier} />
+          <ProfileStat value={score.visitedCount} label="Countries" sublabel={`${score.worldPercent}% of the world`} />
+          <ProfileStat value={score.stampedCountriesCount} label="Real Stamps" sublabel={`${data.stamps.length} total stamps`} />
+          <ProfileStat value={score.totalFlights} label="Flights" sublabel={`${(score.totalFlightKm / 40075).toFixed(1)}× Earth laps`} />
+          <ProfileStat value={score.total} label="Traveller Score" sublabel={score.tier} />
         </div>
       </section>
 

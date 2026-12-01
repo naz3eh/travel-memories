@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { Check } from "lucide-react";
 import { generateOriginalStampSvg } from "@/lib/generated-stamps";
 import { getCountryByCode } from "@/lib/countries";
 import type { Stamp } from "@/lib/types";
@@ -9,9 +10,10 @@ interface StampVisualProps {
   stamp: Stamp;
   size?: "sm" | "md" | "lg";
   hideExactDates?: boolean;
+  appearance?: "card" | "ink";
 }
 
-export function StampVisual({ stamp, size = "md", hideExactDates = false }: StampVisualProps) {
+export function StampVisual({ stamp, size = "md", hideExactDates = false, appearance = "card" }: StampVisualProps) {
   const country = getCountryByCode(stamp.countryCode);
 
   const generatedSvgUri = useMemo(() => {
@@ -35,6 +37,15 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false }: Stam
       ? stamp.redactedImageUrl
       : generatedSvgUri || "/assets/stamps/01-japan.svg";
   const direction = stamp.direction === "both" ? "entry and exit" : stamp.direction;
+
+  if (appearance === "ink") return <div className="passport-inked-stamp">
+    <img src={src} loading="lazy"
+      alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} ${direction} stamp`}
+      className="passport-inked-image" />
+    {stamp.kind === "real" && stamp.inkVerified ? <span className="passport-ink-mark" role="img" aria-label="Verified real ink" title="Verified real ink"><Check size={15} aria-hidden="true" /></span> : null}
+    {stamp.kind === "generated" ? <span className="passport-ink-caption">Illustrated</span> : null}
+    <span className="sr-only">{stamp.portOfEntry} · {hideExactDates ? stamp.yearOnly || stamp.stampedDate?.slice(0, 4) || "Date hidden" : stamp.stampedDate || stamp.yearOnly || "Date not recorded"}</span>
+  </div>;
 
   return (
     <div className="group relative flex min-w-0 max-w-full flex-col items-center gap-2">

@@ -18,6 +18,9 @@ it("renders labelled controls, an announced position and distinguishable stamp l
   expect(markup).toContain('aria-label="Stamps on page 1"');
   expect(markup).toContain('alt="Japan real immigration entry stamp"');
   expect(markup).toContain('alt="Japan real immigration exit stamp"');
+  expect(markup).toContain('aria-label="Verified real ink"');
+  expect(markup).not.toContain('Verified ink</span>');
+  expect(markup).toContain('class="sr-only">Spread 1 of');
 });
 
 it("exposes a labelled stamp list instead of the pagination controls in Grid view", () => {

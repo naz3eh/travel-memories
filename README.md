@@ -8,7 +8,7 @@ At the repo root: `npm install`, `npm run dev` (port 3000), or `npm run build` t
 
 V4 materials are checked in under `public/assets/v4`, so production builds do not run a map generator. To regenerate: install root/review dependencies, run `node design/reviews/v4/build.mjs` then `node design/reviews/v4/build-materials.mjs`. Natural Earth map data and asset provenance are in `ASSETS.md`.
 
-The global provider uses a checked-in, tested demo seed rather than shipping the airport catalog to the landing header. After changing `src/lib/demo-data.ts`, run `node_modules/.bin/vite-node scripts/build-demo-snapshot.ts`. The interactive landing demos load as they approach the viewport. To reproduce UI font subsets, install Python `fonttools` + `brotli` and run `python3 scripts/build-ui-fonts.py`; original fonts and review files remain unchanged.
+The global provider uses a checked-in, tested demo seed rather than shipping the airport catalog to the landing header. After changing `src/lib/demo-data.ts`, run `node_modules/.bin/vite-node scripts/build-demo-snapshot.ts`. The passport demo loads near the viewport; the class reveal server-renders its first slide at its intrinsic height and defers its share dialog. To reproduce UI font subsets, install Python `fonttools` + `brotli` and run `python3 scripts/build-ui-fonts.py`; original fonts and review files remain unchanged.
 
 ## Review
 

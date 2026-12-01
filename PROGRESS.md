@@ -1,10 +1,16 @@
 ## V4 — working preview build
 
+Preproduction polish: leaderboard filters and the current-user row now use paired Day/Night tokens rather than light backgrounds with Night foregrounds. Share serial/footer labels use the theme's readable muted ink. The live globe has no panel/radial fill; desktop headline lines and the handwritten note have dedicated breathing room.
+
+The landing header scrolls normally so it cannot paint over the reveal. The real class first slide is server-rendered at its intrinsic height instead of sitting in a 600px reserve; only its share dialog is deferred. The final Next state is neutral and disabled. Profile stats use lining Fraunces numerals; profile globes retain the shared embossed material but show at most ten recent unique flight routes in lighter, finer ink.
+
+Passport leaves use larger, rotated, unframed ink impressions with small overlaps, not thumbnail cards. Country/date grouping keeps entry/exit pairs on one leaf, and verified ink has a small tick. Warm Day paper and cooler Night paper retain the original scan colours; helper copy remains available to screen readers rather than printed on the UI. The explicit Grid view, date privacy, page controls and hidden-stamp rules remain.
+
 After the refined frames were sent, Nazeeh’s instruction (relayed by Product Engineer) authorizes the preview build. The preview branch now implements the paper-sky landing, three.js painted Natural Earth globe with a crinkle bump map and theme-specific lighting, shared dotted route/pin endpoints, a lightweight static fallback, site-wide paper, local-time day/night with persistent override, softened cards, actual interactive booklet/class showcases and themed PNG shares. Technical/privacy/import detail lives at `/how-it-works`. V1–V3 are preserved. No production deploy or merge is authorized: Nazeeh must approve the working preview first.
 
 Final craft polish: Night background relief is reduced about 40%; the stray Day disc is removed from the study (the app already renders the moon only at Night); atlas land/sea contrast is stronger and LIS/RAK have separate, opaque high-contrast paper labels. Day globe pigment is warmer without losing its embossed surface. Below 480px the Marrakesh postmark is hidden, and the approved mobile Sign up pill remains beside an icon-only theme toggle. Explore globe sits below the profile card rather than behind it.
 
-Browser follow-up: decorative postmarks do not intercept globe controls. The embedded landing class reveal omits the detailed formula panel (the full profile keeps it), so lazy hydration stays within its reserved space instead of moving the page. All six class slides and sharing remain interactive.
+Browser follow-up: decorative postmarks do not intercept globe controls. The embedded landing class reveal omits the detailed formula panel (the full profile keeps it), and its intrinsic first-slide markup avoids lazy-hydration gaps. All six class slides and sharing remain interactive.
 
 Live-globe colour parity: Day uses the same muted sand/ochre stops and middle teal as the approved poster, illuminated neutrally rather than adding a second yellow cast. Bump relief and directional shading remain; the approved poster and Night material are unchanged.
 

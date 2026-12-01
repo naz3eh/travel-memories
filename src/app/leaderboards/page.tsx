@@ -29,7 +29,7 @@ export default function LeaderboardsPage() {
 
   const segment = (pressed: boolean) =>
     `whitespace-nowrap rounded-full px-[19px] py-2.5 text-xs font-semibold transition ${
-      pressed ? "bg-[var(--ink)] text-white" : "text-[var(--ink)] hover:bg-[var(--paper-warm)]"
+      pressed ? "bg-[var(--ink)] text-[var(--paper)]" : "text-[var(--ink)] hover:bg-[var(--paper)]"
     }`;
 
   return (
@@ -48,7 +48,7 @@ export default function LeaderboardsPage() {
 
       <div className="mb-9 flex flex-wrap justify-between gap-5">
         <div
-          className="inline-flex max-w-full gap-1 rounded-full border border-[#ded8cf] bg-[#f8f3ec] p-1"
+          className="inline-flex max-w-full gap-1 rounded-full border border-[var(--rule)] bg-[var(--paper-warm)] p-1"
           aria-label="Leaderboard scope"
         >
           {SCOPES.map(({ id, label }) => (
@@ -64,7 +64,7 @@ export default function LeaderboardsPage() {
           ))}
         </div>
         <div
-          className="inline-flex max-w-full gap-1 rounded-full border border-[#ded8cf] bg-[#f8f3ec] p-1"
+          className="inline-flex max-w-full gap-1 rounded-full border border-[var(--rule)] bg-[var(--paper-warm)] p-1"
           aria-label="Leaderboard period"
         >
           {(["all", "year"] as LeaderboardTimeframe[]).map((tf) => (
@@ -89,7 +89,7 @@ export default function LeaderboardsPage() {
             <li
               key={entry.username}
               className={`flex items-center gap-4 rounded-xl border-b border-[var(--rule)] px-4 py-5 sm:gap-[22px] sm:px-6 ${
-                entry.isCurrentUser ? "border-transparent bg-[#f6d9c2]" : ""
+                entry.isCurrentUser ? "border-transparent bg-[var(--apricot)]" : ""
               }`}
             >
               <span className="font-mono-code w-5 text-xs text-[var(--ink-soft)]">
@@ -110,7 +110,7 @@ export default function LeaderboardsPage() {
                     entry.displayName
                   )}
                   {entry.isCurrentUser && (
-                    <span className="ml-1.5 rounded-full bg-[#f6c7a8] px-2 py-0.5 text-[10px]">you</span>
+                    <span className="ml-1.5 rounded-full bg-[var(--paper)] px-2 py-0.5 text-[10px] text-[var(--ink)]">you</span>
                   )}
                 </strong>
                 <span className="truncate text-[11px] text-[var(--ink-soft)]">
@@ -137,7 +137,7 @@ export default function LeaderboardsPage() {
       <div className="mt-8 flex justify-center">
         <Link
           href={you && friend ? `/@${you}/vs/@${friend.username}` : "/@demo/vs/@maya"}
-          className="inline-flex items-center gap-2 rounded-full border border-[var(--ink)] px-6 py-3.5 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--ink)] hover:text-white"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--ink)] px-6 py-3.5 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--ink)] hover:text-[var(--paper)]"
         >
           Compare with a friend
           <ArrowRight className="h-4 w-4" />
