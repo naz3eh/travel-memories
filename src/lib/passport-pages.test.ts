@@ -73,6 +73,13 @@ describe("passport stamp grouping", () => {
     expect(buildPassportStampPages([...prefix, ...stamps.slice(0, 3)]).map(page => page.map(s => s.id)))
       .toEqual([["other", "another", "entry", "complete-visit"], ["exit"]]);
   });
+
+  it("closes a visit before a separate complete impression on its exit date", () => {
+    const prefix = [stamp("a", "PT", "both", "2024-01-01"), stamp("b", "NP", "both", "2024-02-01"), stamp("c", "MA", "both", "2024-03-01")];
+    const stamps = [stamp("exit", "JP", "exit", "2025-04-10"), stamp("complete", "JP", "both", "2025-04-10"), stamp("entry", "JP", "entry", "2025-04-01")];
+    expect(buildPassportStampPages([...prefix, ...stamps]).map(page => page.map(s => s.id)))
+      .toEqual([["a", "b", "c"], ["entry", "exit", "complete"]]);
+  });
 });
 
 describe("passport pagination", () => {

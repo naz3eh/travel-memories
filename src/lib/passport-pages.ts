@@ -26,17 +26,17 @@ export function buildPassportStampPages(stamps: Stamp[]): Stamp[][] {
       const entries = day.filter(stamp => stamp.direction === "entry");
       const exits = day.filter(stamp => stamp.direction === "exit");
       const complete = day.filter(stamp => stamp.direction === "both");
+      // Close an earlier visit before today's return or independent complete
+      // visit. A date-equal impression is not strictly between entry and exit.
+      if (pending && exits.length) {
+        units.push([pending, exits.shift()!]);
+        pending = undefined;
+      }
       // A complete visit is a boundary, not a bridge between unmatched records.
       if (complete.length) {
         if (pending) units.push([pending]);
         pending = undefined;
         units.push(...complete.map(stamp => [stamp]));
-      }
-      // Close an earlier visit before considering today's re-entry. Upload order
-      // alone cannot tell an arrival from a return on the same calendar date.
-      if (pending && exits.length) {
-        units.push([pending, exits.shift()!]);
-        pending = undefined;
       }
       for (const entry of entries) {
         if (pending) units.push([pending]);
