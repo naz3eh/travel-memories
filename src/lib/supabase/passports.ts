@@ -149,4 +149,6 @@ export async function savePassportChanges(
     (item) => item.id, (item) => ({ ...memories.write(item), is_hidden: item.isHidden ?? false }));
   await saveRows(client, "journey_legs", userId, previous?.legs ?? [], next.legs,
     (item) => item.id, (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
+  await saveRows(client, "land_borders", userId, previous?.landBorders ?? [], next.landBorders,
+    (item) => item.id, (item) => ({ ...borders.write(item), is_hidden: item.isHidden ?? false }));
 }

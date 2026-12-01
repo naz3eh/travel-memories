@@ -3,7 +3,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DEMO_PROFILES, DEMO_SAM_DATA } from "@/lib/demo-data";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { loadOwnedPassport, savePassportChanges } from "@/lib/supabase/passports";
+import { ACTIVE_USER_KEY, loadOrImportOwnedPassport, STORAGE_KEY } from "@/lib/supabase/local-passport";
+import { savePassportChanges } from "@/lib/supabase/passports";
 import type {
   JourneyLeg,
   Memory,
@@ -13,8 +14,6 @@ import type {
   VisitedCountry,
 } from "@/lib/types";
 
-const STORAGE_KEY = "tm_user_passports_v1";
-const ACTIVE_USER_KEY = "tm_active_username_v1";
 const THEME_KEY = "tm_theme_mode_v1";
 
 interface PassportContextValue {
@@ -84,15 +83,21 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         window.setTimeout(async () => {
           if (!current()) return;
           try {
-            const passport = await loadOwnedPassport(client, nextId);
+            const passport = await loadOrImportOwnedPassport(client, nextId, () => window.localStorage, current);
             if (!passport || !current()) return;
             ownerPassport.current = passport;
             setUserPassports({ [passport.profile.username]: passport });
             setActiveUsernameState(passport.profile.username);
             setThemeModeState(passport.profile.themeMode);
             document.documentElement.dataset.theme = passport.profile.themeMode;
-          } catch {
-            if (current()) setAccountLoadFailed(true);
+          } catch (error) {
+            if (current()) {
+              if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
+                setStorageError("Couldn't import this browser's passport because its handle is taken. Your browser copy is unchanged.");
+              } else {
+                setAccountLoadFailed(true);
+              }
+            }
           } finally {
             if (current()) setReady(true);
           }
