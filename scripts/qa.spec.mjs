@@ -402,8 +402,19 @@ async function assertStamp(page) {
   await expect(page.getByRole("img", { name: /Brazil real immigration .* stamp/ })).toBeVisible();
 }
 
+async function openPassportFromOnboarding(page, user, theme) {
+  await page.getByRole("button", { name: "Reveal my Traveller Class" }).click();
+  await expect(page).toHaveURL(new URL(`/@${user.handle}?reveal=1`, process.env.BASE_URL).href);
+  await expect(page.getByRole("region", { name: "Traveller Class reveal" })).toBeVisible();
+  await page.getByRole("link", { name: "View my passport", exact: true }).click();
+  await expect(page).toHaveURL(new URL(`/@${user.handle}`, process.env.BASE_URL).href);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  await expect(page.getByRole("main")).toBeVisible();
+}
+
 test("core: sign up, onboarding, stamp, sign out and sign in on a fresh browser", async ({ page, browser }, info) => {
   requireApprovedAuth();
+  const networkOnly = process.env.QA_CORE_NETWORK_ONLY === "1";
   const user = account();
   const theme = info.project.metadata.theme;
   const check = trackPage(page);
@@ -414,11 +425,12 @@ test("core: sign up, onboarding, stamp, sign out and sign in on a fresh browser"
   await onboard(page, user, "GB");
   await pickCountries(page);
   await evidence(page, info, "onboarding-countries");
-  await page.getByRole("button", { name: "Reveal my Traveller Class" }).click();
-  await expect(page).toHaveURL(/reveal=1/);
-  await visit(page, `/@${user.handle}`, theme);
-  await uploadStamp(page, info);
-  await assertStamp(page);
+  await openPassportFromOnboarding(page, user, theme);
+  await expect(page.getByRole("heading", { name: user.displayName, exact: true })).toBeVisible();
+  if (!networkOnly) {
+    await uploadStamp(page, info);
+    await assertStamp(page);
+  }
   const menu = page.getByRole("button", { name: "Open menu" });
   if (await menu.isVisible()) await menu.click();
   await page.getByRole("button", { name: "Sign out", exact: true }).filter({ visible: true }).click();
@@ -436,7 +448,7 @@ test("core: sign up, onboarding, stamp, sign out and sign in on a fresh browser"
     await authForm(fresh, user, "Sign in");
     await expect(fresh).toHaveURL(new RegExp(`/@${user.handle}$`));
     await expect(fresh.getByText("🇬🇧 Based in United Kingdom", { exact: false })).toBeVisible();
-    await assertStamp(fresh);
+    if (!networkOnly) await assertStamp(fresh);
     checkFresh();
   } finally {
     await context.close();
@@ -529,7 +541,7 @@ test("home-country round-trip: every onboarding option", async ({ page, browser 
       }
       await onboard(tab, user, value);
       await pickCountries(tab);
-      await visit(tab, `/@${user.handle}`, theme);
+      await openPassportFromOnboarding(tab, user, theme);
       await assertVisible("profile", tab.getByText(`${flag} Based in ${name}`, { exact: false }));
       await makePublic(tab);
       await joinLeaderboards(tab);
