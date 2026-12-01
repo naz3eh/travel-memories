@@ -16,4 +16,10 @@ describe("time-of-day preference", () => {
       expect(document.documentElement.dataset.theme).toBe(expected);
     }
   });
+  it("keeps a device's manual selection when an account finishes loading", () => {
+    expect(resolveTimeTheme("night", 12, "day")).toBe("night");
+    expect(resolveTimeTheme("day", 23, "night")).toBe("day");
+    expect(resolveTimeTheme(null, 12, "night")).toBe("night");
+    expect(resolveTimeTheme(null, 23, "day")).toBe("day");
+  });
 });

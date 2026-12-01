@@ -2,9 +2,10 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import { usePassports } from "@/lib/passport-store";
+import { createClient } from "@/lib/supabase/client";
 
 const NAV_LINKS = [
   { href: "/@demo", label: "Explore a passport" },
@@ -26,12 +27,37 @@ function TimeToggle() {
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const { activeUsername } = usePassports();
+  const router = useRouter();
+  const { activeUsername, signedIn } = usePassports();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
 
   const ctaHref = activeUsername ? `/@${activeUsername}` : "/onboarding";
   const ctaLabel = activeUsername ? `@${activeUsername}` : "Create my passport";
   const showCta = activeUsername || pathname !== "/onboarding";
+  const signOut = async () => {
+    const client = createClient();
+    if (!client || signingOut) return;
+    setSigningOut(true);
+    setSignOutFailed(false);
+    try {
+      const { error } = await client.auth.signOut({ scope: "local" });
+      if (error) throw error;
+      setMobileOpen(false);
+      router.replace("/onboarding");
+    } catch {
+      setSignOutFailed(true);
+    } finally {
+      setSigningOut(false);
+    }
+  };
+  const signOutButton = signedIn ? (
+    <button type="button" disabled={signingOut} onClick={signOut}
+      className="text-sm font-semibold text-[var(--ink)] underline underline-offset-4">
+      {signingOut ? "Signing out…" : "Sign out"}
+    </button>
+  ) : null;
 
   return (
     <header className={`site-header z-40 backdrop-blur-md ${pathname === "/" ? "landing-header relative" : "sticky top-0"}`}>
@@ -67,6 +93,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-3 xl:flex">
+          {signOutButton}
           <TimeToggle />
 
           {showCta ? <Link
@@ -103,6 +130,7 @@ export function SiteHeader() {
       {mobileOpen ? (
         <div id="mobile-navigation" className="border-t border-[var(--line)] bg-[var(--paper)] px-4 py-5 xl:hidden">
           <nav aria-label="Mobile navigation" className="flex flex-col gap-4">
+            {signOutButton}
             {NAV_LINKS.map((item) => (
               <Link
                 key={item.href}
@@ -123,6 +151,7 @@ export function SiteHeader() {
           </nav>
         </div>
       ) : null}
+      {signOutFailed && signedIn ? <p role="alert" className="px-4 pb-2 text-center text-sm text-[var(--coral-deep)]">Couldn’t sign out. Please try again.</p> : null}
     </header>
   );
 }

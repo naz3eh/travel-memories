@@ -1,18 +1,24 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Search, Sparkles } from "lucide-react";
+import { PassportAccountForm } from "@/components/PassportAccountForm";
 import { ALL_CONTINENTS, COUNTRIES, getCountryByCode } from "@/lib/countries";
 import { DEMO_PROFILES } from "@/lib/demo-data";
 import { usePassports } from "@/lib/passport-store";
 import { generateOriginalStampSvg } from "@/lib/generated-stamps";
 import { isPassportHandle, PASSPORT_HANDLE_PATTERN } from "@/lib/share-card";
+import { ACCOUNT_HANDLE_PATTERN, isAccountPassportHandle } from "@/lib/supabase/local-passport";
 import type { Profile } from "@/lib/types";
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { createOrUpdateUserPassport, toggleVisitedCountry, getPassport } = usePassports();
+  const {
+    accountEnabled, accountLoadFailed, activeUsername, ready, signedIn,
+    createOrUpdateUserPassport, toggleVisitedCountry, getPassport,
+    localPassportHandle, importBrowserPassport, dismissLocalPassport,
+  } = usePassports();
 
   const [step, setStep] = useState<1 | 2>(1);
   const [username, setUsername] = useState("");
@@ -20,6 +26,12 @@ export default function OnboardingPage() {
   const [homeCountry, setHomeCountry] = useState("");
   const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
   const [formError, setFormError] = useState("");
+  const [importHandle, setImportHandle] = useState<string | null>(null);
+  const [importHandleError, setImportHandleError] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savedNewProfile, setSavedNewProfile] = useState(false);
+  const [savingCountry, setSavingCountry] = useState(false);
+  const wasSignedIn = useRef(false);
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("handle");
@@ -37,6 +49,22 @@ export default function OnboardingPage() {
   const cleanHandle = username.toLowerCase();
   const currentPassport = step === 2 ? getPassport(cleanHandle) : null;
 
+  useEffect(() => {
+    if (wasSignedIn.current && !signedIn) {
+      setStep(1);
+      setSavedNewProfile(false);
+      setUsername("");
+      setDisplayName("");
+      setHomeCountry("");
+      setCoverColor("navy");
+      setFormError("");
+      setImportHandle(null);
+      setImportHandleError("");
+      setLastStamp(null);
+    }
+    wasSignedIn.current = signedIn;
+  }, [signedIn]);
+
   const filteredCountries = useMemo(() => {
     const q = query.trim().toLowerCase();
     return COUNTRIES.filter((c) => {
@@ -47,24 +75,61 @@ export default function OnboardingPage() {
     });
   }, [query, continentFilter]);
 
-  const handleStart = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (accountEnabled && ready && activeUsername && !savingProfile && !savedNewProfile) {
+      router.replace(`/@${activeUsername}`);
+    }
+  }, [accountEnabled, activeUsername, ready, router, savedNewProfile, savingProfile]);
+
+  const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
+    if (accountEnabled && cleanHandle.length < 2) {
+      setFormError("Use at least two characters for your passport handle.");
+      return;
+    }
     if (Object.hasOwn(DEMO_PROFILES, cleanHandle)) {
       setFormError("That handle belongs to an example passport. Pick another one.");
       return;
     }
-    const created = createOrUpdateUserPassport({
-      username: cleanHandle,
-      displayName: displayName.trim() || cleanHandle,
-      homeCountryCode: homeCountry,
-      coverColor,
-    });
-    if (!created) return;
-    setStep(2);
-    window.scrollTo(0, 0);
+    setSavingProfile(true);
+    try {
+      const created = await createOrUpdateUserPassport({
+        username: cleanHandle,
+        displayName: displayName.trim() || cleanHandle,
+        homeCountryCode: homeCountry,
+        coverColor,
+      });
+      if (!created) return;
+      setSavedNewProfile(true);
+      setStep(2);
+      window.scrollTo(0, 0);
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
-  const handlePickCountry = (code: string) => {
+  const handleImport = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (savingProfile || !localPassportHandle) return;
+    const handle = importHandle ?? localPassportHandle;
+    if (!isAccountPassportHandle(handle)) {
+      setImportHandle("");
+      setImportHandleError("Choose a handle with 2–30 lowercase letters, numbers, or underscores that isn’t used by an example passport.");
+      return;
+    }
+    setImportHandleError("");
+    setSavingProfile(true);
+    try {
+      const imported = await importBrowserPassport(handle);
+      if (!imported) setImportHandle(handle);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handlePickCountry = async (code: string) => {
+    if (savingCountry) return;
     const already = currentPassport?.visitedCountries.some(
       (c) => c.countryCode.toUpperCase() === code,
     );
@@ -73,7 +138,10 @@ export default function OnboardingPage() {
       setYearError(true);
       return;
     }
-    toggleVisitedCountry(cleanHandle, code, visitYear);
+    setSavingCountry(true);
+    const saved = await toggleVisitedCountry(cleanHandle, code, visitYear);
+    setSavingCountry(false);
+    if (!saved) return;
     if (!already) {
       setLastStamp({ code, year: visitYear });
     } else if (lastSlammedCode === code) {
@@ -95,6 +163,79 @@ export default function OnboardingPage() {
     (currentPassport?.visitedCountries ?? []).map((c) => c.countryCode.toUpperCase()),
   );
 
+  if (accountEnabled && (!ready || (activeUsername && !savedNewProfile && !savingProfile))) {
+    return <main aria-busy="true" className="mx-auto max-w-xl px-4 py-10">Loading passport…</main>;
+  }
+  if (accountLoadFailed) {
+    return <main role="alert" className="mx-auto max-w-xl px-4 py-10">
+      Your passport couldn’t be loaded. <button type="button" onClick={() => window.location.reload()} className="underline">Try again</button>
+    </main>;
+  }
+  if (accountEnabled && !signedIn) {
+    return <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10"><PassportAccountForm /></main>;
+  }
+  if (localPassportHandle && !activeUsername) {
+    const needsHandle = importHandle !== null || !isAccountPassportHandle(localPassportHandle);
+    return (
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
+        <section className="mx-auto max-w-xl rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
+          <h1 className="font-display text-3xl text-[var(--ink)]">A passport is saved in this browser</h1>
+          <p className="mt-2 text-sm text-[var(--ink-soft)]">Only bring it into your account if it belongs to you.</p>
+          <form onSubmit={handleImport} className="mt-6 space-y-4">
+            {needsHandle ? (
+              <div>
+                <label htmlFor="import-passport-handle" className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                  Choose a passport handle
+                </label>
+                <input
+                  id="import-passport-handle"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={30}
+                  pattern={ACCOUNT_HANDLE_PATTERN}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  disabled={savingProfile}
+                  value={importHandle ?? ""}
+                  onChange={(event) => {
+                    setImportHandle(event.target.value);
+                    setImportHandleError("");
+                  }}
+                  aria-describedby="import-passport-handle-hint"
+                  aria-invalid={Boolean(importHandleError)}
+                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2.5 text-base text-[var(--ink)]"
+                />
+                <p id="import-passport-handle-hint" className="mt-1 text-sm text-[var(--ink-soft)]">
+                  Use 2–30 lowercase letters, numbers, or underscores.
+                </p>
+                {importHandleError ? <p role="alert" className="mt-1 text-sm text-[var(--coral-deep)]">{importHandleError}</p> : null}
+              </div>
+            ) : null}
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-45"
+              >
+                {savingProfile ? "Importing passport…" : "Bring this browser's passport into your account"}
+              </button>
+              <button
+                type="button"
+                disabled={savingProfile}
+                onClick={dismissLocalPassport}
+                className="rounded-full border border-[var(--line)] px-5 py-3 text-sm font-semibold text-[var(--ink)] disabled:opacity-45"
+              >
+                Start fresh
+              </button>
+            </div>
+          </form>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
       {step === 1 ? (
@@ -106,7 +247,9 @@ export default function OnboardingPage() {
             Make your passport
           </h1>
           <p className="mt-2 text-sm text-[var(--ink-soft)]">
-            No account needed. Your passport stays on this device; you can share a Traveller Class card.
+            {accountEnabled
+              ? "Your passport details will be saved to your account."
+              : "No account needed. Your passport stays on this device; you can share a Traveller Class card."}
           </p>
 
           <form onSubmit={handleStart} className="mt-6 space-y-4">
@@ -122,6 +265,7 @@ export default function OnboardingPage() {
                   id="passport-handle"
                   type="text"
                   required
+                  minLength={accountEnabled ? 2 : undefined}
                   maxLength={24}
                   pattern={PASSPORT_HANDLE_PATTERN}
                   title="Use letters, numbers, or underscores."
@@ -213,9 +357,10 @@ export default function OnboardingPage() {
 
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] py-3.5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+              disabled={savingProfile}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] py-3.5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-45"
             >
-              Start picking countries <ArrowRight className="h-4 w-4" />
+              {savingProfile ? "Saving passport…" : "Start picking countries"} <ArrowRight className="h-4 w-4" />
             </button>
           </form>
         </section>
@@ -295,6 +440,7 @@ export default function OnboardingPage() {
                       key={c.code}
                       type="button"
                       aria-pressed={active}
+                      disabled={savingCountry}
                       onClick={() => handlePickCountry(c.code)}
                       className={`flex min-h-11 items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
                         active
@@ -314,6 +460,7 @@ export default function OnboardingPage() {
               <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
                 <button
                   type="button"
+                  disabled={savingCountry}
                   onClick={() => router.push(`/@${cleanHandle}?reveal=1`)}
                   className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--coral)] px-5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
                 >

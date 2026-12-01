@@ -1,7 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import demoSeed from "@/lib/demo-passports.json";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  ACTIVE_USER_KEY, isAccountPassportHandle, loadPassportSetup, prepareLocalPassport, STORAGE_KEY,
+} from "@/lib/supabase/local-passport";
+import { savePassportChanges } from "@/lib/supabase/passports";
 import type {
   JourneyLeg,
   Memory,
@@ -11,14 +16,21 @@ import type {
   VisitedCountry,
 } from "@/lib/types";
 
-const STORAGE_KEY = "tm_user_passports_v1";
 const DEMO_PROFILES = demoSeed as unknown as Record<string, TravellerPassportData>;
 const DEMO_SAM_DATA = DEMO_PROFILES.demo;
-const ACTIVE_USER_KEY = "tm_active_username_v1";
-import { THEME_KEY, resolveTimeTheme } from "@/lib/time-theme";
+import { THEME_KEY, resolveTimeTheme, type TimeTheme } from "@/lib/time-theme";
+
+function readPreferredTheme(profileTheme?: TimeTheme): TimeTheme {
+  let saved: string | null = null;
+  try { saved = window.localStorage.getItem(THEME_KEY); } catch { /* Local time still works without storage. */ }
+  return resolveTimeTheme(saved, new Date().getHours(), profileTheme);
+}
 
 interface PassportContextValue {
   ready: boolean;
+  accountEnabled: boolean;
+  signedIn: boolean;
+  accountLoadFailed: boolean;
   activeUsername: string | null;
   activePassport: TravellerPassportData | null;
   allProfiles: Record<string, TravellerPassportData>;
@@ -28,15 +40,17 @@ interface PassportContextValue {
   setThemeMode: (mode: "day" | "night") => void;
   toggleTheme: () => void;
   getPassport: (username: string) => TravellerPassportData | null;
-  createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }) => TravellerPassportData | null;
-  setActiveUsername: (username: string | null) => void;
-  toggleVisitedCountry: (username: string, countryCode: string, year?: number) => void;
-  addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => boolean;
-  addStamp: (username: string, stamp: Omit<Stamp, "id">) => Stamp | null;
-  addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Memory;
-  addFlightLegs: (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => boolean;
-  updateProfileSettings: (username: string, patch: Partial<Profile>) => void;
-  toggleItemHidden: (username: string, kind: "stamp" | "memory" | "leg", id: string) => void;
+  localPassportHandle: string | null;
+  dismissLocalPassport: () => void;
+  importBrowserPassport: (handle: string) => Promise<TravellerPassportData | null>;
+  createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }) => Promise<TravellerPassportData | null>;
+  toggleVisitedCountry: (username: string, countryCode: string, year?: number) => Promise<boolean>;
+  addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => Promise<boolean>;
+  addStamp: (username: string, stamp: Omit<Stamp, "id">) => Promise<Stamp | null>;
+  addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
+  addFlightLegs: (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => Promise<boolean>;
+  updateProfileSettings: (username: string, patch: Partial<Profile>) => Promise<boolean>;
+  toggleItemHidden: (username: string, kind: "stamp" | "memory" | "leg", id: string) => Promise<boolean>;
 }
 
 const PassportContext = createContext<PassportContextValue | null>(null);
@@ -47,14 +61,80 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const [activeUsername, setActiveUsernameState] = useState<string | null>(null);
   const [themeMode, setThemeModeState] = useState<"day" | "night">("day");
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [accountLoadFailed, setAccountLoadFailed] = useState(false);
+  const [localPassport, setLocalPassport] = useState<TravellerPassportData | null>(null);
+  const accountEnabled = isSupabaseConfigured();
+  const ownerId = useRef<string | null>(null);
+  const ownerPassport = useRef<TravellerPassportData | null>(null);
+  const pendingWrite = useRef<Promise<unknown>>(Promise.resolve());
+  const accountGeneration = useRef(0);
+  const manualTheme = useRef<TimeTheme | null>(null);
 
   useEffect(() => {
+    const applyTheme = (profileTheme?: TimeTheme) => {
+      const next = manualTheme.current ?? readPreferredTheme(profileTheme);
+      setThemeModeState(next);
+      document.documentElement.dataset.theme = next;
+    };
+    const client = createClient();
+    if (client) {
+      applyTheme();
+      const onThemeStorage = (event: StorageEvent) => {
+        if (event.key === THEME_KEY || event.key === null) {
+          manualTheme.current = null;
+          applyTheme(ownerPassport.current?.profile.themeMode);
+        }
+      };
+      window.addEventListener("storage", onThemeStorage);
+      let active = true;
+      let initialized = false;
+      const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
+        const nextId = session?.user.id ?? null;
+        if (initialized && ownerId.current === nextId) return;
+        initialized = true;
+        const generation = ++accountGeneration.current;
+        ownerId.current = nextId;
+        ownerPassport.current = null;
+        pendingWrite.current = Promise.resolve();
+        setUserPassports({});
+        setActiveUsernameState(null);
+        setAccountLoadFailed(false);
+        setLocalPassport(null);
+        setStorageError(null);
+        applyTheme();
+        setSignedIn(Boolean(nextId));
+        setReady(!nextId);
+        if (!nextId) return;
+
+        const current = () => active && generation === accountGeneration.current;
+        window.setTimeout(async () => {
+          if (!current()) return;
+          try {
+            const { existing: passport, local } = await loadPassportSetup(client, nextId, () => window.localStorage, current);
+            if (!current()) return;
+            setLocalPassport(local);
+            if (!passport) return;
+            ownerPassport.current = passport;
+            setUserPassports({ [passport.profile.username]: passport });
+            setActiveUsernameState(passport.profile.username);
+            applyTheme(passport.profile.themeMode);
+          } catch {
+            if (current()) setAccountLoadFailed(true);
+          } finally {
+            if (current()) setReady(true);
+          }
+        });
+      });
+      return () => {
+        active = false;
+        ++accountGeneration.current;
+        subscription.unsubscribe();
+        window.removeEventListener("storage", onThemeStorage);
+      };
+    }
     const hydrate = () => {
-      let savedTheme: string | null = null;
-      try { savedTheme = window.localStorage.getItem(THEME_KEY); } catch { /* Local time still works without storage. */ }
-      const initialTheme = resolveTimeTheme(savedTheme, new Date().getHours());
-      setThemeModeState(initialTheme);
-      document.documentElement.dataset.theme = initialTheme;
+      applyTheme();
       try {
         const saved = window.localStorage.getItem(STORAGE_KEY);
         if (saved) {
@@ -74,6 +154,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
 
     hydrate();
     const onStorage = (e: StorageEvent) => {
+      if (e.key === THEME_KEY || e.key === null) manualTheme.current = null;
       if (e.key === STORAGE_KEY || e.key === ACTIVE_USER_KEY || e.key === THEME_KEY || e.key === null) {
         hydrate();
       }
@@ -112,6 +193,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const setActiveUsername = (username: string | null) => {
     const clean = username ? username.toLowerCase().replace(/^@/, "") : null;
     setActiveUsernameState(clean);
+    if (accountEnabled) return;
     try {
       if (clean) window.localStorage.setItem(ACTIVE_USER_KEY, clean);
       else window.localStorage.removeItem(ACTIVE_USER_KEY);
@@ -121,12 +203,16 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setThemeMode = (mode: "day" | "night") => {
+    manualTheme.current = mode;
     setThemeModeState(mode);
     document.documentElement.dataset.theme = mode;
     try {
       window.localStorage.setItem(THEME_KEY, mode);
     } catch {
       // ignore
+    }
+    if (accountEnabled && ownerPassport.current) {
+      void updateProfileSettings(ownerPassport.current.profile.username, { themeMode: mode });
     }
   };
 
@@ -165,70 +251,139 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
-  const createOrUpdateUserPassport = (
-    patch: Partial<Profile> & { username: string; displayName: string },
-  ): TravellerPassportData | null => {
-    const key = patch.username.toLowerCase().replace(/[^a-z0-9_]/g, "") || "traveller";
-    const base = Object.hasOwn(userPassports, key) ? userPassports[key] : undefined;
-    const homeCode = (patch.homeCountryCode || base?.profile.homeCountryCode || "IN").toUpperCase();
-
-    const nextProfile: Profile = {
-      id: base?.profile.id || `user-${key}`,
-      username: key,
-      displayName: patch.displayName.trim() || key,
-      homeCountryCode: homeCode,
-      bio: patch.bio ?? base?.profile.bio ?? "Collecting real ink before the e-gates win.",
-      coverColor: patch.coverColor ?? base?.profile.coverColor ?? "navy",
-      visibility: patch.visibility ?? base?.profile.visibility ?? "public",
-      countTerritories: patch.countTerritories ?? base?.profile.countTerritories ?? false,
-      hideExactDates: patch.hideExactDates ?? base?.profile.hideExactDates ?? false,
-      leaderboardOptIn: patch.leaderboardOptIn ?? base?.profile.leaderboardOptIn ?? true,
-      preferredAlbumView: patch.preferredAlbumView ?? base?.profile.preferredAlbumView ?? "passport",
-      themeMode: patch.themeMode ?? base?.profile.themeMode ?? themeMode,
-    };
-
-    const existingCountries = base?.visitedCountries ?? [];
-    const hasHome = existingCountries.some((c) => c.countryCode.toUpperCase() === homeCode);
-    const visitedCountries: VisitedCountry[] = hasHome
-      ? existingCountries
-      : [{ countryCode: homeCode, status: "visited", visitYear: new Date().getFullYear() }, ...existingCountries];
-
-    const nextPassport: TravellerPassportData = {
-      profile: nextProfile,
-      visitedCountries,
-      stamps: base?.stamps ?? [],
-      memories: base?.memories ?? [],
-      legs: base?.legs ?? [],
-      landBorders: base?.landBorders ?? [],
-    };
-
-    if (!persistPassports(key, nextPassport)) return null;
-    setActiveUsername(key);
-    return nextPassport;
-  };
-
-  const toggleVisitedCountry = (username: string, countryCode: string, year?: number) => {
-    const key = username.toLowerCase().replace(/^@/, "");
-    const target = ensureMutable(key);
-    const code = countryCode.toUpperCase();
-    const exists = target.visitedCountries.some((c) => c.countryCode.toUpperCase() === code);
-
-    if (!exists) {
-      addVisitedCountries(username, [{ code, year: year ?? new Date().getFullYear() }]);
-      return;
+  const mutatePassport = <T,>(
+    key: string,
+    change: (previous: TravellerPassportData | undefined, userId?: string) =>
+      { next: TravellerPassportData; value: T },
+    allowCreate = false,
+    reportError = true,
+  ): Promise<T | null> => {
+    if (!accountEnabled) {
+      const previous = allowCreate && !Object.hasOwn(userPassports, key) ? undefined : ensureMutable(key);
+      const { next, value } = change(previous);
+      return Promise.resolve(next === previous || persistPassports(key, next, reportError) ? value : null);
     }
-    persistPassports(key, {
-      ...target,
-      visitedCountries: target.visitedCountries.filter((c) => c.countryCode.toUpperCase() !== code),
-      stamps: target.stamps.filter(
-        (s) => !(s.countryCode.toUpperCase() === code && s.kind === "generated"),
-      ),
+
+    const client = createClient();
+    const id = ownerId.current;
+    if (!client || !id || !ready || accountLoadFailed || Object.hasOwn(DEMO_PROFILES, key)) {
+      return Promise.resolve(null);
+    }
+    const generation = accountGeneration.current;
+    const current = () => generation === accountGeneration.current;
+    const write = pendingWrite.current.then(async () => {
+      if (!current()) return null;
+      const previous = ownerPassport.current ?? undefined;
+      if (previous ? previous.profile.username !== key : !allowCreate) return null;
+      try {
+        const { next, value } = change(previous, id);
+        if (next !== previous) await savePassportChanges(client, id, previous, next);
+        if (!current()) return null;
+        ownerPassport.current = next;
+        setUserPassports({ [key]: next });
+        setActiveUsernameState(key);
+        setStorageError(null);
+        return value;
+      } catch (error) {
+        if (reportError && current()) {
+          const code = typeof error === "object" && error !== null && "code" in error ? error.code : null;
+          setStorageError(code === "23505" && !previous
+            ? "That passport handle is taken. Pick another one."
+            : "We couldn't save to your account. Please try again.");
+        }
+        return null;
+      }
     });
+    pendingWrite.current = write;
+    return write;
   };
 
-  const addVisitedCountries: PassportContextValue["addVisitedCountries"] = (username, countries) => {
+  const dismissLocalPassport = () => {
+    setLocalPassport(null);
+    setStorageError(null);
+  };
+
+  const importBrowserPassport = async (handle: string) => {
+    if (!accountEnabled || !localPassport || ownerPassport.current || !isAccountPassportHandle(handle)) return null;
+    const imported = await mutatePassport(handle, (previous, userId) => {
+      if (previous || !userId) throw new Error("Only a new account can import a local passport.");
+      const passport = prepareLocalPassport(localPassport, userId, handle);
+      return { next: passport, value: passport };
+    }, true);
+    if (imported) {
+      setLocalPassport(null);
+      const nextTheme = manualTheme.current ?? readPreferredTheme(imported.profile.themeMode);
+      setThemeModeState(nextTheme);
+      document.documentElement.dataset.theme = nextTheme;
+    }
+    return imported;
+  };
+
+  const createOrUpdateUserPassport = async (
+    patch: Partial<Profile> & { username: string; displayName: string },
+  ): Promise<TravellerPassportData | null> => {
+    const key = patch.username.toLowerCase().replace(/[^a-z0-9_]/g, "") || "traveller";
+    const saved = await mutatePassport(key, (base, userId) => {
+      const homeCode = (patch.homeCountryCode || base?.profile.homeCountryCode || "IN").toUpperCase();
+
+      const nextProfile: Profile = {
+        id: userId ?? base?.profile.id ?? `user-${key}`,
+        username: key,
+        displayName: patch.displayName.trim() || key,
+        homeCountryCode: homeCode,
+        bio: patch.bio ?? base?.profile.bio ?? "Collecting real ink before the e-gates win.",
+        coverColor: patch.coverColor ?? base?.profile.coverColor ?? "navy",
+        visibility: patch.visibility ?? base?.profile.visibility ?? (userId ? "private" : "public"),
+        countTerritories: patch.countTerritories ?? base?.profile.countTerritories ?? false,
+        hideExactDates: patch.hideExactDates ?? base?.profile.hideExactDates ?? false,
+        leaderboardOptIn: patch.leaderboardOptIn ?? base?.profile.leaderboardOptIn ?? true,
+        preferredAlbumView: patch.preferredAlbumView ?? base?.profile.preferredAlbumView ?? "passport",
+        themeMode: patch.themeMode ?? base?.profile.themeMode ?? themeMode,
+      };
+
+      const existingCountries = base?.visitedCountries ?? [];
+      const hasHome = existingCountries.some((c) => c.countryCode.toUpperCase() === homeCode);
+      const visitedCountries: VisitedCountry[] = hasHome
+        ? existingCountries
+        : [{ countryCode: homeCode, status: "visited", visitYear: new Date().getFullYear() }, ...existingCountries];
+
+      const nextPassport: TravellerPassportData = {
+        profile: nextProfile,
+        visitedCountries,
+        stamps: base?.stamps ?? [],
+        memories: base?.memories ?? [],
+        legs: base?.legs ?? [],
+        landBorders: base?.landBorders ?? [],
+      };
+
+      return { next: nextPassport, value: nextPassport };
+    }, true);
+    if (saved && !accountEnabled) setActiveUsername(key);
+    return saved;
+  };
+
+  const toggleVisitedCountry = async (username: string, countryCode: string, year?: number) => {
     const key = username.toLowerCase().replace(/^@/, "");
-    const target = ensureMutable(key);
+    const code = countryCode.toUpperCase();
+    return Boolean(await mutatePassport(key, (previous, userId) => {
+      const target = previous!;
+      if (!target.visitedCountries.some((c) => c.countryCode.toUpperCase() === code)) {
+        return { next: withVisitedCountries(target, [{ code, year: year ?? new Date().getFullYear() }], userId), value: true };
+      }
+      const next = {
+        ...target,
+        visitedCountries: target.visitedCountries.filter((c) => c.countryCode.toUpperCase() !== code),
+        stamps: target.stamps.filter(
+          (s) => !(s.countryCode.toUpperCase() === code && s.kind === "generated"),
+        ),
+      };
+      return { next, value: true };
+    }));
+  };
+
+  const withVisitedCountries = (
+    target: TravellerPassportData, countries: readonly { code: string; year: number }[], userId?: string,
+  ) => {
     const visitedCountries = [...target.visitedCountries];
     const stamps = [...target.stamps];
     const existing = new Set(visitedCountries.map((country) => country.countryCode.toUpperCase()));
@@ -240,7 +395,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       visitedCountries.push({ countryCode: code, status: "visited", visitYear: country.year });
       if (!stamped.has(code)) {
         stamps.push({
-          id: `st-${code.toLowerCase()}-${Date.now()}`,
+          id: userId ? crypto.randomUUID() : `st-${code.toLowerCase()}-${Date.now()}`,
           countryCode: code,
           kind: "generated",
           direction: "entry",
@@ -249,87 +404,100 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         });
       }
     }
-    return visitedCountries.length === target.visitedCountries.length ||
-      persistPassports(key, { ...target, visitedCountries, stamps });
+    return visitedCountries.length === target.visitedCountries.length ? target : { ...target, visitedCountries, stamps };
   };
 
-  const addStamp = (username: string, stamp: Omit<Stamp, "id">): Stamp | null => {
+  const addVisitedCountries: PassportContextValue["addVisitedCountries"] = async (username, countries) => {
     const key = username.toLowerCase().replace(/^@/, "");
-    const target = ensureMutable(key);
-    const code = stamp.countryCode.toUpperCase();
-    const created: Stamp = {
-      ...stamp,
-      countryCode: code,
-      id: `st-${code.toLowerCase()}-${Date.now()}`,
-    };
-
-    const hasCountry = target.visitedCountries.some((c) => c.countryCode.toUpperCase() === code);
-    const nextCountries = hasCountry
-      ? target.visitedCountries
-      : [
-          ...target.visitedCountries,
-          {
-            countryCode: code,
-            status: "visited" as const,
-            visitYear: stamp.yearOnly ?? new Date().getFullYear(),
-          },
-        ];
-
-    const saved = persistPassports(key, {
-      ...target,
-      visitedCountries: nextCountries,
-      stamps: [created, ...target.stamps],
-    }, false);
-    return saved ? created : null;
+    return Boolean(await mutatePassport(key, (previous, userId) => ({
+      next: withVisitedCountries(previous!, countries, userId), value: true,
+    })));
   };
 
-  const addMemory = (username: string, memory: Omit<Memory, "id" | "serialNumber">): Memory => {
+  const addStamp = (username: string, stamp: Omit<Stamp, "id">): Promise<Stamp | null> => {
     const key = username.toLowerCase().replace(/^@/, "");
-    const target = ensureMutable(key);
-    const maxSerial = target.memories.reduce((max, m) => Math.max(max, m.serialNumber), 0);
-    const created: Memory = {
-      ...memory,
-      id: `mem-${Date.now()}`,
-      serialNumber: maxSerial + 1,
-    };
+    return mutatePassport(key, (previous, userId) => {
+      const target = previous!;
+      const code = stamp.countryCode.toUpperCase();
+      const created: Stamp = {
+        ...stamp,
+        countryCode: code,
+        id: userId ? crypto.randomUUID() : `st-${code.toLowerCase()}-${Date.now()}`,
+      };
 
-    persistPassports(key, {
-      ...target,
-      memories: [created, ...target.memories],
-    });
-    return created;
+      const hasCountry = target.visitedCountries.some((c) => c.countryCode.toUpperCase() === code);
+      const nextCountries = hasCountry
+        ? target.visitedCountries
+        : [
+            ...target.visitedCountries,
+            {
+              countryCode: code,
+              status: "visited" as const,
+              visitYear: stamp.yearOnly ?? new Date().getFullYear(),
+            },
+          ];
+
+      const next = {
+        ...target,
+        visitedCountries: nextCountries,
+        stamps: [created, ...target.stamps],
+      };
+      return { next, value: created };
+    }, false, false);
   };
 
-  const addFlightLegs = (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => {
+  const addMemory = (username: string, memory: Omit<Memory, "id" | "serialNumber">): Promise<Memory | null> => {
     const key = username.toLowerCase().replace(/^@/, "");
-    const target = ensureMutable(key);
-    return persistPassports(key, {
-      ...target,
-      legs: [...legs, ...target.legs.map((leg) => updates?.get(leg) ?? leg)],
-    });
-  };
+    return mutatePassport(key, (previous, userId) => {
+      const target = previous!;
+      const maxSerial = target.memories.reduce((max, m) => Math.max(max, m.serialNumber), 0);
+      const created: Memory = {
+        ...memory,
+        id: userId ? crypto.randomUUID() : `mem-${Date.now()}`,
+        serialNumber: maxSerial + 1,
+      };
 
-  const updateProfileSettings = (username: string, patch: Partial<Profile>) => {
-    const key = username.toLowerCase().replace(/^@/, "");
-    const target = ensureMutable(key);
-    persistPassports(key, {
-      ...target,
-      profile: { ...target.profile, ...patch },
+      const next = {
+        ...target,
+        memories: [created, ...target.memories],
+      };
+      return { next, value: created };
     });
   };
 
-  const toggleItemHidden = (username: string, kind: "stamp" | "memory" | "leg", id: string) => {
+  const addFlightLegs = async (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => {
     const key = username.toLowerCase().replace(/^@/, "");
-    const target = ensureMutable(key);
-    const next = { ...target };
-    if (kind === "stamp") {
-      next.stamps = target.stamps.map((s) => (s.id === id ? { ...s, isHidden: !s.isHidden } : s));
-    } else if (kind === "memory") {
-      next.memories = target.memories.map((m) => (m.id === id ? { ...m, isHidden: !m.isHidden } : m));
-    } else {
-      next.legs = target.legs.map((l) => (l.id === id ? { ...l, isHidden: !l.isHidden } : l));
-    }
-    persistPassports(key, next);
+    return Boolean(await mutatePassport(key, (previous, userId) => {
+      const target = previous!;
+      const added = userId ? legs.map((leg) => ({ ...leg, id: crypto.randomUUID() })) : legs;
+      return {
+        next: { ...target, legs: [...added, ...target.legs.map((leg) => updates?.get(leg) ?? leg)] },
+        value: true,
+      };
+    }));
+  };
+
+  const updateProfileSettings = async (username: string, patch: Partial<Profile>) => {
+    const key = username.toLowerCase().replace(/^@/, "");
+    return Boolean(await mutatePassport(key, (previous) => ({
+      next: { ...previous!, profile: { ...previous!.profile, ...patch } }, value: true,
+    })));
+  };
+
+  const toggleItemHidden = async (username: string, kind: "stamp" | "memory" | "leg", id: string) => {
+    const key = username.toLowerCase().replace(/^@/, "");
+    return Boolean(await mutatePassport(key, (previous) => {
+      const target = previous!;
+      const next = { ...target };
+      if (kind === "stamp") {
+        next.stamps = target.stamps.map((s) => (s.id === id ? { ...s, isHidden: !s.isHidden } : s));
+      } else if (kind === "memory") {
+        next.memories = target.memories.map((m) => (m.id === id ? { ...m, isHidden: !m.isHidden } : m));
+      } else {
+        next.legs = target.legs.map((l) => (l.id === id ? { ...l, isHidden: !l.isHidden } : l));
+      }
+      return { next, value: true };
+    }));
   };
 
   const activePassport = activeUsername ? getPassport(activeUsername) : null;
@@ -338,6 +506,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     <PassportContext.Provider
       value={{
         ready,
+        accountEnabled,
+        signedIn,
+        accountLoadFailed,
         activeUsername,
         activePassport,
         allProfiles,
@@ -347,8 +518,10 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         setThemeMode,
         toggleTheme,
         getPassport,
+        localPassportHandle: localPassport?.profile.username ?? null,
+        dismissLocalPassport,
+        importBrowserPassport,
         createOrUpdateUserPassport,
-        setActiveUsername,
         toggleVisitedCountry,
         addVisitedCountries,
         addStamp,
