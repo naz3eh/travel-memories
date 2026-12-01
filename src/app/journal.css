@@ -23,6 +23,11 @@
 .journal-globe-poster img { width:100%; height:auto; }
 .journal-globe-live { position:absolute; inset:0; }
 .journal-globe-control { position:absolute; right:20%; bottom:4%; z-index:3; min-height:44px; padding:8px 13px; background:var(--paper); color:var(--ink); border:1px solid var(--rule); border-radius:30px; font-size:10px; }
+@media(max-width:359px) {
+  .site-header-row { padding-inline:12px; gap:8px; }
+  .site-header-row .wordmark { font-size:18px; }
+  .site-header-row .time-pill { padding-inline:9px; gap:5px; }
+}
 .journal-globe-live .travel-globe > div { height:100% !important; }
 .journal-globe-live .travel-globe { height:100%; }
 .journal-passport-peek { position:absolute; left:0; bottom:3%; display:flex; gap:12px; align-items:center; padding:19px; width:305px; max-width:84%; border:1px solid #fff6e7a8; border-radius:15px; color:#34404d; background:#f9dab9d6; backdrop-filter:blur(14px); transform:rotate(-5deg); box-shadow:0 12px 28px #5f493128,inset 0 1px #fff5e4; z-index:4; }
