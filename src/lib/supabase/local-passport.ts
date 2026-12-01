@@ -5,6 +5,12 @@ import { loadOwnedPassport } from "./passports";
 
 export const STORAGE_KEY = "tm_user_passports_v1";
 export const ACTIVE_USER_KEY = "tm_active_username_v1";
+export const ACCOUNT_HANDLE_PATTERN = "[a-z0-9_]{2,30}";
+const accountHandle = new RegExp(`^${ACCOUNT_HANDLE_PATTERN}$`);
+
+export function isAccountPassportHandle(handle: string): boolean {
+  return accountHandle.test(handle) && !Object.hasOwn(DEMO_PROFILES, handle);
+}
 
 function readLocalPassport(openStorage: () => Pick<Storage, "getItem">): TravellerPassportData | null {
   try {
@@ -33,10 +39,11 @@ export async function loadPassportSetup(
   return { existing, local: existing || !isCurrent() ? null : readLocalPassport(openStorage) };
 }
 
-export function prepareLocalPassport(source: TravellerPassportData, userId: string): TravellerPassportData {
+export function prepareLocalPassport(source: TravellerPassportData, userId: string, handle: string): TravellerPassportData {
+  if (!isAccountPassportHandle(handle)) throw new Error("Choose a valid account passport handle.");
   return {
     ...source,
-    profile: { ...source.profile, id: userId, visibility: "private" },
+    profile: { ...source.profile, id: userId, username: handle, visibility: "private" },
     stamps: source.stamps.map((stamp) => ({ ...stamp, id: crypto.randomUUID(), inkVerified: false })),
     memories: source.memories.map((memory) => ({ ...memory, id: crypto.randomUUID() })),
     legs: source.legs.map((leg) => ({ ...leg, id: crypto.randomUUID(), journeyId: undefined })),

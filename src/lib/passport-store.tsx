@@ -3,7 +3,9 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DEMO_PROFILES, DEMO_SAM_DATA } from "@/lib/demo-data";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { ACTIVE_USER_KEY, loadPassportSetup, prepareLocalPassport, STORAGE_KEY } from "@/lib/supabase/local-passport";
+import {
+  ACTIVE_USER_KEY, isAccountPassportHandle, loadPassportSetup, prepareLocalPassport, STORAGE_KEY,
+} from "@/lib/supabase/local-passport";
 import { savePassportChanges } from "@/lib/supabase/passports";
 import type {
   JourneyLeg,
@@ -32,7 +34,7 @@ interface PassportContextValue {
   getPassport: (username: string) => TravellerPassportData | null;
   localPassportHandle: string | null;
   dismissLocalPassport: () => void;
-  importBrowserPassport: () => Promise<TravellerPassportData | null>;
+  importBrowserPassport: (handle: string) => Promise<TravellerPassportData | null>;
   createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }) => Promise<TravellerPassportData | null>;
   toggleVisitedCountry: (username: string, countryCode: string, year?: number) => Promise<boolean>;
   addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => Promise<boolean>;
@@ -293,11 +295,11 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     setStorageError(null);
   };
 
-  const importBrowserPassport = async () => {
-    if (!accountEnabled || !localPassport || ownerPassport.current) return null;
-    const imported = await mutatePassport(localPassport.profile.username, (previous, userId) => {
+  const importBrowserPassport = async (handle: string) => {
+    if (!accountEnabled || !localPassport || ownerPassport.current || !isAccountPassportHandle(handle)) return null;
+    const imported = await mutatePassport(handle, (previous, userId) => {
       if (previous || !userId) throw new Error("Only a new account can import a local passport.");
-      const passport = prepareLocalPassport(localPassport, userId);
+      const passport = prepareLocalPassport(localPassport, userId, handle);
       return { next: passport, value: passport };
     }, true);
     if (imported) {

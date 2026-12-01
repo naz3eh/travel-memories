@@ -2,7 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_SAM_DATA } from "@/lib/demo-data";
 import type { TravellerPassportData } from "@/lib/types";
-import { ACTIVE_USER_KEY, loadPassportSetup, prepareLocalPassport, STORAGE_KEY } from "./local-passport";
+import {
+  ACTIVE_USER_KEY, isAccountPassportHandle, loadPassportSetup, prepareLocalPassport, STORAGE_KEY,
+} from "./local-passport";
 import { loadOwnedPassport, savePassportChanges } from "./passports";
 
 vi.mock("./passports", () => ({
@@ -45,7 +47,7 @@ describe("local passport import", () => {
   });
 
   it("prepares a private account copy with fresh IDs without mutating the source", () => {
-    expect(prepareLocalPassport(local, userId)).toEqual(expect.objectContaining({
+    expect(prepareLocalPassport(local, userId, local.profile.username)).toEqual(expect.objectContaining({
       profile: expect.objectContaining({ id: userId, username: "local_traveller", visibility: "private" }),
       stamps: [expect.objectContaining({
         id: expect.stringMatching(/^[\da-f-]{36}$/), redactedImageUrl: local.stamps[0].redactedImageUrl,
@@ -54,6 +56,17 @@ describe("local passport import", () => {
     expect(local.profile.id).toBe("user-local_traveller");
     expect(local.stamps[0].id).toBe("local-stamp");
   });
+
+  it.each(["x", "bad-handle", "Uppercase", "handle with spaces", "name\n", "a".repeat(31), "demo"])(
+    "rejects an unusable handle (%j) and accepts a replacement without changing the local passport",
+    (handle) => {
+      const legacy = { ...local, profile: { ...local.profile, username: handle } };
+      expect(isAccountPassportHandle(handle)).toBe(false);
+      expect(() => prepareLocalPassport(legacy, userId, handle)).toThrow("Choose a valid account passport handle.");
+      expect(prepareLocalPassport(legacy, userId, "new_handle_2").profile.username).toBe("new_handle_2");
+      expect(legacy.profile.username).toBe(handle);
+    },
+  );
 
   it("never reads browser data if the account has a passport or the auth transition is stale", async () => {
     const storage = vi.fn(() => ({ getItem: () => null }));

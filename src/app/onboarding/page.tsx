@@ -9,6 +9,7 @@ import { DEMO_PROFILES } from "@/lib/demo-data";
 import { usePassports } from "@/lib/passport-store";
 import { generateOriginalStampSvg } from "@/lib/generated-stamps";
 import { isPassportHandle, PASSPORT_HANDLE_PATTERN } from "@/lib/share-card";
+import { ACCOUNT_HANDLE_PATTERN, isAccountPassportHandle } from "@/lib/supabase/local-passport";
 import type { Profile } from "@/lib/types";
 
 export default function OnboardingPage() {
@@ -25,6 +26,8 @@ export default function OnboardingPage() {
   const [homeCountry, setHomeCountry] = useState("");
   const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
   const [formError, setFormError] = useState("");
+  const [importHandle, setImportHandle] = useState<string | null>(null);
+  const [importHandleError, setImportHandleError] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [savedNewProfile, setSavedNewProfile] = useState(false);
   const [savingCountry, setSavingCountry] = useState(false);
@@ -55,6 +58,8 @@ export default function OnboardingPage() {
       setHomeCountry("");
       setCoverColor("navy");
       setFormError("");
+      setImportHandle(null);
+      setImportHandleError("");
       setLastStamp(null);
     }
     wasSignedIn.current = signedIn;
@@ -104,11 +109,20 @@ export default function OnboardingPage() {
     }
   };
 
-  const handleImport = async () => {
-    if (savingProfile) return;
+  const handleImport = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (savingProfile || !localPassportHandle) return;
+    const handle = importHandle ?? localPassportHandle;
+    if (!isAccountPassportHandle(handle)) {
+      setImportHandle("");
+      setImportHandleError("Choose a handle with 2–30 lowercase letters, numbers, or underscores that isn’t used by an example passport.");
+      return;
+    }
+    setImportHandleError("");
     setSavingProfile(true);
     try {
-      await importBrowserPassport();
+      const imported = await importBrowserPassport(handle);
+      if (!imported) setImportHandle(handle);
     } finally {
       setSavingProfile(false);
     }
@@ -161,29 +175,62 @@ export default function OnboardingPage() {
     return <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10"><PassportAccountForm /></main>;
   }
   if (localPassportHandle && !activeUsername) {
+    const needsHandle = importHandle !== null || !isAccountPassportHandle(localPassportHandle);
     return (
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
         <section className="mx-auto max-w-xl rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
           <h1 className="font-display text-3xl text-[var(--ink)]">A passport is saved in this browser</h1>
           <p className="mt-2 text-sm text-[var(--ink-soft)]">Only bring it into your account if it belongs to you.</p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled={savingProfile}
-              onClick={handleImport}
-              className="rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-45"
-            >
-              {savingProfile ? "Importing passport…" : "Bring this browser's passport into your account"}
-            </button>
-            <button
-              type="button"
-              disabled={savingProfile}
-              onClick={dismissLocalPassport}
-              className="rounded-full border border-[var(--line)] px-5 py-3 text-sm font-semibold text-[var(--ink)] disabled:opacity-45"
-            >
-              Start fresh
-            </button>
-          </div>
+          <form onSubmit={handleImport} className="mt-6 space-y-4">
+            {needsHandle ? (
+              <div>
+                <label htmlFor="import-passport-handle" className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                  Choose a passport handle
+                </label>
+                <input
+                  id="import-passport-handle"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={30}
+                  pattern={ACCOUNT_HANDLE_PATTERN}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  disabled={savingProfile}
+                  value={importHandle ?? ""}
+                  onChange={(event) => {
+                    setImportHandle(event.target.value);
+                    setImportHandleError("");
+                  }}
+                  aria-describedby="import-passport-handle-hint"
+                  aria-invalid={Boolean(importHandleError)}
+                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2.5 text-base text-[var(--ink)]"
+                />
+                <p id="import-passport-handle-hint" className="mt-1 text-sm text-[var(--ink-soft)]">
+                  Use 2–30 lowercase letters, numbers, or underscores.
+                </p>
+                {importHandleError ? <p role="alert" className="mt-1 text-sm text-[var(--coral-deep)]">{importHandleError}</p> : null}
+              </div>
+            ) : null}
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-45"
+              >
+                {savingProfile ? "Importing passport…" : "Bring this browser's passport into your account"}
+              </button>
+              <button
+                type="button"
+                disabled={savingProfile}
+                onClick={dismissLocalPassport}
+                className="rounded-full border border-[var(--line)] px-5 py-3 text-sm font-semibold text-[var(--ink)] disabled:opacity-45"
+              >
+                Start fresh
+              </button>
+            </div>
+          </form>
         </section>
       </main>
     );
