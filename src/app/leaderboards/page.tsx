@@ -89,7 +89,7 @@ export default function LeaderboardsPage() {
             <li
               key={entry.username}
               className={`flex items-center gap-4 rounded-xl border-b border-[var(--rule)] px-4 py-5 sm:gap-[22px] sm:px-6 ${
-                entry.isCurrentUser ? "border-transparent bg-[var(--apricot)]" : ""
+                entry.isCurrentUser ? "leaderboard-current border-transparent bg-[var(--apricot)]" : ""
               }`}
             >
               <span className="font-mono-code w-5 text-xs text-[var(--ink-soft)]">

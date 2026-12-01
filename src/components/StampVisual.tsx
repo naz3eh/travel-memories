@@ -59,15 +59,8 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false, appear
           className="h-full w-full object-contain"
         />
         {stamp.kind === "real" ? (
-          <span
-            className="font-mono-code absolute right-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[9px] uppercase tracking-[0.08em]"
-            style={{
-              backgroundColor: stamp.inkVerified ? "var(--ink)" : "var(--coral)",
-              color: "#FCF8F2",
-            }}
-          >
-            {stamp.inkVerified ? "Verified ink" : "Real ink"}
-          </span>
+          stamp.inkVerified ? <span className="absolute right-2 top-2 text-[var(--ink)]" role="img" aria-label="Verified real ink" title="Verified real ink"><Check size={15} aria-hidden="true" /></span>
+            : <span className="font-mono-code absolute right-2 top-2 text-[9px] text-[var(--ink-soft)]">Real ink</span>
         ) : (
           <span className="font-mono-code absolute right-1.5 top-1.5 rounded-full bg-[var(--paper-warm)] px-1.5 py-0.5 text-[9px] uppercase tracking-[0.08em] text-[var(--ink-soft)] border border-[var(--line)]">
             Illustrated

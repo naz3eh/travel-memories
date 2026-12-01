@@ -146,6 +146,8 @@ button, a, input, select { -webkit-tap-highlight-color:transparent; }
 .passport-inked-image { width:100%; aspect-ratio:1; object-fit:contain; }
 .passport-ink-mark { position:absolute; bottom:9%; right:7%; color:var(--ink-soft); }
 .passport-ink-caption { display:block; margin-top:2px; text-align:center; font:8px var(--font-mono); letter-spacing:.08em; color:var(--ink-soft); }
+.leaderboard-current { --ink-soft:#4f5360; }
+[data-theme=night] .leaderboard-current { --ink-soft:#c0cbd1; }
 .theme-night { display:none; }
 [data-theme="night"] .theme-day { display:none; }
 [data-theme="night"] .theme-night { display:block; }
