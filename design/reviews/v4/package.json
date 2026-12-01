@@ -1,0 +1,7 @@
+{
+  "name": "travel-memories-v4-mood-review",
+  "private": true,
+  "type": "module",
+  "scripts": {"build": "node build.mjs", "start": "python3 serve.py"},
+  "devDependencies": {"d3-geo": "3.1.1", "topojson-client": "3.1.0", "playwright-core": "1.56.1"}
+}

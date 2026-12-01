@@ -1,3 +1,9 @@
+## V4 — golden-hour mood frames (design approval pending)
+
+The isolated `design/reviews/v4` review explores a paper-sky hero, original painted Natural Earth atlas, tactile passport showcase and current-live-site before/after in day/night, with desktop/mobile frames. Existing header branding/navigation, real ink and class/score semantics are kept. Teardown, source licences, original texture recipe and tradeoffs are in `DESIGN.md`, `ASSETS.md` and the V4 decisions file. No paid requests; total asset spend remains $0. V1–V3 and production `src/` are untouched.
+
+The atlas is intentionally a static material/fallback study, not the production three.js implementation. Figma stays on free Starter with no existing page edited. **Wait for Nazeeh’s mood-frame approval before production UI implementation; a later working-preview approval is separately required before shipping.** Production Lighthouse ≥90, a full two-theme AA audit and device/browser performance checks belong to that later preview, not this mood-frame handoff.
+
 ## Phase 2 — MVP engineering
 
 - **Foundation (PR #3, merged):** Next.js 15 App Router, TypeScript, Tailwind CSS v4, multi-modal Postgres/Supabase migration (`journeys` + `journey_legs` with `mode` column, privacy-safe `get_passport_by_username` RPC, private storage buckets with owner RLS, `ink_verified` guard trigger), ISO countries with `rarity_2019_v1`, airport Haversine lookup, Traveller Score/Class engine, Flighty/OpenFlights/myFR24 CSV importers + OpenFlights exporter, pixel-baked stamp redaction/EXIF-stripping pipeline, and 21 passing Vitest unit tests.

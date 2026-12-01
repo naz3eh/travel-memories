@@ -1,5 +1,18 @@
 # Travel Memories — asset ledger
 
+## V4 golden-hour mood review — 1 December 2026
+
+| Asset | Source / licence | Treatment |
+|---|---|---|
+| `design/reviews/v4/assets/crinkle.webp` | Original deterministic Python/NumPy/Pillow material, seed 41; no outside artwork | Seamless 380px WebP, about 3KB; low-opacity surface tile and embedded atlas material. Generator included. |
+| `globe-day.svg`, `globe-night.svg` | Existing `design/reviews/v2/assets/world.json`, world-atlas/Natural Earth public-domain map data; world-atlas ISC; d3-geo ISC, topojson-client ISC | New original orthographic projection, ochre land, muted ocean, paper material and soft light. SVG/static fallback study only; no NASA imagery in V4. Routes join projected Lisbon/Marrakesh/Istanbul/Mumbai dots. |
+| Clouds, hills, crescent, night stars, passport material | Original SVG/CSS geometry | Independently authored collage shapes; no Golden Hour assets reused. |
+| Wordmark/fonts, passport stamps and Kyoto photo | Existing approved self-hosted `public/` assets; licences and existing photo attribution caveats above/below remain unchanged | Reused for this design study only. Fictional sample journal; real ink explicitly labelled. No new official marks. |
+| Before/after WebPs | Browser captures of our current live site and original V4 review, 1 December 2026 | Compressed review comparisons, not stock assets; no user-provided passport or personal data. |
+| Golden Hour App Store screenshots / supplied launch post | Luke Cassady-Dorion; [App Store](https://apps.apple.com/us/app/golden-hour-catch-the-light/id6840033536), [launch post](https://x.com/spaceagente/status/2127566785679601993) | Inspected for palette, texture, hierarchy and layering only; reference screenshots are not distributed in this repo, embedded in the product, or copied as artwork. |
+
+**V4 paid generations: 0. V4 spend: $0. Cumulative Higgsfield spend: $0 of $8 cap.** No credit top-up, paid API, subscription, domain or other purchase. No publicly published launch content. Native Figma edits are not claimed; Starter limits respected.
+
 V3 sources, font/library licences, NASA texture provenance, privacy-safe stamp crops and the unchanged **$0** generation ledger are in the [V3 asset ledger](design/reviews/v3/docs/ASSETS.md). The records below preserve the V1/V2 history.
 
 Phase 1 design study only. Currency: USD. Entire-project Higgsfield hard cap: **$8**; target **≤ $5**. Stamp workstream reports **$0** paid generations.
