@@ -21,7 +21,11 @@
 
 /* Approved V4 direction: relief, torn layers and the same controls in both skies. */
 body:after{background-size:900px;mix-blend-mode:soft-light;opacity:.52}
-[data-time=night] body:after{mix-blend-mode:soft-light;opacity:.62}
+[data-time=night] body:after{mix-blend-mode:soft-light;opacity:.37}
+.celestial{display:none}[data-time=night] .celestial{display:block}
+@media(max-width:479px){.stamp-postage{display:none}}
+@media(max-width:639px){.time-toggle #time-label{display:none}}
+@media(max-width:359px){.site-header{padding-inline:3%}.site-header>.wordmark{font-size:17px}.header-actions .button.compact{padding-inline:8px}}
 .book-page{background-image:none}
 .passport-book:after{mix-blend-mode:soft-light;opacity:.4;background-size:600px}
 .time-toggle #time-label{display:inline;font:11px Manrope,sans-serif}

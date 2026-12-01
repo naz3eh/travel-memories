@@ -96,13 +96,23 @@ body {
 }
 
 body::after { content:""; pointer-events:none; position:fixed; inset:0; z-index:60; background:url('/assets/v4/crinkle.webp') repeat; background-size:900px; mix-blend-mode:soft-light; opacity:.52; }
-[data-theme="night"] body::after { opacity:.62; }
+[data-theme="night"] body::after { opacity:.37; }
 .site-header { background:color-mix(in srgb,var(--paper) 92%,transparent); }
 .site-header .wordmark { white-space:nowrap; flex-shrink:0; }
-/* Unlayered journal button styles override Tailwind's layered hidden utility;
-   this explicit header rule keeps the secondary CTA off narrow phones. */
-.site-header .site-header-signup { display:none; }
-@media(min-width:640px) { .site-header .site-header-signup { display:inline-flex; } }
+.site-header .site-header-signup { display:inline-flex; background:var(--coral); color:#fff4e7; }
+@media(max-width:639px) {
+  .site-header-row { padding-inline:12px; gap:8px; }
+  .site-header-row .wordmark { font-size:19px; }
+  .site-header-actions { gap:4px; flex-shrink:0; }
+  .site-header .site-header-signup { min-width:0; max-width:76px; padding-inline:12px; }
+  .site-header .time-pill { width:44px; min-width:44px; padding:0; flex-shrink:0; }
+  .site-header .time-pill > span { display:none; }
+}
+@media(max-width:359px) {
+  .site-header-row { padding-inline:8px; gap:6px; }
+  .site-header-row .wordmark { font-size:17px; }
+  .site-header .site-header-signup { max-width:62px; padding-inline:10px; font-size:11px; }
+}
 .landing-header { background:color-mix(in srgb,#bcced1 92%,transparent); }
 [data-theme="night"] .landing-header { background:color-mix(in srgb,#17263e 94%,transparent); }
 .time-pill { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; min-width:82px; padding:8px 12px; border:1px solid var(--rule); border-radius:40px; color:var(--ink); font-size:12px; background:color-mix(in srgb,var(--paper) 35%,transparent); }

@@ -78,7 +78,7 @@ export function SiteHeader() {
         </div>
 
         {/* Mobile actions: compact single-line Sign up pill + accessible menu toggle */}
-        <div className="flex items-center gap-2 xl:hidden">
+        <div className="site-header-actions flex items-center gap-2 xl:hidden">
           {showCta ? <Link
             href={ctaHref}
             className="site-header-signup journal-button compact"
