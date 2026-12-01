@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { prefersStaticGlobe } from "@/lib/globe-preferences";
 import { getCountryByCode } from "@/lib/countries";
 import type { JourneyLeg, VisitedCountry } from "@/lib/types";
@@ -25,6 +25,11 @@ export function ProfileGlobe({ visitedCountries, legs }: { visitedCountries: Vis
   const visitedCodes = [...new Set(visitedCountries.filter(country => country.status === "visited").map(country => country.countryCode.toUpperCase()))];
   const [live, setLive] = useState(false);
   const [canExplore, setCanExplore] = useState(false);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const focusInteractiveGlobe = useCallback((control: HTMLDivElement) => {
+    // Do not steal focus if the visitor moved on while the chunk was loading.
+    if (document.activeElement === frameRef.current) control.focus();
+  }, []);
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const device = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
@@ -39,9 +44,10 @@ export function ProfileGlobe({ visitedCountries, legs }: { visitedCountries: Vis
     return () => motion.removeEventListener("change", update);
   }, []);
 
-  return <div><div className="relative min-h-[380px]">
-    {live ? <LiveGlobe visitedCountries={visitedCountries} legs={legs} height={380} /> : <GlobePoster />}
-    {!live && canExplore ? <button type="button" onClick={() => setLive(true)}
+  return <div><div ref={frameRef} role="group" aria-label="Globe viewer" tabIndex={-1}
+    className="relative min-h-[380px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]">
+    {live ? <LiveGlobe visitedCountries={visitedCountries} legs={legs} height={380} onInteractiveReady={focusInteractiveGlobe} /> : <GlobePoster />}
+    {!live && canExplore ? <button type="button" onClick={() => { frameRef.current?.focus(); setLive(true); }}
       className="absolute bottom-3 left-1/2 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--rule)] bg-[var(--paper)] px-4 text-sm text-[var(--ink)]">
       Explore globe ↗
     </button> : null}

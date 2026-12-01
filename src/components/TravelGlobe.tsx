@@ -14,6 +14,7 @@ interface TravelGlobeProps {
   height?: number;
   interactive?: boolean;
   onSelectCountry?: (code: string) => void;
+  onInteractiveReady?: (control: HTMLDivElement) => void;
   variant?: "card" | "hero";
 }
 
@@ -47,6 +48,7 @@ export function TravelGlobe({
   height = 420,
   interactive = true,
   onSelectCountry,
+  onInteractiveReady,
   variant = "card",
 }: TravelGlobeProps) {
   const { themeMode } = usePassports();
@@ -371,6 +373,7 @@ export function TravelGlobe({
       updateVisibilityAndRender();
     };
     let raf = window.requestAnimationFrame(animate);
+    if (interactive) onInteractiveReady?.(container);
 
     return () => {
       window.cancelAnimationFrame(raf);
@@ -404,7 +407,7 @@ export function TravelGlobe({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry, themeMode, variant]);
+  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry, onInteractiveReady, themeMode, variant]);
 
   return (
     <section aria-label="Travel globe" className={`travel-globe ${variant === "hero" ? "is-hero" : ""}`}>
