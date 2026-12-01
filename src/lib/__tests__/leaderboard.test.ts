@@ -5,6 +5,15 @@ import { calculateTravellerScore } from "../scoring";
 import { COUNTRIES } from "../countries";
 
 describe("rankLeaderboard", () => {
+  it.each(["constructor", "__proto__"])("ranks a valid %s handle without mistaking the object prototype for a passport", username => {
+    const entry = { ...DEMO_LEADERBOARD.Global[0], username };
+    expect(rankLeaderboard([entry], {}, "all")[0]).toMatchObject({ username, score: entry.scoreAllTime });
+    const data = { ...DEMO_PROFILES.demo, profile: { ...DEMO_PROFILES.demo.profile,
+      username, isDemo: false, leaderboardConsentVersion: 1, displayName: "Actual owner" } };
+    expect(rankLeaderboard([entry], { [username]: data }, "all")[0]).toMatchObject({
+      username, displayName: "Actual owner", score: calculateTravellerScore(data).total,
+    });
+  });
   it("uses the live score for profiles in the store so it matches compare and share cards", () => {
     const ranked = rankLeaderboard(DEMO_LEADERBOARD.Global, DEMO_PROFILES, "all");
     const sam = ranked.find((e) => e.username === "demo")!;

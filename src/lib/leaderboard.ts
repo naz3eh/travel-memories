@@ -57,6 +57,7 @@ export function rankLeaderboard(
   timeframe: LeaderboardTimeframe,
   activeUsername?: string | null,
 ): (LeaderboardEntry & { score: number })[] {
+  const profilesByUsername = new Map(Object.entries(profiles));
   const combined = new Map(entries.map(entry => [entry.username, entry]));
   for (const data of Object.values(profiles)) {
     if (!data.profile.isDemo && data.profile.visibility === "public" && data.profile.leaderboardOptIn && data.profile.leaderboardConsentVersion === 1) {
@@ -64,12 +65,13 @@ export function rankLeaderboard(
     }
   }
   return [...combined.values()]
-    .filter((entry) => !profiles[entry.username] || (
-      profiles[entry.username].profile.visibility === "public" && profiles[entry.username].profile.leaderboardOptIn &&
-      (profiles[entry.username].profile.isDemo || profiles[entry.username].profile.leaderboardConsentVersion === 1)
-    ))
+    .filter((entry) => {
+      const profile = profilesByUsername.get(entry.username)?.profile;
+      return !profile || (profile.visibility === "public" && profile.leaderboardOptIn &&
+        (profile.isDemo || profile.leaderboardConsentVersion === 1));
+    })
     .map((entry) => {
-      const data = profiles[entry.username];
+      const data = profilesByUsername.get(entry.username);
       const merged = data ? { ...entry, ...passportLeaderboardEntry(data) } : entry;
       return {
         ...merged,
