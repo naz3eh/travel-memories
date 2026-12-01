@@ -127,10 +127,13 @@ button, a, input, select { -webkit-tap-highlight-color:transparent; }
 .passport-visa-page {
   --paper:#f3e8d5; --ink:#26374a; --muted:#53606b; --ink-soft:var(--muted);
   --rule:#27374b30; --line:var(--rule);
+  isolation:isolate;
 }
 [data-theme=night] .passport-visa-page { --paper:#c3cccb; --muted:#39495c; }
 .passport-ink-layout { position:relative; flex:1; min-height:520px; margin:12px 0; }
-.passport-ink-position { position:absolute; width:64%; max-width:210px; }
+/* Blend the rotated group: image-only blending is isolated by its transform,
+   allowing opaque scan paper to erase a neighbouring ink impression. */
+.passport-ink-position { position:absolute; width:64%; max-width:210px; mix-blend-mode:multiply; }
 .passport-ink-position-0 { left:3%; top:1%; transform:rotate(-8deg); }
 .passport-ink-position-1 { right:2%; top:14%; transform:rotate(6deg); }
 .passport-ink-position-2 { left:0; top:42%; transform:rotate(4deg); }
@@ -140,7 +143,7 @@ button, a, input, select { -webkit-tap-highlight-color:transparent; }
 .passport-ink-layout-0 .passport-ink-position-2 { left:5%; top:43%; transform:rotate(-4deg); }
 .passport-ink-layout-0 .passport-ink-position-3 { right:1%; transform:rotate(8deg); }
 .passport-inked-stamp { position:relative; }
-.passport-inked-image { width:100%; aspect-ratio:1; object-fit:contain; mix-blend-mode:multiply; }
+.passport-inked-image { width:100%; aspect-ratio:1; object-fit:contain; }
 .passport-ink-mark { position:absolute; bottom:9%; right:7%; color:var(--ink-soft); }
 .passport-ink-caption { display:block; margin-top:2px; text-align:center; font:8px var(--font-mono); letter-spacing:.08em; color:var(--ink-soft); }
 .theme-night { display:none; }
