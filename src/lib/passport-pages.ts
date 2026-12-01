@@ -12,17 +12,41 @@ export function buildPassportStampPages(stamps: Stamp[]): Stamp[][] {
   const pages: Stamp[][] = [];
   let page: Stamp[] = [];
   const date = (stamp: Stamp) => stamp.stampedDate ?? `${stamp.yearOnly ?? 9999}-01-01`;
-  const directionOrder = { entry: 0, both: 1, exit: 2 };
   for (const group of countries.values()) {
-    group.sort((a, b) => date(a).localeCompare(date(b)) || directionOrder[a.direction] - directionOrder[b.direction]);
-    const pending: Stamp[] = [];
-    const units: Stamp[][] = [];
+    group.sort((a, b) => date(a).localeCompare(date(b)));
+    const days = new Map<string, Stamp[]>();
     for (const stamp of group) {
-      if (stamp.direction === "entry") pending.push(stamp);
-      else if (stamp.direction === "exit" && pending.length) units.push([pending.pop()!, stamp]);
-      else units.push([stamp]);
+      const day = days.get(date(stamp)) ?? [];
+      day.push(stamp);
+      days.set(date(stamp), day);
     }
-    units.push(...pending.map(stamp => [stamp]));
+    let pending: Stamp | undefined;
+    const units: Stamp[][] = [];
+    for (const day of days.values()) {
+      const entries = day.filter(stamp => stamp.direction === "entry");
+      const exits = day.filter(stamp => stamp.direction === "exit");
+      const complete = day.filter(stamp => stamp.direction === "both");
+      // A complete visit is a boundary, not a bridge between unmatched records.
+      if (complete.length) {
+        if (pending) units.push([pending]);
+        pending = undefined;
+        units.push(...complete.map(stamp => [stamp]));
+      }
+      // Close an earlier visit before considering today's re-entry. Upload order
+      // alone cannot tell an arrival from a return on the same calendar date.
+      if (pending && exits.length) {
+        units.push([pending, exits.shift()!]);
+        pending = undefined;
+      }
+      for (const entry of entries) {
+        if (pending) units.push([pending]);
+        pending = undefined;
+        if (exits.length) units.push([entry, exits.shift()!]);
+        else pending = entry;
+      }
+      units.push(...exits.map(stamp => [stamp]));
+    }
+    if (pending) units.push([pending]);
     units.sort((a, b) => date(a[0]).localeCompare(date(b[0])));
     for (const unit of units) {
       if (page.length + unit.length > 4) {

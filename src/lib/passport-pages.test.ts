@@ -52,6 +52,27 @@ describe("passport stamp grouping", () => {
     expect(repeated.map(page => page.length)).toEqual([3, 4]);
     expect(repeated[1].map(s => s.direction)).toEqual(["entry", "exit", "entry", "exit"]);
   });
+
+  it("closes the previous visit before a same-day return starts the next visit", () => {
+    const prefix = [stamp("a", "PT", "both", "2024-01-01"), stamp("b", "NP", "both", "2024-02-01")];
+    const visits = [
+      stamp("second-exit", "JP", "exit", "2025-04-15"), stamp("second-entry", "JP", "entry", "2025-04-10"),
+      stamp("first-exit", "JP", "exit", "2025-04-10"), stamp("first-entry", "JP", "entry", "2025-04-01"),
+    ];
+    expect(buildPassportStampPages([...prefix, ...visits]).map(page => page.map(s => s.id)))
+      .toEqual([["a", "b", "first-entry", "first-exit"], ["second-entry", "second-exit"]]);
+  });
+
+  it("does not invent a visit across an intervening entry-and-exit impression", () => {
+    const stamps = [
+      stamp("entry", "JP", "entry", "2025-04-01"), stamp("complete-visit", "JP", "both", "2025-04-10"),
+      stamp("exit", "JP", "exit", "2025-04-15"), stamp("other", "PT", "both", "2024-01-01"),
+      stamp("another", "NP", "both", "2024-02-01"),
+    ];
+    const prefix = stamps.slice(3);
+    expect(buildPassportStampPages([...prefix, ...stamps.slice(0, 3)]).map(page => page.map(s => s.id)))
+      .toEqual([["other", "another", "entry", "complete-visit"], ["exit"]]);
+  });
 });
 
 describe("passport pagination", () => {
