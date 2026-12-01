@@ -32,7 +32,8 @@ const legs = columns<JourneyLeg>([
   "id", "journeyId", "mode", "originCode", "originName", "originCountryCode", "originLat", "originLng",
   "destinationCode", "destinationName", "destinationCountryCode", "destinationLat", "destinationLng",
   "divertedToCode", "carrierCode", "carrierName", "serviceNumber", "equipment", "registration", "distanceKm",
-  "durationMin", "departureDate", "departureTime", "arrivalTime", "seat", "seatType", "cabinClass",
+  "durationMin", "departureDate", "departureTime", "scheduledDepartureTime", "arrivalDate", "arrivalTime",
+  "seat", "seatType", "cabinClass",
   "reason", "notes", "externalId", "source", "isHidden",
 ]);
 const borders = columns<TravellerPassportData["landBorders"][number]>([

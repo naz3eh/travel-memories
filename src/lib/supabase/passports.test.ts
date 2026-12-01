@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
-import type { Stamp, TravellerPassportData } from "@/lib/types";
+import type { JourneyLeg, Stamp, TravellerPassportData } from "@/lib/types";
 import { loadOwnedPassport, savePassportChanges, STAMP_BUCKET } from "./passports";
 
 const userId = "0aaa0000-0000-4000-8000-000000000001";
@@ -138,5 +138,24 @@ describe("Supabase passports", () => {
     expect(await loadOwnedPassport(mock.client, userId)).toBeNull();
     expect(mock.from).toHaveBeenCalledExactlyOnceWith("profiles");
     expect(mock.bucket).not.toHaveBeenCalled();
+  });
+
+  it("round-trips the local arrival date and scheduled departure time for imported flights", async () => {
+    const leg: JourneyLeg = {
+      id: stampId, mode: "flight", originCode: "SFO", destinationCode: "NRT", distanceKm: 8222,
+      departureDate: "2025-10-02", departureTime: "13:15", scheduledDepartureTime: "12:50",
+      arrivalDate: "2025-10-03", arrivalTime: "16:45", source: "flighty",
+    };
+    const mock = mockSupabase();
+    const previous = passport();
+    await savePassportChanges(mock.client, userId, previous, { ...previous, legs: [leg] });
+    const [, rows] = mock.upsert.mock.calls[0];
+    expect(rows).toEqual([expect.objectContaining({
+      arrival_date: "2025-10-03", scheduled_departure_time: "12:50",
+    })]);
+
+    const read = mockSupabase({ profiles: [{ id: userId }], journey_legs: rows as unknown[] });
+    const loaded = await loadOwnedPassport(read.client, userId);
+    expect(loaded?.legs[0]).toMatchObject(leg);
   });
 });
