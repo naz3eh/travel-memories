@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { prefersStaticGlobe } from "@/lib/globe-preferences";
+import { getCountryByCode } from "@/lib/countries";
 import type { JourneyLeg, VisitedCountry } from "@/lib/types";
 
 function GlobePoster() {
@@ -15,13 +16,13 @@ function GlobePoster() {
       <img src="/assets/v4/globe-base-night.webp" width="680" height="680" fetchPriority="high"
         alt="Moonlit atlas globe; your countries are listed below" className="theme-night h-full w-full object-contain" />
     </div>
-    <p className="sr-only">Your visited countries are listed in the passport below.</p>
   </section>;
 }
 const LiveGlobe = dynamic(() => import("./TravelGlobe").then(module => module.TravelGlobe), { ssr: false, loading: GlobePoster });
 
 /** Keep the painted first view stable; load three.js only for a live globe. */
 export function ProfileGlobe({ visitedCountries, legs }: { visitedCountries: VisitedCountry[]; legs: JourneyLeg[] }) {
+  const visitedCodes = [...new Set(visitedCountries.filter(country => country.status === "visited").map(country => country.countryCode.toUpperCase()))];
   const [live, setLive] = useState(false);
   const [canExplore, setCanExplore] = useState(false);
   useEffect(() => {
@@ -38,11 +39,20 @@ export function ProfileGlobe({ visitedCountries, legs }: { visitedCountries: Vis
     return () => motion.removeEventListener("change", update);
   }, []);
 
-  return <div className="relative min-h-[380px]">
+  return <div><div className="relative min-h-[380px]">
     {live ? <LiveGlobe visitedCountries={visitedCountries} legs={legs} height={380} /> : <GlobePoster />}
     {!live && canExplore ? <button type="button" onClick={() => setLive(true)}
       className="absolute bottom-3 left-1/2 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--rule)] bg-[var(--paper)] px-4 text-sm text-[var(--ink)]">
       Explore globe ↗
     </button> : null}
+  </div>
+    {!live ? <details className="mt-2 text-sm text-[var(--ink)]">
+      <summary className="w-fit cursor-pointer rounded px-2 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--coral)]">
+        {visitedCodes.length} visited countries
+      </summary>
+      {visitedCodes.length ? <ul className="ml-7 list-disc py-2">
+        {visitedCodes.map(code => <li key={code}>{getCountryByCode(code)?.name ?? code}</li>)}
+      </ul> : <p className="px-2 py-1">No countries marked visited yet.</p>}
+    </details> : null}
   </div>;
 }
