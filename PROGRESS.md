@@ -4,6 +4,8 @@ After the refined frames were sent, Nazeeh’s instruction (relayed by Product E
 
 Final craft polish: Night background relief is reduced about 40%; the stray Day disc is removed from the study (the app already renders the moon only at Night); atlas land/sea contrast is stronger and LIS/RAK have separate, opaque high-contrast paper labels. Day globe pigment is warmer without losing its embossed surface. Below 480px the Marrakesh postmark is hidden, and the approved mobile Sign up pill remains beside an icon-only theme toggle. Explore globe sits below the profile card rather than behind it.
 
+Browser follow-up: decorative postmarks do not intercept globe controls. The embedded landing class reveal omits the detailed formula panel (the full profile keeps it), so lazy hydration stays within its reserved space instead of moving the page. All six class slides and sharing remain interactive.
+
 Local unit/type/build and preserved design checks pass. Browser regression, AA sampling and Lighthouse mobile scores are pending the preview verification below. No paid assets or services; generation spend remains $0.
 
 ## V4 — approved mood-frame history

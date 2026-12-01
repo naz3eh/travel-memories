@@ -9,12 +9,14 @@ interface TravellerClassRevealProps {
   profile: Profile;
   score: ScoreBreakdown;
   onShare?: () => void;
+  showBreakdown?: boolean;
 }
 
 export function TravellerClassReveal({
   profile,
   score,
   onShare,
+  showBreakdown = true,
 }: TravellerClassRevealProps) {
   const [slide, setSlide] = useState(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -177,7 +179,7 @@ export function TravellerClassReveal({
       </section>
 
       {/* Transparent Score Formula Breakdown */}
-      <div className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6">
+      {showBreakdown ? <div className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
@@ -200,7 +202,7 @@ export function TravellerClassReveal({
           <BreakdownPill label="Borders" pts={score.bordersPoints} />
           <BreakdownPill label="Memories" pts={score.memoriesPoints} />
         </div>
-      </div>
+      </div> : null}
     </div>
   );
 }

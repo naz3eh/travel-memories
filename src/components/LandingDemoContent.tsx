@@ -12,5 +12,5 @@ export function LandingPassport() {
 export function LandingClassReveal() {
   const [shareOpen, setShareOpen] = useState(false);
   const score = calculateTravellerScore(DEMO_SAM_DATA);
-  return <><TravellerClassReveal profile={DEMO_SAM_DATA.profile} score={score} onShare={() => setShareOpen(true)} />{shareOpen ? <ShareCardModal profile={DEMO_SAM_DATA.profile} score={score} onClose={() => setShareOpen(false)} /> : null}</>;
+  return <><TravellerClassReveal profile={DEMO_SAM_DATA.profile} score={score} showBreakdown={false} onShare={() => setShareOpen(true)} />{shareOpen ? <ShareCardModal profile={DEMO_SAM_DATA.profile} score={score} onClose={() => setShareOpen(false)} /> : null}</>;
 }
