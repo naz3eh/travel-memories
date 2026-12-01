@@ -14,7 +14,9 @@ Browser follow-up: decorative postmarks do not intercept globe controls. The emb
 
 Live-globe colour parity: Day uses the same muted sand/ochre stops and middle teal as the approved poster, illuminated neutrally rather than adding a second yellow cast. Bump relief and directional shading remain; the approved poster and Night material are unchanged.
 
-Local unit/type/build and preserved design checks pass. Browser regression, AA sampling and Lighthouse mobile scores are pending the preview verification below. No paid assets or services; generation spend remains $0.
+The upload, class and rotated friend-card surfaces have bounded compositor layers to prevent Chromium scrolling tiles from exposing raw grey texture, without changing the paper, colours or shadows. This was reproduced and checked in Day/Night desktop/mobile runtime A/Bs.
+
+The 142 unit tests, type/build and preserved design checks pass. Latest hosted evidence, mobile audits and account-testing scope are maintained in [PR #18](https://github.com/naz3eh/travel-memories/pull/18). UI theme choice stays device-local (or follows the viewer's current clock); an account's palette snapshot does not silently become a manual override. No paid assets or services; generation spend remains $0. Production approval remains outstanding.
 
 ## V4 — approved mood-frame history
 
