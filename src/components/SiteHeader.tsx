@@ -81,7 +81,7 @@ export function SiteHeader() {
         <div className="flex items-center gap-2 xl:hidden">
           {showCta ? <Link
             href={ctaHref}
-            className="journal-button compact hidden sm:inline-flex"
+            className="site-header-signup journal-button compact"
           >
             <span className="max-w-[27vw] truncate">{activeUsername ? `@${activeUsername}` : "Sign up"}</span>
           </Link> : null}

@@ -22,7 +22,7 @@
 .journal-globe { position:relative; aspect-ratio:1; }
 .journal-globe-poster img { width:100%; height:auto; }
 .journal-globe-live { position:absolute; inset:0; }
-.journal-globe-control { position:absolute; right:20%; bottom:4%; z-index:3; min-height:44px; padding:8px 13px; background:var(--paper); color:var(--ink); border:1px solid var(--rule); border-radius:30px; font-size:10px; }
+.journal-globe-control { position:absolute; right:10%; top:calc(100% + 18px); z-index:3; min-height:44px; padding:8px 13px; background:var(--paper); color:var(--ink); border:1px solid var(--rule); border-radius:30px; font-size:10px; }
 @media(max-width:359px) {
   .site-header-row { padding-inline:12px; gap:8px; }
   .site-header-row .wordmark { font-size:18px; }
