@@ -39,6 +39,19 @@ describe("passport stamp grouping", () => {
       .toEqual(["first-entry", "first-exit", "second-entry", "second-exit"]);
     expect(buildPassportStampPages([])).toEqual([[]]);
   });
+
+  it("does not split same-day pairs when exits were prepended by later uploads", () => {
+    const prefix = [stamp("a", "PT", "both", "2024-01-01"), stamp("b", "NP", "both", "2024-02-01"), stamp("c", "MA", "both", "2024-03-01")];
+    const exit = stamp("exit", "JP", "exit", "2025-04-10");
+    const entry = stamp("entry", "JP", "entry", "2025-04-10");
+    expect(buildPassportStampPages([...prefix, exit, entry]).map(page => page.map(s => s.id)))
+      .toEqual([["a", "b", "c"], ["entry", "exit"]]);
+    const secondExit = { ...exit, id: "second-exit" };
+    const secondEntry = { ...entry, id: "second-entry" };
+    const repeated = buildPassportStampPages([...prefix, secondExit, secondEntry, exit, entry]);
+    expect(repeated.map(page => page.length)).toEqual([3, 4]);
+    expect(repeated[1].map(s => s.direction)).toEqual(["entry", "exit", "entry", "exit"]);
+  });
 });
 
 describe("passport pagination", () => {

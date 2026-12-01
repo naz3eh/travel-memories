@@ -12,11 +12,19 @@ export function buildPassportStampPages(stamps: Stamp[]): Stamp[][] {
   const pages: Stamp[][] = [];
   let page: Stamp[] = [];
   const date = (stamp: Stamp) => stamp.stampedDate ?? `${stamp.yearOnly ?? 9999}-01-01`;
+  const directionOrder = { entry: 0, both: 1, exit: 2 };
   for (const group of countries.values()) {
-    group.sort((a, b) => date(a).localeCompare(date(b)));
-    for (let i = 0; i < group.length; i++) {
-      const pair = group[i].direction === "entry" && group[i + 1]?.direction === "exit";
-      const unit = pair ? [group[i], group[++i]] : [group[i]];
+    group.sort((a, b) => date(a).localeCompare(date(b)) || directionOrder[a.direction] - directionOrder[b.direction]);
+    const pending: Stamp[] = [];
+    const units: Stamp[][] = [];
+    for (const stamp of group) {
+      if (stamp.direction === "entry") pending.push(stamp);
+      else if (stamp.direction === "exit" && pending.length) units.push([pending.pop()!, stamp]);
+      else units.push([stamp]);
+    }
+    units.push(...pending.map(stamp => [stamp]));
+    units.sort((a, b) => date(a[0]).localeCompare(date(b[0])));
+    for (const unit of units) {
       if (page.length + unit.length > 4) {
         pages.push(page);
         page = [];
