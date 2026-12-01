@@ -10,7 +10,7 @@ export function SiteFooter() {
             Travel Memories
           </Link>
           <p className="text-sm text-[var(--ink-soft)]">
-            A public travel passport for real ink, flight logs, and proof you were there.
+            Made for the places that stay with you.
           </p>
         </div>
 
@@ -18,6 +18,7 @@ export function SiteFooter() {
           aria-label="Footer navigation"
           className="flex flex-wrap items-center gap-x-6 gap-y-2"
         >
+          <Link href="/how-it-works" className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink)]">How it works</Link>
           <Link
             href="/@demo"
             className="font-mono-code text-[12px] uppercase tracking-[0.12em] text-[var(--ink)] opacity-80 hover:opacity-100"

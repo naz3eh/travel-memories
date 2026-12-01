@@ -1,214 +1,56 @@
-"use client";
-
-import React from "react";
 import Link from "next/link";
-import { ArrowRight, Camera, Globe2, Plane, ShieldCheck, Sparkles } from "lucide-react";
-import { TravelGlobe } from "@/components/TravelGlobe";
-import { SplitFlapCounter } from "@/components/SplitFlapCounter";
-import { DEMO_SAM_DATA } from "@/lib/demo-data";
-import { calculateTravellerScore, TRAVELLER_CLASSES } from "@/lib/scoring";
-
-const SAMPLE_STAMPS = [
-  { src: "/assets/samples/japan-entry-real.webp", label: "Japan · NRT", badge: "Real ink" },
-  { src: "/assets/samples/morocco-real.webp", label: "Morocco · RAK", badge: "Real ink" },
-  { src: "/assets/stamps/05-iceland.svg", label: "Iceland · KEF", badge: "Illustrated" },
-  { src: "/assets/stamps/09-peru.svg", label: "Peru · LIM", badge: "Illustrated" },
-];
+import { ArrowUpRight, Globe2 } from "lucide-react";
+import { JournalGlobe } from "@/components/JournalGlobe";
+import { LandingPassport, LandingClassReveal } from "@/components/LandingDemos";
+import { DEMO_SAM_DATA, DEMO_MAYA_DATA } from "@/lib/demo-data";
+import { calculateTravellerScore } from "@/lib/scoring";
 
 export default function HomePage() {
-  const samScore = calculateTravellerScore(DEMO_SAM_DATA);
-
-  return (
-    <main className="mx-auto max-w-6xl px-4 pb-12 pt-8 sm:px-6 sm:pt-12">
-      {/* Hero */}
-      <section className="grid items-center gap-10 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-6">
-          <p className="font-mono-code inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-1.5 text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">
-            <Sparkles className="h-3.5 w-3.5 text-[var(--coral)]" />
-            Physical passport stamps are disappearing. Keep yours alive.
-          </p>
-
-          <h1 className="font-display text-5xl leading-[1.03] tracking-tight text-[var(--ink)] sm:text-6xl">
-            Create memories.{" "}
-            <span className="italic text-[var(--coral)]">Collect stamps.</span>
-          </h1>
-
-          <p className="max-w-xl text-base leading-relaxed text-[var(--ink-soft)] sm:text-lg">
-            Your public travel passport at{" "}
-            <span className="font-mono-code text-sm text-[var(--ink)]">
-              travelmemories.com/@you
-            </span>
-            . Upload real immigration stamps with built-in passport redaction, log Flighty CSVs,
-            keep POAP-style trip memories, and discover your Traveller Class.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              href="/onboarding"
-              className="inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3.5 text-sm font-semibold text-[#FCF8F2] shadow-sm transition hover:bg-[var(--coral-deep)]"
-            >
-              Create my passport
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              href="/@demo"
-              className="font-mono-code inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper)] px-5 py-3.5 text-xs uppercase tracking-[0.12em] text-[var(--ink)] transition hover:border-[var(--ink)]"
-            >
-              Explore @demo
-            </Link>
-          </div>
-
-          <p className="text-xs italic text-[var(--ink-soft)]">
-            First stamp slams in under 30 seconds. Your passport already has trust issues with airport scanners, so we never expose your passport number.
-          </p>
+  const sam = calculateTravellerScore(DEMO_SAM_DATA);
+  const maya = calculateTravellerScore(DEMO_MAYA_DATA);
+  return <main className="journal-landing">
+    <div className="journal-sky">
+      <div className="journal-stars" aria-hidden="true" /><div className="journal-moon" aria-hidden="true" />
+      <section className="journal-hero" aria-labelledby="hero-title">
+        <div className="journal-hero-copy">
+          <p className="journal-eyebrow">A little world of your own</p>
+          <h1 id="hero-title">Create memories.<br /><em>Collect stamps.</em></h1>
+          <p className="journal-support">The places you go, the ink you keep. A passport that’s yours forever.</p>
+          <div className="journal-actions"><Link className="journal-button" href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link><Link className="journal-text-link" href="/@demo">Take a little look <span aria-hidden="true">↓</span></Link></div>
+          <p className="journal-aside">No queues. Not even the fun airport kind.</p>
         </div>
-
-        {/* Hero Visual: Live 3D Globe + Embossed Passport Teaser */}
-        <div className="lg:col-span-6">
-          <TravelGlobe
-            visitedCountries={DEMO_SAM_DATA.visitedCountries}
-            legs={DEMO_SAM_DATA.legs}
-            height={420}
-          />
-
-          {/* Embossed Original Passport Cover Teaser (no real country emblem) */}
-          <Link
-            href="/@demo"
-            className="group ml-4 mt-2 hidden w-fit items-center gap-3.5 rounded-2xl border border-[#F3C9AD]/35 bg-[#202D48] px-5 py-3.5 text-[#FCF8F2] shadow-xl transition hover:-translate-y-0.5 sm:flex"
-          >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F3C9AD]/40 bg-[#F3C9AD]/10">
-              <Globe2 className="h-5 w-5 text-[#F3C9AD]" />
-            </div>
-            <div>
-              <p className="wordmark text-[17px] leading-tight text-[#FCF8F2]">
-                Travel Memories
-              </p>
-              <p className="font-mono-code text-[10.5px] uppercase tracking-[0.12em] text-[#F3C9AD]">
-                @demo · {samScore.tier} · {samScore.total} pts
-              </p>
-            </div>
-          </Link>
+        <div className="journal-hero-art">
+          <p className="journal-hand-note" aria-hidden="true">a whole world<br />worth keeping ↘</p>
+          <JournalGlobe />
+          <Link href="/@demo" className="journal-passport-peek"><Globe2 size={30} aria-hidden="true" /><div><span className="wordmark">Travel Memories</span><p>@demo · {sam.travellerClass.name}</p></div><ArrowUpRight size={17} aria-hidden="true" /></Link>
+          <div className="journal-postmark" aria-hidden="true"><span>31°38′N 07°59′W</span><b>MARRAKESH</b><span>ONE FOR THE BOOKS</span></div>
         </div>
+        <div className="journal-cloud journal-cloud-one" aria-hidden="true" /><div className="journal-cloud journal-cloud-two" aria-hidden="true" />
+        <svg className="journal-hills" viewBox="0 0 1440 160" preserveAspectRatio="none" aria-hidden="true"><path className="journal-hill-back" d="M0 118 20 113 45 119C230 70 282 112 421 91 590 54 662 118 819 88 977 54 1043 119 1180 81 1271 58 1370 95 1440 76V160H0Z" /><path className="journal-hill-front" d="M0 139 30 136C220 109 291 144 472 123 666 104 721 137 906 116 1070 91 1192 146 1440 112V160H0Z" /></svg>
       </section>
-
-      {/* Solari Departure-Board Stats Strip */}
-      <section className="mt-16 rounded-3xl border border-[var(--line)] bg-[var(--paper-warm)] p-6 sm:p-8">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-          <p className="font-mono-code text-xs uppercase tracking-[0.14em] text-[var(--ink-soft)]">
-            LIVE PASSPORT SPECIMEN · @DEMO (SAM PATEL)
-          </p>
-          <Link
-            href="/@demo"
-            className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--coral)] hover:underline"
-          >
-            Open booklet →
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
-          <SplitFlapCounter value={samScore.visitedCount} label="Countries" sublabel={`${samScore.worldPercent}% of the world`} />
-          <SplitFlapCounter value={samScore.stampedCountriesCount} label="Real Ink Stamps" sublabel="EXIF stripped & redacted" />
-          <SplitFlapCounter value={samScore.totalFlights} label="Flights Logged" sublabel={`${samScore.totalFlightKm.toLocaleString("en-US")} km`} />
-          <SplitFlapCounter value={samScore.total} label="Traveller Score" sublabel={samScore.travellerClass.name} />
-        </div>
+      <div className="journal-stats" aria-label="Sam’s demo passport statistics">
+        <p><b>{sam.visitedCount}</b><span>countries wandered</span></p><span aria-hidden="true">✳</span><p><b>{sam.stampedCountriesCount}</b><span>countries stamped</span></p><span aria-hidden="true">✳</span><p><b>{sam.continentsCount}</b><span>continents explored</span></p><small>SAM’S DEMO PASSPORT</small>
+      </div>
+    </div>
+    <section className="journal-feature" aria-labelledby="passport-title">
+      <div className="journal-section-heading"><p className="journal-eyebrow">A keepsake, not a camera roll</p><h2 id="passport-title">Keep the stamps<br /><em>you can’t get back.</em></h2><p className="journal-support">Real ink. Little stories. All the places that stayed with you.</p></div>
+      <div className="journal-passport-stage"><LandingPassport /></div>
+      <Link className="journal-text-link" href="/@demo">Explore Sam’s passport <ArrowUpRight size={16} /></Link>
+    </section>
+    <section className="journal-atlas" aria-labelledby="atlas-title">
+      <div><p className="journal-eyebrow">Every dot has a story</p><h2 id="atlas-title">A few stops.<br /><em>A thousand stories.</em></h2><p className="journal-support">Keep the little journeys between the places you love.</p></div>
+      <figure className="journal-route-sheet"><img className="theme-day" src="/assets/v4/atlas-day.svg" alt="Paper map tracing Lisbon, Marrakesh, Istanbul and Mumbai" width="900" height="400" loading="lazy" /><img className="theme-night" src="/assets/v4/atlas-night.svg" alt="Moonlit paper map tracing Lisbon, Marrakesh, Istanbul and Mumbai" width="900" height="400" loading="lazy" /><figcaption>LISBON → MARRAKESH → ISTANBUL → MUMBAI</figcaption></figure>
+    </section>
+    <div className="journal-showcases">
+      <section className="journal-upload" aria-labelledby="upload-title"><p className="journal-eyebrow">The ink is the keepsake</p><h2 id="upload-title">Every border,<br /><em>beautifully kept.</em></h2><p className="journal-support">A little crop. A little care. Your stamp, without the private bits.</p>
+        <div className="journal-phone"><div className="journal-phone-bar"><span className="wordmark">Travel Memories</span><span aria-hidden="true">● ● ●</span></div><div className="journal-stamp-photo"><img src="/assets/samples/japan-entry-real.webp" alt="Cropped real Japanese immigration stamp" width="420" height="270" loading="lazy" /></div><div className="journal-saved"><span aria-hidden="true">✓</span> Real ink · Japan</div><img className="journal-loose-stamp" src="/assets/stamps/05-iceland.svg" alt="Illustrated Iceland travel stamp" width="130" height="115" loading="lazy" /></div>
+        <Link className="journal-text-link" href="/onboarding">Keep your first stamp <ArrowUpRight size={16} /></Link>
       </section>
-
-      {/* Soul of the Product: Real Immigration Stamps + Privacy Studio */}
-      <section className="mt-16 grid items-center gap-10 lg:grid-cols-12">
-        <div className="grid grid-cols-2 gap-4 lg:col-span-6">
-          {SAMPLE_STAMPS.map((item) => (
-            <div
-              key={item.label}
-              className="flex flex-col items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-4 shadow-sm"
-            >
-              <div className="flex h-32 w-full items-center justify-center overflow-hidden rounded-xl bg-[var(--paper-warm)] p-2">
-                <img
-                  src={item.src}
-                  alt={item.label}
-                  className="h-full w-full object-contain"
-                />
-              </div>
-              <div className="flex w-full items-center justify-between">
-                <span className="font-mono-code text-[11px] uppercase tracking-[0.08em] text-[var(--ink)]">
-                  {item.label}
-                </span>
-                <span className="font-mono-code rounded-full bg-[var(--apricot)]/45 px-2 py-0.5 text-[10px] uppercase text-[var(--ink)]">
-                  {item.badge}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="space-y-5 lg:col-span-6">
-          <p className="font-mono-code text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
-            THE SOUL OF THE PRODUCT
-          </p>
-          <h2 className="font-display text-3xl leading-tight text-[var(--ink)] sm:text-4xl">
-            Real immigration ink,{" "}
-            <span className="italic">never your private passport data.</span>
-          </h2>
-          <p className="text-[var(--ink-soft)] leading-relaxed">
-            As e-gates and the EU Entry/Exit System phase out physical ink, the stamps already in
-            your passport become irreplaceable. Snap a photo, crop and straighten it, blur any
-            passport numbers or MRZ lines directly into pixels, and strip EXIF/GPS before it ever
-            leaves your browser.
-          </p>
-
-          <ul className="space-y-3 text-sm text-[var(--ink)]">
-            <li className="flex items-start gap-2.5">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--coral)]" />
-              <span>
-                <strong>Pixel-baked redaction:</strong> real mosaic/solid pixel overwrite, never reversible CSS blur.
-              </span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <Camera className="mt-0.5 h-4 w-4 shrink-0 text-[var(--coral)]" />
-              <span>
-                <strong>Two stamp kinds:</strong> real uploaded ink earns 1.5x–1.75x country credit; illustrated stamps fill any e-gate trip.
-              </span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <Plane className="mt-0.5 h-4 w-4 shrink-0 text-[var(--coral)]" />
-              <span>
-                <strong>Flighty, OpenFlights &amp; myFR24 CSV import:</strong> PNR booking codes stripped automatically on import.
-              </span>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      {/* Traveller Classes Preview */}
-      <section className="mt-16 rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 sm:p-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <p className="font-mono-code text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
-              12 TRAVELLER CLASSES · 6 CABIN TIERS
-            </p>
-            <h2 className="font-display text-3xl text-[var(--ink)]">
-              What kind of traveller are you?
-            </h2>
-          </div>
-          <Link
-            href="/classes"
-            className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink)] underline decoration-[var(--coral)] underline-offset-4"
-          >
-            See all 12 classes →
-          </Link>
-        </div>
-
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
-          {TRAVELLER_CLASSES.slice(0, 6).map((tc) => (
-            <Link
-              key={tc.id}
-              href="/classes"
-              className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-3.5 text-center transition hover:-translate-y-0.5 hover:border-[var(--coral)]"
-            >
-              <img src={tc.mascotAsset} alt={tc.name} className="h-14 w-14 object-contain" />
-              <p className="text-xs font-semibold text-[var(--ink)]">{tc.name}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
-    </main>
-  );
+      <section className="journal-class" aria-labelledby="class-title"><p className="journal-eyebrow">A passport with personality</p><h2 id="class-title">Your kind<br /><em>of going places.</em></h2><p className="journal-support">Meet your traveller type, then share a little of your world.</p><div className="journal-reveal"><LandingClassReveal /></div><Link className="journal-text-link" href="/classes">Meet all 12 traveller types <ArrowUpRight size={16} /></Link></section>
+    </div>
+    <section className="journal-compare" aria-labelledby="compare-title"><div><p className="journal-eyebrow">Better with a travel friend</p><h2 id="compare-title">Different journeys.<br /><em>Same wide world.</em></h2><p className="journal-support">Find the places you share, and the ones still on your list.</p><Link className="journal-button" href="/@demo/vs/@maya">Compare passports <ArrowUpRight size={17} /></Link></div>
+      <div className="journal-compare-cards">{[{ data: DEMO_SAM_DATA, score: sam }, { data: DEMO_MAYA_DATA, score: maya }].map(({ data, score }) => <Link href={`/@${data.profile.username}`} key={data.profile.username} className="journal-friend-card"><img className="paper-cutout" src={score.travellerClass.mascotAsset} alt="" width="105" height="105" loading="lazy" /><h3>{data.profile.displayName.split(" ")[0]}</h3><p>{score.travellerClass.name}</p><b className="lining-tabular">{score.visitedCount}<small> countries</small></b><span className="font-mono-code">{score.total.toLocaleString("en-US")} PTS</span></Link>)}</div>
+    </section>
+    <section className="journal-finale" aria-labelledby="finale-title"><p className="journal-eyebrow">Your next chapter</p><h2 id="finale-title">The world leaves a mark.<br /><em>Keep yours.</em></h2><p className="journal-support">Start with one stamp. See where it takes you.</p><Link className="journal-button" href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link></section>
+  </main>;
 }

@@ -1,5 +1,9 @@
 # Travel Memories — asset ledger
 
+## V4 working-preview materials
+
+`public/assets/v4` contains the approved original crinkle (39KB WebP, plus a 512px PNG derivative for next/og), torn clouds (about 10KB SVG per theme), route sheets and static globe fallbacks, and new 2048×1024 painted day/night world textures (about 52/56KB WebP). `design/reviews/v4/build-materials.mjs` reproduces them from the same public-domain Natural Earth / world-atlas source and seeded relief, using d3-geo/topojson-client (ISC) and Sharp (Apache-2.0). No third-party artwork, NASA photography or Golden Hour assets are used in the V4 globe. The three.js material uses the crinkle as a bump map, rough paper shading, day highlight/terminator and cooler moonlight/rim at night. No-route fallbacks avoid showing sample routes as another traveller’s data. The four-city hero/route sheet is illustrative; stats and interactive showcases derive from Sam’s demo data. Generation spend remains $0; no paid API calls.
+
 ## V4 golden-hour mood review — 1 December 2026
 
 | Asset | Source / licence | Treatment |

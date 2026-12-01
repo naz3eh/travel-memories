@@ -221,7 +221,7 @@ export function PassportBooklet({
             >
               {firstPage === 0 ? (
                 <div
-                  className="flex min-h-[460px] flex-col items-center justify-between p-8 text-center"
+                  className="paper-cover flex min-h-[460px] flex-col items-center justify-between p-8 text-center"
                   style={{ backgroundColor: cover.bg, color: cover.accent }}
                 >
                   <p className="font-mono-code text-[11px] uppercase tracking-[0.2em] opacity-80">

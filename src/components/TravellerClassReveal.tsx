@@ -76,7 +76,7 @@ export function TravellerClassReveal({
           event.preventDefault();
           move(event.key === "ArrowRight" ? 1 : -1);
         }}
-        className="relative overflow-hidden rounded-3xl border border-[var(--line)] bg-[#202D48] p-5 text-[#FCF8F2] shadow-xl sm:p-10"
+        className="paper-cover relative overflow-hidden rounded-3xl border border-[var(--line)] bg-[#202D48] p-5 text-[#FCF8F2] shadow-xl sm:p-10"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[#F3C9AD]">

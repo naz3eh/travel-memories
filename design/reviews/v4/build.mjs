@@ -41,9 +41,9 @@ for(const time of ['day','night']) {
   <pattern id="grain" width="510" height="510" patternUnits="userSpaceOnUse"><image href="data:image/webp;base64,${grain}" width="510" height="510"/></pattern></defs>
   <ellipse cx="344" cy="628" rx="168" ry="12" fill="#403b3d" opacity=".045"/>
   <g clip-path="url(#sphere)"><circle cx="340" cy="327" r="277" fill="url(#ocean)"/><path d="${path(geoGraticule10())}" fill="none" stroke="#e8dfba" stroke-width=".55" opacity=".14"/><path d="${path(land)}" fill="url(#pigment)" stroke="${ground[2]}" stroke-width=".6" stroke-linejoin="round" filter="url(#coast)"/><circle cx="340" cy="327" r="277" fill="url(#grain)" style="mix-blend-mode:soft-light" opacity=".48"/><circle cx="340" cy="327" r="277" fill="url(#light)"/><circle cx="340" cy="327" r="277" fill="url(#rim)"/>
-  ${routes.map(d=>`<path d="${d}" fill="none" stroke="${night?'#ffd8b6':'#9d4935'}" stroke-width="1.8" stroke-dasharray=".5 6" stroke-linecap="round" opacity=".95"/>`).join('')}
+  <g id="atlas-routes">${routes.map(d=>`<path d="${d}" fill="none" stroke="${night?'#ffd8b6':'#9d4935'}" stroke-width="1.8" stroke-dasharray=".5 6" stroke-linecap="round" opacity=".95"/>`).join('')}
   ${Object.values(places).map(coord=>{const [x,y]=projection(coord);return `${night?`<circle cx="${x}" cy="${y}" r="8" fill="#ffd8ac" opacity=".65" filter="url(#pin-glow)"/>`:''}<circle cx="${x}" cy="${y}" r="5.2" fill="${night?'#fbe6be':'#faf0d5'}"/><circle cx="${x}" cy="${y}" r="3.0" fill="${night?'#f6bd8c':'#a6543c'}"/>`;}).join('')}
-  </g><circle cx="340" cy="327" r="276.5" fill="none" stroke="#fff3d4" stroke-width="1.5" opacity=".35"/>
+  </g></g><circle cx="340" cy="327" r="276.5" fill="none" stroke="#fff3d4" stroke-width="1.5" opacity=".35"/>
   </svg>`;
   fs.writeFileSync(new URL(`assets/globe-${time}.svg`,root),svg);
 

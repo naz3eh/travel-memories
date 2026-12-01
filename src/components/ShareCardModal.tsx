@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, Copy, Download, ExternalLink, X } from "lucide-react";
 import { CARD_DIMENSIONS, cardImagePath, cardSharePath, makeCardSnapshot, xShareIntent, type CardFormat } from "@/lib/share-card";
 import type { Profile, ScoreBreakdown } from "@/lib/types";
+import { usePassports } from "@/lib/passport-store";
 
 interface ShareCardModalProps {
   profile: Profile;
@@ -61,10 +62,11 @@ function CardPreview({ src, format, alt }: { src: string; format: CardFormat; al
 }
 
 export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps) {
+  const { themeMode } = usePassports();
   const [format, setFormat] = useState<CardFormat>("og");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "manual">("idle");
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const card = profile.visibility === "private" ? null : makeCardSnapshot(profile, score);
+  const card = profile.visibility === "private" ? null : makeCardSnapshot(profile, score, themeMode);
   const shareUrl = typeof window === "undefined" || !card
     ? ""
     : new URL(cardSharePath(card), window.location.origin).href;

@@ -44,7 +44,7 @@ function loadOgAssets() {
   const realStamps = ["japan-exit-real.jpg", "japan-entry-real.jpg"].map((f) =>
     toDataUri(f, "image/jpeg"),
   );
-  const paperGrain = toDataUri("paper-grain.png", "image/png");
+  const paperGrain = `data:image/png;base64,${fs.readFileSync(path.join(PUBLIC_DIR, "assets/v4/crinkle.png")).toString("base64")}`;
 
   const mascotDir = path.join(PUBLIC_DIR, "assets", "mascots");
   const mascots: Record<string, string> = {};
@@ -154,8 +154,10 @@ export async function GET(request: Request) {
     },
   }[format];
   const serialBadge = `${firstName.toUpperCase()} / ${String(visitedCount).padStart(3, "0")}`;
-  const ink = "#202D48";
-  const muted = "#6B7488";
+  const night = searchParams.get("theme") === "night";
+  const ink = night ? "#FFF0DB" : "#202D48";
+  const muted = night ? "#C2CFD9" : "#566277";
+  const accent = night ? "#F0BE9A" : "#A64130";
   const mono = {
     display: "flex",
     fontFamily: "IBMPlexMono",
@@ -228,7 +230,7 @@ export async function GET(request: Request) {
         maxWidth: sz.classWidth,
       }}
     >
-      <div style={{ ...mono, color: "#BD503E" }}>{`${firstName.toUpperCase()}’S TRAVELLER CLASS`}</div>
+      <div style={{ ...mono, color: accent }}>{`${firstName.toUpperCase()}’S TRAVELLER CLASS`}</div>
       <div
         style={{
           display: "flex",
@@ -250,7 +252,7 @@ export async function GET(request: Request) {
           fontFamily: "Manrope",
           fontWeight: 400,
           fontSize: sz.tagline,
-          color: "#43516C",
+          color: muted,
           marginTop: isStory ? 30 : 18,
         }}
       >
@@ -349,7 +351,7 @@ export async function GET(request: Request) {
         {totalPoints.toLocaleString("en-US")}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: isStory ? 14 : 8 }}>
-        <div style={{ ...mono, color: "#5C6981", fontSize: Math.round(sz.small * 0.85) }}>
+        <div style={{ ...mono, color: muted, fontSize: Math.round(sz.small * 0.85) }}>
           TRAVELLER SCORE
         </div>
         <div
@@ -358,7 +360,7 @@ export async function GET(request: Request) {
             fontFamily: "Manrope",
             fontWeight: 400,
             fontSize: sz.tier,
-            color: "#2E3F66",
+            color: ink,
           }}
         >
           {`${tier} class`}
@@ -465,18 +467,16 @@ export async function GET(request: Request) {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          backgroundColor: "#FCF5E8",
-          backgroundImage: `url(${assets.paperGrain})`,
-          backgroundRepeat: "repeat",
-          backgroundSize: "200px 200px",
+          backgroundColor: night ? "#203349" : "#FCF5E8",
+          backgroundImage: night ? "linear-gradient(145deg,#17263e,#34495c,#63515c)" : "linear-gradient(145deg,#d4e2df,#ead6cf,#f5d7b9)",
           color: ink,
           padding: `${sz.padY}px ${sz.padX}px`,
-          border: "2px solid #E9DAC4",
           position: "relative",
           overflow: "hidden",
           fontFamily: "Manrope",
         }}
       >
+        <div style={{ display:"flex", position:"absolute", inset:0, backgroundImage:`url(${assets.paperGrain})`, backgroundRepeat:"repeat", backgroundSize:"512px 512px", opacity:night ? .12 : .1 }} />
         {watermarks}
         {body}
       </div>

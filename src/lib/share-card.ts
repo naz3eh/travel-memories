@@ -17,6 +17,7 @@ type CardSnapshot = {
   continents: number;
   stamps: number;
   points: number;
+  theme?: "day" | "night";
 };
 
 export const PASSPORT_HANDLE_PATTERN = "[a-zA-Z0-9_]{1,24}";
@@ -25,7 +26,7 @@ const snapshotHandle = /^[a-zA-Z0-9_]+$/;
 
 export const isPassportHandle = (value: string) => passportHandle.test(value);
 
-export function makeCardSnapshot(profile: Profile, score: ScoreBreakdown): CardSnapshot {
+export function makeCardSnapshot(profile: Profile, score: ScoreBreakdown, theme?: "day" | "night"): CardSnapshot {
   return {
     username: profile.username,
     name: profile.displayName.trim().slice(0, 40) || profile.username,
@@ -34,12 +35,14 @@ export function makeCardSnapshot(profile: Profile, score: ScoreBreakdown): CardS
     continents: score.continentsCount,
     stamps: score.stampedCountriesCount,
     points: Math.min(score.total, 999999),
+    ...(theme ? {theme} : {}),
   };
 }
 
 export function cardSharePath(card: CardSnapshot): string {
   const query = new URLSearchParams({
     name: card.name,
+    ...(card.theme ? {theme:card.theme} : {}),
     class: card.classId,
     countries: String(card.countries),
     continents: String(card.continents),
@@ -71,7 +74,8 @@ export function readCardSnapshot(
     countries === null || continents === null || stamps === null || points === null
   ) return null;
 
-  return { username, name: name.trim(), classId, countries, continents, stamps, points };
+  const theme = params.theme === "day" || params.theme === "night" ? params.theme : undefined;
+  return { username, name: name.trim(), classId, countries, continents, stamps, points, ...(theme ? {theme} : {}) };
 }
 
 export function getCardClass(card: CardSnapshot) {
@@ -82,6 +86,7 @@ export function cardImagePath(card: CardSnapshot, format: CardFormat = "og"): st
   const travellerClass = getCardClass(card);
   const query = new URLSearchParams({
     username: card.username,
+    ...(card.theme ? {theme:card.theme} : {}),
     format,
     name: card.name,
     tier: getCabinTier(card.points, card.continents).tier,

@@ -1,6 +1,12 @@
 # Travel Memories
 
-Design-only Phase 0–V3 review package. **No production app code here. Nazeeh approved V3 and selected the soft Fraunces italic wordmark with printed mono navigation. Native Figma delivery remains pending access; Phase 2 belongs to a separate build session.** Real immigration-stamp memories lead the product; illustrations are original travel art, never official records.
+Travel passport built with Next.js, TypeScript and the approved Fraunces / IBM Plex Mono / Manrope type system. Real immigration-stamp memories lead the product; illustrations are original travel art, never official records. The V4 golden-hour restyle is on a preview branch; **production requires Nazeeh’s explicit approval of that preview**. V1–V3 design reviews are preserved below.
+
+## Run the app
+
+At the repo root: `npm install`, `npm run dev` (port 3000), or `npm run build` then `npm start`. Verify with `npm run typecheck` and `npm test`. The demo/local-browser passport flows need no credentials; real account provisioning is separate. See `.env.example` for optional backend configuration.
+
+V4 materials are checked in under `public/assets/v4`, so production builds do not run a map generator. To regenerate: install root/review dependencies, run `node design/reviews/v4/build.mjs` then `node design/reviews/v4/build-materials.mjs`. Natural Earth map data and asset provenance are in `ASSETS.md`.
 
 ## Review
 

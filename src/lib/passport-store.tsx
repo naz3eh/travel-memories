@@ -13,7 +13,7 @@ import type {
 
 const STORAGE_KEY = "tm_user_passports_v1";
 const ACTIVE_USER_KEY = "tm_active_username_v1";
-const THEME_KEY = "tm_theme_mode_v1";
+import { THEME_KEY, resolveTimeTheme } from "@/lib/time-theme";
 
 interface PassportContextValue {
   ready: boolean;
@@ -48,6 +48,11 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const hydrate = () => {
+      let savedTheme: string | null = null;
+      try { savedTheme = window.localStorage.getItem(THEME_KEY); } catch { /* Local time still works without storage. */ }
+      const initialTheme = resolveTimeTheme(savedTheme, new Date().getHours());
+      setThemeModeState(initialTheme);
+      document.documentElement.dataset.theme = initialTheme;
       try {
         const saved = window.localStorage.getItem(STORAGE_KEY);
         if (saved) {
@@ -58,11 +63,6 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         }
         const active = window.localStorage.getItem(ACTIVE_USER_KEY);
         setActiveUsernameState(active || null);
-        const savedTheme = window.localStorage.getItem(THEME_KEY);
-        if (savedTheme === "night" || savedTheme === "day") {
-          setThemeModeState(savedTheme);
-          document.documentElement.dataset.theme = savedTheme;
-        }
       } catch {
         // Ignore storage read errors in private browsing
       } finally {

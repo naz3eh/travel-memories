@@ -13,9 +13,20 @@ const NAV_LINKS = [
   { href: "/@demo/vs/@maya", label: "Compare" },
 ];
 
+function TimeToggle() {
+  const { themeMode, toggleTheme } = usePassports();
+  const night = themeMode === "night";
+  return <button type="button" onClick={toggleTheme} aria-pressed={night}
+    aria-label={`${night ? "Night" : "Day"} theme: switch to ${night ? "day" : "night"}`}
+    className="time-pill">
+    {night ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
+    <span>{night ? "Night" : "Day"}</span>
+  </button>;
+}
+
 export function SiteHeader() {
   const pathname = usePathname();
-  const { activeUsername, themeMode, toggleTheme } = usePassports();
+  const { activeUsername } = usePassports();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const ctaHref = activeUsername ? `/@${activeUsername}` : "/onboarding";
@@ -23,8 +34,8 @@ export function SiteHeader() {
   const showCta = activeUsername || pathname !== "/onboarding";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--paper)]/92 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+    <header className={`site-header sticky top-0 z-40 backdrop-blur-md ${pathname === "/" ? "landing-header" : ""}`}>
+      <div className="mx-auto flex h-20 max-w-[1380px] items-center justify-between gap-3 px-4 sm:px-7 xl:h-24">
         {/* Approved Wordmark: Fraunces italic, weight 500, SOFT 100, WONK 0, plain text, no logo mark, no trailing period */}
         <Link
           href="/"
@@ -34,7 +45,7 @@ export function SiteHeader() {
         </Link>
 
         {/* Desktop Nav: IBM Plex Mono, uppercase, 12-13px, letter-spacing 0.12em, ink-navy 80% -> 100% */}
-        <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
+        <nav aria-label="Primary navigation" className="hidden items-center gap-6 xl:flex">
           {NAV_LINKS.map((item) => {
             const isActive =
               pathname === item.href ||
@@ -55,47 +66,33 @@ export function SiteHeader() {
           })}
         </nav>
 
-        <div className="hidden items-center gap-3 md:flex">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={themeMode === "day" ? "Switch to Night Flight mode" : "Switch to Day Paper mode"}
-            title={themeMode === "day" ? "Night Flight mode" : "Day Paper mode"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)] opacity-80 transition hover:opacity-100"
-          >
-            {themeMode === "day" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-          </button>
+        <div className="hidden items-center gap-3 xl:flex">
+          <TimeToggle />
 
           {showCta ? <Link
             href={ctaHref}
-            className="inline-flex items-center rounded-full bg-[var(--coral)] px-4 py-2 text-[13.5px] font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)]"
+            className="journal-button compact"
           >
             {ctaLabel}
           </Link> : null}
         </div>
 
         {/* Mobile actions: compact single-line Sign up pill + accessible menu toggle */}
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 xl:hidden">
           {showCta ? <Link
             href={ctaHref}
-            className="inline-flex items-center whitespace-nowrap rounded-full bg-[var(--coral)] px-3.5 py-1.5 text-[12.5px] font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)]"
+            className="journal-button compact hidden sm:inline-flex"
           >
             <span className="max-w-[27vw] truncate">{activeUsername ? `@${activeUsername}` : "Sign up"}</span>
           </Link> : null}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle night flight mode"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
-          >
-            {themeMode === "day" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-          </button>
+          <TimeToggle />
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
+            aria-controls="mobile-navigation"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -104,8 +101,8 @@ export function SiteHeader() {
 
       {/* Mobile Drawer: same wordmark + Plex Mono uppercase nav treatment */}
       {mobileOpen ? (
-        <div className="border-t border-[var(--line)] bg-[var(--paper)] px-4 py-5 md:hidden">
-          <nav className="flex flex-col gap-4">
+        <div id="mobile-navigation" className="border-t border-[var(--line)] bg-[var(--paper)] px-4 py-5 xl:hidden">
+          <nav aria-label="Mobile navigation" className="flex flex-col gap-4">
             {NAV_LINKS.map((item) => (
               <Link
                 key={item.href}

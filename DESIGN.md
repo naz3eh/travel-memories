@@ -2,6 +2,8 @@
 
 ## V4 refresh
 
+**Working-preview implementation:** the approved composition is now implemented on the preview branch with a real painted three.js globe, static reduced-motion fallback, local-time theme, site-wide crumple, functional booklet/class showcases, restrained card treatments and day/night share exports. Product Engineer requested the build after sending the revised screenshots. Production is still separately gated on Nazeeh’s preview approval; the mood-frame notes below describe the preceding isolated design stage.
+
 **Direction approved, 1 December 2026:** Nazeeh approved V4’s pastel sky, painted globe, night theme and shorter copy, with craft refinements before building. The separate [V4 mood review](design/reviews/v4/README.md) now has visible grid-free crinkle, three-tone torn clouds, embossed day/moonlit night globe, matching icon-and-label controls, a lower-left theme-matched profile card, and a flat route sheet instead of a repeated globe. Stats match Sam’s seeded demo (26 countries, 18 countries stamped, 5 continents); the postmark is Marrakesh, a visible pin. The handwritten note is hidden below 400px. Send the revised desktop/mobile day/night frames before proceeding to the preview build; production still requires Nazeeh’s later explicit OK. No production code or V1–V3 review page is changed. Free Starter Figma limits remain: do not alter the existing Figma file or request an upgrade.
 
 ### Golden Hour visual teardown

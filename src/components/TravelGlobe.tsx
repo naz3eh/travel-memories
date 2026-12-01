@@ -6,6 +6,7 @@ import { getCountryByCode } from "@/lib/countries";
 import { collectFlightArcs, latLonToUnitVec3 } from "@/lib/flight-arcs";
 import { prefersStaticGlobe } from "@/lib/globe-preferences";
 import type { JourneyLeg, VisitedCountry } from "@/lib/types";
+import { usePassports } from "@/lib/passport-store";
 
 interface TravelGlobeProps {
   visitedCountries: VisitedCountry[];
@@ -13,12 +14,13 @@ interface TravelGlobeProps {
   height?: number;
   interactive?: boolean;
   onSelectCountry?: (code: string) => void;
+  variant?: "card" | "hero";
 }
 
 const noLegs: JourneyLeg[] = [];
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]";
 
-function fadeRouteAtLimb(material: THREE.MeshBasicMaterial, localCamera: THREE.Vector3) {
+function fadeRouteAtLimb(material: THREE.LineDashedMaterial, localCamera: THREE.Vector3) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.routeCamera = { value: localCamera };
     shader.vertexShader = `varying vec3 routePosition;\n${shader.vertexShader}`.replace(
@@ -36,10 +38,8 @@ function fadeRouteAtLimb(material: THREE.MeshBasicMaterial, localCamera: THREE.V
 }
 
 /**
- * Interactive Three.js 3D Globe matching the approved V3 visual language:
- * bright day-earth lighting on warm cream paper, soft Fresnel atmosphere,
- * generous unclipped framing, and front-hemisphere visibility culling so
- * dots and flight arcs never clip or float past the limb.
+ * Painted Natural Earth atlas with embossed paper, theme lighting and dotted
+ * great circles. The same endpoint vectors anchor every route and its pins.
  */
 export function TravelGlobe({
   visitedCountries,
@@ -47,7 +47,9 @@ export function TravelGlobe({
   height = 420,
   interactive = true,
   onSelectCountry,
+  variant = "card",
 }: TravelGlobeProps) {
+  const { themeMode } = usePassports();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [staticPreferred, setStaticPreferred] = useState(true);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
@@ -113,33 +115,36 @@ export function TravelGlobe({
     const camera = new THREE.PerspectiveCamera(40, initialW / initialH, 0.1, 100);
     camera.position.set(0, 0, 3.65);
 
-    // Bright V3 day-earth lighting
-    scene.add(new THREE.AmbientLight(0xadc8e5, 2.15));
-    const sun = new THREE.DirectionalLight(0xfff2df, 2.55);
-    sun.position.set(-3, 3, 5);
+    const night = themeMode === "night";
+    scene.add(new THREE.AmbientLight(night ? 0xadc6dc : 0xfff1d6, night ? 1.1 : 1.8));
+    const sun = new THREE.DirectionalLight(night ? 0xcbe9ff : 0xfff0cf, night ? 2 : 2.2);
+    sun.position.set(night ? 3 : -3, 3, 5);
     scene.add(sun);
 
     const globeGroup = new THREE.Group();
-    globeGroup.rotation.set(0.14, -0.85, 0.1);
+    // Initial view matches the approved material study: 44°E, 21°N.
+    globeGroup.rotation.set(21 * Math.PI / 180, -Math.PI / 2 - 44 * Math.PI / 180, 0);
     scene.add(globeGroup);
     let needsRender = true;
 
-    // Unit-radius earth sphere with NASA Blue Marble texture
+    // Original painted texture from public-domain Natural Earth coastlines.
     const sphereGeo = new THREE.SphereGeometry(1, 64, 44);
     const textureLoader = new THREE.TextureLoader();
-    const texturePath =
-      typeof window !== "undefined" && window.innerWidth < 700
-        ? "/assets/earth/nasa-blue-marble-1024.webp"
-        : "/assets/earth/nasa-blue-marble-2048.jpg";
+    const texturePath = `/assets/v4/world-${themeMode}.webp`;
     const earthTex = textureLoader.load(texturePath, () => {
       needsRender = true;
     });
     earthTex.colorSpace = THREE.SRGBColorSpace;
     earthTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    const sphereMat = new THREE.MeshPhongMaterial({
+    const paperBump = textureLoader.load("/assets/v4/crinkle.webp", () => { needsRender = true; });
+    paperBump.wrapS = paperBump.wrapT = THREE.RepeatWrapping;
+    paperBump.repeat.set(3, 1.5);
+    const sphereMat = new THREE.MeshStandardMaterial({
       map: earthTex,
-      shininess: 7,
-      specular: new THREE.Color(0x315572),
+      bumpMap: paperBump,
+      bumpScale: .016,
+      roughness: .95,
+      metalness: 0,
     });
     globeGroup.add(new THREE.Mesh(sphereGeo, sphereMat));
 
@@ -148,7 +153,7 @@ export function TravelGlobe({
       vertexShader:
         "varying vec3 n; varying vec3 v; void main(){vec4 p=modelViewMatrix*vec4(position,1.0);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}",
       fragmentShader:
-        "varying vec3 n; varying vec3 v; void main(){float a=pow(1.0-max(0.0,dot(normalize(n),normalize(v))),3.2);gl_FragColor=vec4(0.84,0.89,0.92,a*0.24);}",
+        `varying vec3 n; varying vec3 v; void main(){float a=pow(1.0-max(0.0,dot(normalize(n),normalize(v))),3.2);gl_FragColor=vec4(0.78,0.88,0.92,a*${night ? "0.48" : "0.15"});}`,
       transparent: true,
       blending: THREE.NormalBlending,
       depthWrite: false,
@@ -163,8 +168,8 @@ export function TravelGlobe({
       name: string;
     }[] = [];
     const pinGeo = new THREE.SphereGeometry(0.015, 12, 10);
-    const pinMatVisited = new THREE.MeshBasicMaterial({ color: 0xffe4c9 });
-    const pinMatTransit = new THREE.MeshBasicMaterial({ color: 0xf3c9ad });
+    const pinMatVisited = new THREE.MeshBasicMaterial({ color: night ? 0xf6bd8c : 0xa34a35 });
+    const pinMatTransit = new THREE.MeshBasicMaterial({ color: night ? 0xe9cfb3 : 0x8c6c4a });
 
     for (const vc of visitedCountries) {
       const info = getCountryByCode(vc.countryCode);
@@ -184,33 +189,39 @@ export function TravelGlobe({
       });
     }
 
-    // Great-circle flight arcs anchored to visible airport points (V3 tube + soft glow)
+    // Hand-dotted routes, clipped by the same front-hemisphere test as their pins.
     const localCamera = new THREE.Vector3();
     const { routes, endpoints } = collectFlightArcs(legs);
-    const lineMat = new THREE.MeshBasicMaterial({
-      color: 0xe9b298, transparent: true, opacity: 0.92, depthWrite: false,
-    });
-    const glowMat = new THREE.MeshBasicMaterial({
-      color: 0xe8b7a5, transparent: true, opacity: 0.1, depthWrite: false,
+    const lineMat = new THREE.LineDashedMaterial({
+      color: night ? 0xf4c9a3 : 0x9d4935, transparent: true, opacity: 0.92, depthWrite: false,
+      dashSize: .009, gapSize: .018,
     });
     fadeRouteAtLimb(lineMat, localCamera);
-    fadeRouteAtLimb(glowMat, localCamera);
     for (const points of routes.values()) {
       const curve = new THREE.CatmullRomCurve3(points);
-      const line = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.0028, 4, false), lineMat);
-      const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.0072, 4, false), glowMat);
-      globeGroup.add(line, glow);
+      const geometry = new THREE.BufferGeometry().setFromPoints(curve.getSpacedPoints(160));
+      const line = new THREE.Line(geometry, lineMat);
+      line.computeLineDistances();
+      globeGroup.add(line);
     }
 
     // Anchor dots at each route's airport endpoints.
     const airportDotGeo = new THREE.SphereGeometry(0.012, 10, 8);
-    const airportDotMat = new THREE.MeshBasicMaterial({ color: 0xffe4c9 });
+    const airportDotMat = new THREE.MeshBasicMaterial({ color: night ? 0xffd7ad : 0xa34a35 });
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0xffd3a1, transparent:true, opacity:night ? .18 : 0, depthWrite:false });
+    const haloGeo = new THREE.SphereGeometry(.025, 10, 8);
     const airportDots: { mesh: THREE.Mesh; normal: THREE.Vector3 }[] = [];
     for (const normal of endpoints.values()) {
       const dot = new THREE.Mesh(airportDotGeo, airportDotMat);
       dot.position.copy(normal).multiplyScalar(1.008);
       globeGroup.add(dot);
       airportDots.push({ mesh: dot, normal });
+      if (night) {
+        const halo = new THREE.Mesh(haloGeo, haloMat);
+        halo.position.copy(dot.position);
+        globeGroup.add(halo);
+        airportDots.push({mesh:halo,normal});
+      }
     }
 
     let dragPointerId: number | null = null;
@@ -369,30 +380,39 @@ export function TravelGlobe({
       resizeObserver?.disconnect();
       visibilityObserver.disconnect();
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
           obj.geometry?.dispose();
           if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
           else obj.material?.dispose();
         }
       });
       earthTex.dispose();
+      paperBump.dispose();
+      haloGeo.dispose();
+      haloMat.dispose();
+      pinGeo.dispose();
+      pinMatVisited.dispose();
+      pinMatTransit.dispose();
+      airportDotGeo.dispose();
+      airportDotMat.dispose();
+      lineMat.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry]);
+  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry, themeMode]);
 
   return (
-    <section aria-label="Travel globe">
+    <section aria-label="Travel globe" className={`travel-globe ${variant === "hero" ? "is-hero" : ""}`}>
       <div
         className="relative rounded-3xl border border-[var(--rule)] bg-[var(--paper-warm)]"
         style={{ height }}
       >
         {fallback ? (
-          <div className="flex h-full items-center justify-center p-6">
+          <div className="flex h-full items-center justify-center">
             <img
-              src="/assets/earth/earth-static.webp"
-              alt="Static illustration of Earth"
-              className="h-[82%] w-auto max-w-full rounded-full object-contain shadow-md"
+              src={`/assets/v4/globe-${variant === "hero" ? "" : "base-"}${themeMode}.svg`}
+              alt={variant === "hero" ? "Painted atlas globe with Lisbon, Marrakesh, Istanbul and Mumbai marked" : "Painted atlas globe; your countries are listed below"}
+              className="h-full w-full object-contain"
             />
           </div>
         ) : (
@@ -404,6 +424,7 @@ export function TravelGlobe({
             aria-hidden={interactive ? undefined : true}
             tabIndex={interactive ? 0 : undefined}
             className={`${focusRing} h-full w-full overflow-hidden rounded-3xl bg-[radial-gradient(circle_at_50%_45%,rgba(220,234,242,0.42),rgba(252,248,242,0.96)_68%)]`}
+            data-globe-canvas
           />
         )}
         {!fallback && hoveredName ? (
@@ -411,7 +432,7 @@ export function TravelGlobe({
             {hoveredName}
           </div>
         ) : null}
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-end gap-2">
+        <div className="globe-guide pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-end gap-2">
           <p id={guideId} className="font-mono-code rounded-full bg-[var(--paper)] px-3 py-1 text-xs text-[var(--ink)]">
             {fallback ? "Static globe" : interactive ? "Drag or focus the globe and use arrow keys" : "Globe"}
           </p>

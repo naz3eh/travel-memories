@@ -1,4 +1,10 @@
-## V4 — direction approved, craft refinements
+## V4 — working preview build
+
+After the refined frames were sent, Nazeeh’s instruction (relayed by Product Engineer) authorizes the preview build. The preview branch now implements the paper-sky landing, three.js painted Natural Earth globe with a crinkle bump map and theme-specific lighting, shared dotted route/pin endpoints, a lightweight static fallback, site-wide paper, local-time day/night with persistent override, softened cards, actual interactive booklet/class showcases and themed PNG shares. Technical/privacy/import detail lives at `/how-it-works`. Marrakesh’s postmark is inset on mobile. V1–V3 are preserved. No production deploy or merge is authorized: Nazeeh must approve the working preview first.
+
+Local unit/type/build and preserved design checks pass. Browser regression, AA sampling and Lighthouse mobile scores are pending the preview verification below. No paid assets or services; generation spend remains $0.
+
+## V4 — approved mood-frame history
 
 The isolated `design/reviews/v4` review explores a paper-sky hero, original painted Natural Earth atlas, tactile passport showcase and current-live-site before/after in day/night, with desktop/mobile frames. Existing header branding/navigation, real ink and class/score semantics are kept. Teardown, source licences, original texture recipe and tradeoffs are in `DESIGN.md`, `ASSETS.md` and the V4 decisions file. No paid requests; total asset spend remains $0. V1–V3 and production `src/` are untouched.
 
