@@ -261,7 +261,9 @@ export function calculateTravellerScore(
     const dayKey = `${mem.countryCode.toUpperCase()}:${mem.visitedDate || mem.id}`;
     memoryDayKeys.add(dayKey);
   }
-  const countedMemoriesCount = memoryDayKeys.size;
+  const publicMemoryCount = data.scoreContext?.countedMemories;
+  const countedMemoriesCount = typeof publicMemoryCount === "number" && Number.isInteger(publicMemoryCount) &&
+    publicMemoryCount >= 0 && publicMemoryCount <= memories.length ? publicMemoryCount : memoryDayKeys.size;
   const memoriesPoints = Math.min(100, countedMemoriesCount * 2);
 
   // Round once at the end per DESIGN.md

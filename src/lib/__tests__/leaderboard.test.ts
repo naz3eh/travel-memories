@@ -98,4 +98,21 @@ describe("rankLeaderboard", () => {
     expect(annual.inkPoints).toBeGreaterThan(0);
     expect(passportLeaderboardEntry(data).scoreThisYear).toBe(annual.total);
   });
+
+  it("keeps hidden-date public totals equal to visible owner travel without publishing exact dates", () => {
+    const year = new Date().getFullYear();
+    const memory = { id: "first", serialNumber: 1, title: "A day in Japan", placeName: "Tokyo", countryCode: "JP", visitedDate: `${year}-03-01`, note: "" };
+    const data = { ...DEMO_PROFILES.demo, visitedCountries: [{ countryCode: "JP", status: "visited" as const, visitYear: year }], stamps: [], legs: [],
+      memories: [memory, { ...memory, id: "second", serialNumber: 2 },
+        { ...memory, id: "older", serialNumber: 3, visitedDate: `${year - 1}-03-01` },
+        { ...memory, id: "undated", serialNumber: 4, visitedDate: undefined }],
+      landBorders: [{ id: "border", countryA: "IN", countryB: "NP", crossedDate: `${year}-03-01` }] };
+    const masked = { ...data, memories: data.memories.map(item => ({ ...item, visitedDate: undefined })),
+      landBorders: data.landBorders.map(item => ({ ...item, crossedDate: undefined })),
+      scoreContext: { countedMemories: 3, memoryYears: { first: year, second: year, older: year - 1 },
+        memoryDaysByYear: { [year]: 1, [year - 1]: 1 }, borderYears: { border: year } } };
+    expect(passportLeaderboardEntry(masked)).toEqual(passportLeaderboardEntry(data));
+    expect(calculateTravellerScore(masked).memoriesPoints).toBe(6);
+    expect(JSON.stringify(masked)).not.toContain(`${year}-03-01`);
+  });
 });

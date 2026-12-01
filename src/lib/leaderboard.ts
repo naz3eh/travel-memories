@@ -21,11 +21,12 @@ export function passportLeaderboardEntry(raw: TravellerPassportData): Leaderboar
   const annualStampedCountries = new Set(annualStamps.map(item => item.countryCode.toUpperCase()));
   const annual = calculateTravellerScore({
     ...data,
+    scoreContext: data.scoreContext ? { ...data.scoreContext, countedMemories: data.scoreContext.memoryDaysByYear[year] ?? 0 } : undefined,
     visitedCountries: data.visitedCountries.filter(item => item.visitYear === year || annualStampedCountries.has(item.countryCode.toUpperCase())),
     stamps: annualStamps,
-    memories: data.memories.filter(item => inYear(item.visitedDate)),
+    memories: data.memories.filter(item => inYear(item.visitedDate) || data.scoreContext?.memoryYears[item.id] === year),
     legs: data.legs.filter(item => inYear(item.departureDate)),
-    landBorders: data.landBorders.filter(item => inYear(item.crossedDate)),
+    landBorders: data.landBorders.filter(item => inYear(item.crossedDate) || data.scoreContext?.borderYears[item.id] === year),
   });
   return {
     profileId: data.profile.id,
