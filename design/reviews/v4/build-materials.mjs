@@ -17,9 +17,12 @@ for (const time of ['day','night']) {
   const night = time === 'night';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><defs><linearGradient id="pigment" x2="1" y2="1"><stop stop-color="${night?'#bdc7be':'#e5d8ba'}"/><stop offset=".5" stop-color="${night?'#a3b0aa':'#cdbd99'}"/><stop offset="1" stop-color="${night?'#7d9399':'#b5a47d'}"/></linearGradient></defs><path fill="${night?'#486a79':'#90ada7'}" d="M0 0H2048V1024H0Z"/><path d="${geoPath(projection)(land)}" fill="url(#pigment)" stroke="${night?'#657b80':'#ac9e7f'}" stroke-width="1" stroke-linejoin="round"/></svg>`;
   await sharp(Buffer.from(svg)).composite([{ input:grain, blend:'soft-light' }]).webp({quality:83}).toFile(new URL(`world-${time}.webp`,output).pathname);
-  for (const kind of ['globe','cloud','atlas']) fs.copyFileSync(new URL(`assets/${kind}-${time}.svg`,root), new URL(`${kind}-${time}.svg`,output));
+  fs.copyFileSync(new URL(`assets/cloud-${time}.svg`,root), new URL(`cloud-${time}.svg`,output));
+  await sharp(new URL(`assets/atlas-${time}.svg`,root).pathname).webp({quality:88}).toFile(new URL(`atlas-${time}.webp`,output).pathname);
   const base = fs.readFileSync(new URL(`assets/globe-${time}.svg`,root),'utf8').replace(/<g id="atlas-routes">[\s\S]*?<\/g>/,'');
-  fs.writeFileSync(new URL(`globe-base-${time}.svg`,output),base);
+  // Pre-render SVG filters off the critical path (especially on mobile).
+  await sharp(new URL(`assets/globe-${time}.svg`,root).pathname).webp({quality:88}).toFile(new URL(`globe-${time}.webp`,output).pathname);
+  await sharp(Buffer.from(base)).webp({quality:88}).toFile(new URL(`globe-base-${time}.webp`,output).pathname);
 }
 fs.copyFileSync(new URL('assets/crinkle.webp',root),new URL('crinkle.webp',output));
 // OG's image renderer supports PNG, not WebP. Small relief tile, same source.

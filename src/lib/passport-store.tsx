@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { DEMO_PROFILES, DEMO_SAM_DATA } from "@/lib/demo-data";
+import demoSeed from "@/lib/demo-passports.json";
 import type {
   JourneyLeg,
   Memory,
@@ -12,6 +12,8 @@ import type {
 } from "@/lib/types";
 
 const STORAGE_KEY = "tm_user_passports_v1";
+const DEMO_PROFILES = demoSeed as unknown as Record<string, TravellerPassportData>;
+const DEMO_SAM_DATA = DEMO_PROFILES.demo;
 const ACTIVE_USER_KEY = "tm_active_username_v1";
 import { THEME_KEY, resolveTimeTheme } from "@/lib/time-theme";
 

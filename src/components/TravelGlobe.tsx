@@ -410,7 +410,7 @@ export function TravelGlobe({
         {fallback ? (
           <div className="flex h-full items-center justify-center">
             <img
-              src={`/assets/v4/globe-${variant === "hero" ? "" : "base-"}${themeMode}.svg`}
+              src={`/assets/v4/globe-${variant === "hero" ? "" : "base-"}${themeMode}.webp`}
               alt={variant === "hero" ? "Painted atlas globe with Lisbon, Marrakesh, Istanbul and Mumbai marked" : "Painted atlas globe; your countries are listed below"}
               className="h-full w-full object-contain"
             />

@@ -11,15 +11,15 @@
 
 @font-face {
   font-family: "Fraunces";
-  src: url("/fonts/fraunces-italic.woff2") format("woff2");
-  font-weight: 100 900;
+  src: url("/fonts/fraunces-italic-ui.woff2") format("woff2");
+  font-weight: 400 500;
   font-style: italic;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Manrope";
-  src: url("/fonts/manrope.woff2") format("woff2");
+  src: url("/fonts/manrope-latin.woff2") format("woff2");
   font-weight: 400 800;
   font-style: normal;
   font-display: swap;
@@ -27,7 +27,7 @@
 
 @font-face {
   font-family: "IBM Plex Mono";
-  src: url("/fonts/mono.woff2") format("woff2");
+  src: url("/fonts/mono-latin.woff2") format("woff2");
   font-weight: 400 600;
   font-style: normal;
   font-display: swap;
@@ -44,7 +44,7 @@
   --ink-soft: var(--muted);
   --rule: #27374b26;
   --line: var(--rule);
-  --coral: #bd503e;
+  --coral: #a94331;
   --coral-hover: #a64333;
   --coral-deep: var(--coral-hover);
   --hero-button: #a94331;
@@ -67,6 +67,7 @@
   --rule: #e2eadc32;
   --coral: #b34a38;
   --coral-hover: #993b2b;
+  --accent-text: #f1c89d;
   --hero-button: #f1c89d;
   --hero-button-ink: #21354a;
   --apricot: #352925;
@@ -76,6 +77,10 @@
 * {
   box-sizing: border-box;
 }
+
+/* Legacy accent labels share a fill token with white-on-coral buttons. Keep
+   their night foreground separate so both uses retain readable contrast. */
+[data-theme="night"] .text-\[var\(--coral\)\] { color:var(--accent-text); }
 
 html {
   scroll-behavior: smooth;

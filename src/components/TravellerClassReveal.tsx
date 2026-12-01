@@ -183,9 +183,9 @@ export function TravellerClassReveal({
             <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
               TRANSPARENT SCORE FORMULA
             </p>
-            <h4 className="font-display text-2xl text-[var(--ink)]">
+            <h3 className="font-display text-2xl text-[var(--ink)]">
               {score.total} pts · {score.tier}
-            </h4>
+            </h3>
           </div>
           <span className="font-mono-code inline-flex items-center gap-1 rounded-full bg-[var(--paper-warm)] px-3 py-1 text-[11px] uppercase text-[var(--ink-soft)]">
             <Sparkles className="h-3.5 w-3.5 text-[var(--coral)]" /> Rarity dataset: rarity_2019_v1

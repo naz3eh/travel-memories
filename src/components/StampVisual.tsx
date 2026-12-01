@@ -43,6 +43,7 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false }: Stam
       >
         <img
           src={src}
+          loading="lazy"
           alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} ${direction} stamp`}
           className="h-full w-full object-contain"
         />

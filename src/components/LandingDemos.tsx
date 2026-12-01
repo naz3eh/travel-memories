@@ -1,16 +1,25 @@
 "use client";
-import { useState } from "react";
-import { PassportBooklet } from "./PassportBooklet";
-import { TravellerClassReveal } from "./TravellerClassReveal";
-import { ShareCardModal } from "./ShareCardModal";
-import { DEMO_SAM_DATA } from "@/lib/demo-data";
-import { calculateTravellerScore } from "@/lib/scoring";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 
-export function LandingPassport() {
-  return <PassportBooklet profile={DEMO_SAM_DATA.profile} stamps={DEMO_SAM_DATA.stamps} />;
+const Passport = dynamic(() => import("./LandingDemoContent").then(m => m.LandingPassport), {ssr:false});
+const ClassReveal = dynamic(() => import("./LandingDemoContent").then(m => m.LandingClassReveal), {ssr:false});
+
+function Demo({kind}:{kind:"passport"|"class"}) {
+  const anchor=useRef<HTMLDivElement>(null);
+  const [visible,setVisible]=useState(false);
+  useEffect(()=>{
+    if(!anchor.current)return;
+    if(!("IntersectionObserver" in window)){setVisible(true);return;}
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){setVisible(true);observer.disconnect();}
+    },{rootMargin:"200px"});
+    observer.observe(anchor.current);
+    return ()=>observer.disconnect();
+  },[]);
+  return <div ref={anchor} style={{minHeight:kind==="passport"?480:600}}>
+    {visible ? kind==="passport" ? <Passport/> : <ClassReveal/> : <p className="journal-support">{kind==="passport"?"Your stamps, page by page.":"A traveller class that feels like you."}</p>}
+  </div>;
 }
-export function LandingClassReveal() {
-  const [shareOpen, setShareOpen] = useState(false);
-  const score = calculateTravellerScore(DEMO_SAM_DATA);
-  return <><TravellerClassReveal profile={DEMO_SAM_DATA.profile} score={score} onShare={() => setShareOpen(true)} />{shareOpen ? <ShareCardModal profile={DEMO_SAM_DATA.profile} score={score} onClose={() => setShareOpen(false)} /> : null}</>;
-}
+export function LandingPassport(){return <Demo kind="passport"/>;}
+export function LandingClassReveal(){return <Demo kind="class"/>;}
