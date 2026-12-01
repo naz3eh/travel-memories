@@ -15,7 +15,7 @@
 [data-theme=night] .journal-sky { background:linear-gradient(#17263e 0%,#27374c 45%,#55505b 78%,#847073 100%); }
 .journal-hero { position:relative; display:grid; grid-template-columns:1fr 1.13fr; align-items:center; min-height:670px; max-width:1440px; margin:auto; padding:5px 7% 80px; }
 .journal-hero-copy { z-index:3; position:relative; padding-bottom:15px; }
-.journal-hero-copy h1 { white-space:nowrap; }
+.journal-hero-copy h1 { white-space:normal; }
 .journal-actions { display:flex; align-items:center; flex-wrap:wrap; gap:24px; margin-top:28px; }
 .journal-aside { font-size:10px; color:var(--ink-soft); font-style:italic; margin-top:17px; }
 .journal-hero-art { position:relative; min-width:0; width:115%; margin-left:-3%; }
@@ -72,3 +72,4 @@
 @media(max-width:399px) { .journal-hand-note { display:none; }.journal-actions { gap:12px; }.journal-button { padding:13px 21px; gap:14px; }.journal-text-link { font-size:11px; }.journal-hero-art { width:108%; }.journal-postmark { right:3%; bottom:8%; width:94px; height:94px; }.journal-passport-peek { width:230px; padding:14px; }.journal-passport-peek .wordmark { font-size:16px; }.time-pill { min-width:74px; padding:8px 9px; gap:5px; } }
 @media(prefers-reduced-motion:reduce) { .journal-cloud { animation:none; }.journal-button:hover { transform:none; } }
 @media(max-width:479px) { .journal-postmark { display:none; } }
+@media(max-width:399px) { .journal-hero h1 { font-size:clamp(36px,11vw,43px); } }
