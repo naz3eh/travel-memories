@@ -17,10 +17,12 @@ export function passportLeaderboardEntry(raw: TravellerPassportData): Leaderboar
   const score = calculateTravellerScore(data);
   const year = new Date().getFullYear();
   const inYear = (date?: string) => date?.startsWith(String(year)) ?? false;
+  const annualStamps = data.stamps.filter(item => item.yearOnly === year || inYear(item.stampedDate));
+  const annualStampedCountries = new Set(annualStamps.map(item => item.countryCode.toUpperCase()));
   const annual = calculateTravellerScore({
     ...data,
-    visitedCountries: data.visitedCountries.filter(item => item.visitYear === year),
-    stamps: data.stamps.filter(item => item.yearOnly === year || inYear(item.stampedDate)),
+    visitedCountries: data.visitedCountries.filter(item => item.visitYear === year || annualStampedCountries.has(item.countryCode.toUpperCase())),
+    stamps: annualStamps,
     memories: data.memories.filter(item => inYear(item.visitedDate)),
     legs: data.legs.filter(item => inYear(item.departureDate)),
     landBorders: data.landBorders.filter(item => inYear(item.crossedDate)),

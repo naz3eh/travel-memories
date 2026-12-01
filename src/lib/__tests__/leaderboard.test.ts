@@ -87,4 +87,15 @@ describe("rankLeaderboard", () => {
     expect(leaderboardPercentiles(cohort, "self", "IN", 100)).toEqual({ homePct: 50, worldPct: 67 });
     expect(leaderboardPercentiles([], "self", "IN", 100)).toEqual({ homePct: 100, worldPct: 100 });
   });
+
+  it("keeps a current-year return stamp eligible for ink even when the first visit was earlier", () => {
+    const year = new Date().getFullYear();
+    const currentStamp = { id: "return-trip", countryCode: "JP", kind: "real" as const,
+      direction: "entry" as const, portOfEntry: "NRT", yearOnly: year, redactedImageUrl: "/reviewed-stamp.png" };
+    const data = { ...DEMO_PROFILES.demo, visitedCountries: [{ countryCode: "JP", status: "visited" as const, visitYear: year - 5 }],
+      stamps: [currentStamp, { ...currentStamp, id: "old-ink", countryCode: "FR", yearOnly: year - 1 }], memories: [], legs: [], landBorders: [] };
+    const annual = calculateTravellerScore({ ...data, stamps: [currentStamp] });
+    expect(annual.inkPoints).toBeGreaterThan(0);
+    expect(passportLeaderboardEntry(data).scoreThisYear).toBe(annual.total);
+  });
 });
