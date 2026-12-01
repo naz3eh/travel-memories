@@ -499,6 +499,7 @@ export async function GET(request: Request) {
     {
       width,
       height,
+      headers: isDemo ? undefined : { "cache-control": "no-store" },
       fonts: [
         { name: "FrauncesItalic", data: assets.frauncesItalic, style: "italic", weight: 500 },
         { name: "FrauncesBold", data: assets.frauncesBold, style: "normal", weight: 700 },

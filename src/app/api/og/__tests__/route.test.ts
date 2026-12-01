@@ -4,6 +4,11 @@ import { GET } from "../route";
 const pngSize = (buf: Buffer) => ({ width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) });
 
 describe("/api/og share cards", () => {
+  it("does not retain real-user percentile cards as immutable snapshots", async () => {
+    const response = await GET(new Request("http://localhost/api/og?username=qa_real_person&countries=0"));
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(pngSize(Buffer.from(await response.arrayBuffer()))).toEqual({ width: 1600, height: 900 });
+  }, 30000);
   it.each([
     ["og", 1600, 900],
     ["square", 1600, 1600],
