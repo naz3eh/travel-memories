@@ -8,7 +8,7 @@ const valid = value => value === 'day' || value === 'night';
 function setTime(time) {
   root.dataset.time = time;
   const night = time === 'night';
-  toggle.setAttribute('aria-label', `Switch to ${night ? 'day' : 'night'}`);
+  toggle.setAttribute('aria-label', `${night ? 'Night' : 'Day'} theme: switch to ${night ? 'day' : 'night'}`);
   toggle.title = `Show ${night ? 'day' : 'night'} mood`;
   toggle.setAttribute('aria-pressed', String(night));
   document.querySelector('#time-label').textContent = night ? 'Night' : 'Day';
