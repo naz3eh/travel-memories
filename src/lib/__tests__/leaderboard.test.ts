@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_LEADERBOARD, DEMO_PROFILES } from "../demo-data";
-import { rankLeaderboard } from "../leaderboard";
+import { leaderboardPercentiles, passportLeaderboardEntry, rankLeaderboard } from "../leaderboard";
 import { calculateTravellerScore } from "../scoring";
+import { COUNTRIES } from "../countries";
 
 describe("rankLeaderboard", () => {
   it("uses the live score for profiles in the store so it matches compare and share cards", () => {
@@ -24,5 +25,50 @@ describe("rankLeaderboard", () => {
     const maya = { ...DEMO_PROFILES.maya, profile: { ...DEMO_PROFILES.maya.profile, visibility: "private" as const } };
     const ranked = rankLeaderboard(DEMO_LEADERBOARD.Global, { ...DEMO_PROFILES, maya }, "all");
     expect(ranked.map((e) => e.username)).not.toContain("maya");
+  });
+
+  it.each(COUNTRIES)("keeps a real user's selected home country, flag and live score: $code", country => {
+    const data = { ...DEMO_PROFILES.demo, profile: {
+      ...DEMO_PROFILES.demo.profile, isDemo: false, username: "qa_person", displayName: "QA Person", homeCountryCode: country.code,
+    } };
+    const entry = rankLeaderboard([], { qa_person: data }, "all", "qa_person")[0];
+    expect(entry).toMatchObject({ username: "qa_person", displayName: "QA Person", homeCountryCode: country.code,
+      flag: country.flag, score: calculateTravellerScore(data).total, isCurrentUser: true });
+  });
+
+  it.each(["private", "unlisted", "opt-out"])("does not enumerate an ineligible real profile: %s", mode => {
+    const data = { ...DEMO_PROFILES.demo, profile: { ...DEMO_PROFILES.demo.profile, isDemo: false, username: "qa_person",
+      visibility: mode === "private" ? "private" as const : mode === "unlisted" ? "unlisted" as const : "public" as const,
+      leaderboardOptIn: mode !== "opt-out" } };
+    expect(rankLeaderboard([], { qa_person: data }, "all")).toEqual([]);
+  });
+
+  it("does not reveal hidden travel through public scores", () => {
+    const visible = { ...DEMO_PROFILES.demo, visitedCountries: [], stamps: [], memories: [], legs: [], landBorders: [] };
+    const hidden = { ...visible, visitedCountries: [{ countryCode: "JP", status: "visited" as const, isHidden: true }] };
+    expect(passportLeaderboardEntry(hidden)).toEqual(passportLeaderboardEntry(visible));
+  });
+
+  it("uses a user's current metadata instead of stale backend country and name", () => {
+    const current = { ...DEMO_PROFILES.demo, profile: { ...DEMO_PROFILES.demo.profile, homeCountryCode: "GB", displayName: "New Name" } };
+    const entry = rankLeaderboard(DEMO_LEADERBOARD.Global, { ...DEMO_PROFILES, demo: current }, "all").find(row => row.username === "demo");
+    expect(entry).toMatchObject({ displayName: "New Name", homeCountryCode: "GB", flag: "🇬🇧" });
+  });
+
+  it("scores this year from travel dates instead of fixture totals", () => {
+    const year = new Date().getFullYear();
+    const base = { ...DEMO_PROFILES.demo, visitedCountries: [{ countryCode: "JP", status: "visited" as const, visitYear: year - 1 }],
+      stamps: [], memories: [], legs: [], landBorders: [] };
+    expect(passportLeaderboardEntry(base).scoreThisYear).toBe(0);
+    expect(passportLeaderboardEntry({ ...base, visitedCountries: [{ ...base.visitedCountries[0], visitYear: year }] }).scoreThisYear).toBeGreaterThan(0);
+  });
+
+  it("calculates country/global percentiles from the same real cohort, including ties and the current snapshot", () => {
+    const row = passportLeaderboardEntry(DEMO_PROFILES.demo);
+    const cohort = [{ ...row, username: "higher", scoreAllTime: 200, homeCountryCode: "GB" },
+      { ...row, username: "tie", scoreAllTime: 100, homeCountryCode: "IN" },
+      { ...row, username: "self", scoreAllTime: 0, homeCountryCode: "GB" }];
+    expect(leaderboardPercentiles(cohort, "self", "IN", 100)).toEqual({ homePct: 50, worldPct: 67 });
+    expect(leaderboardPercentiles([], "self", "IN", 100)).toEqual({ homePct: 100, worldPct: 100 });
   });
 });

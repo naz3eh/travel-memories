@@ -1,8 +1,51 @@
 import type { LeaderboardEntry } from "./demo-data";
 import { calculateTravellerScore } from "./scoring";
+import { getCountryByCode } from "./countries";
 import type { TravellerPassportData } from "./types";
 
 export type LeaderboardTimeframe = "all" | "year";
+
+export function passportLeaderboardEntry(raw: TravellerPassportData): LeaderboardEntry {
+  const data = {
+    ...raw,
+    visitedCountries: raw.visitedCountries.filter(item => !item.isHidden),
+    stamps: raw.stamps.filter(item => !item.isHidden),
+    memories: raw.memories.filter(item => !item.isHidden),
+    legs: raw.legs.filter(item => !item.isHidden),
+    landBorders: raw.landBorders.filter(item => !item.isHidden),
+  };
+  const score = calculateTravellerScore(data);
+  const year = new Date().getFullYear();
+  const inYear = (date?: string) => date?.startsWith(String(year)) ?? false;
+  const annual = calculateTravellerScore({
+    ...data,
+    visitedCountries: data.visitedCountries.filter(item => item.visitYear === year),
+    stamps: data.stamps.filter(item => item.yearOnly === year || inYear(item.stampedDate)),
+    memories: data.memories.filter(item => inYear(item.visitedDate)),
+    legs: data.legs.filter(item => inYear(item.departureDate)),
+    landBorders: data.landBorders.filter(item => inYear(item.crossedDate)),
+  });
+  return {
+    profileId: data.profile.id,
+    username: data.profile.username, displayName: data.profile.displayName,
+    homeCountryCode: data.profile.homeCountryCode,
+    flag: getCountryByCode(data.profile.homeCountryCode)?.flag ?? "",
+    scoreAllTime: score.total, scoreThisYear: annual.total, countries: score.visitedCount,
+    tier: score.tier, classId: score.travellerClass.id, className: score.travellerClass.name,
+    mascotAsset: score.travellerClass.mascotAsset,
+  };
+}
+
+export function leaderboardPercentiles(entries: LeaderboardEntry[], username: string, home: string, points: number) {
+  const others = entries.filter(entry => entry.username !== username);
+  const percentile = (cohort: LeaderboardEntry[]) => Math.ceil(
+    (1 + cohort.filter(entry => entry.scoreAllTime > points).length) * 100 / (cohort.length + 1),
+  );
+  return {
+    homePct: percentile(others.filter(entry => entry.homeCountryCode === home)),
+    worldPct: percentile(others),
+  };
+}
 
 /**
  * Profiles that exist in the passport store are scored live, so a traveller's
@@ -14,27 +57,24 @@ export function rankLeaderboard(
   timeframe: LeaderboardTimeframe,
   activeUsername?: string | null,
 ): (LeaderboardEntry & { score: number })[] {
-  return entries
-    .filter((entry) => profiles[entry.username]?.profile.visibility !== "private")
+  const combined = new Map(entries.map(entry => [entry.username, entry]));
+  for (const data of Object.values(profiles)) {
+    if (!data.profile.isDemo && data.profile.visibility === "public" && data.profile.leaderboardOptIn) {
+      combined.set(data.profile.username, passportLeaderboardEntry(data));
+    }
+  }
+  return [...combined.values()]
+    .filter((entry) => !profiles[entry.username] || (
+      profiles[entry.username].profile.visibility === "public" && profiles[entry.username].profile.leaderboardOptIn
+    ))
     .map((entry) => {
       const data = profiles[entry.username];
-      const live = data ? calculateTravellerScore(data) : null;
-      const merged: LeaderboardEntry = live
-        ? {
-            ...entry,
-            scoreAllTime: live.total,
-            tier: live.tier,
-            classId: live.travellerClass.id,
-            className: live.travellerClass.name,
-            mascotAsset: live.travellerClass.mascotAsset,
-            countries: live.visitedCount,
-          }
-        : entry;
+      const merged = data ? { ...entry, ...passportLeaderboardEntry(data) } : entry;
       return {
         ...merged,
         isCurrentUser: activeUsername ? entry.username === activeUsername : entry.isCurrentUser,
         score: timeframe === "all" ? merged.scoreAllTime : merged.scoreThisYear,
       };
     })
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => b.score - a.score || a.username.localeCompare(b.username));
 }

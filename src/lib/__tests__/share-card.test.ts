@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
+import { COUNTRIES } from "@/lib/countries";
 import { cardImagePath, cardSharePath, getCardClass, makeCardSnapshot, readCardSnapshot, xShareIntent } from "@/lib/share-card";
 
 describe("shareable Traveller Class cards", () => {
@@ -12,7 +13,7 @@ describe("shareable Traveller Class cards", () => {
 
   it("round-trips only preview fields without looking up a local passport", () => {
     expect(url.pathname).toBe("/card/alex_a");
-    expect(Object.keys(params).sort()).toEqual(["class", "continents", "countries", "name", "points", "stamps"]);
+    expect(Object.keys(params).sort()).toEqual(["class", "continents", "countries", "home", "name", "points", "stamps"]);
     const opened = readCardSnapshot("alex_a", params);
     expect(opened).toEqual(card);
     expect(getCardClass(opened!).name).toBe(score.travellerClass.name);
@@ -27,6 +28,21 @@ describe("shareable Traveller Class cards", () => {
     expect(image.searchParams.get("name")).toBe("Alex & Jo");
     expect(image.searchParams.get("tier")).toBe(score.tier);
     expect(image.searchParams.get("points")).toBe(String(score.total));
+    expect(image.searchParams.get("home")).toBe(profile.homeCountryCode);
+  });
+
+  it.each(COUNTRIES)("round-trips real-user home country $code through both share links", country => {
+    const snapshot = makeCardSnapshot({ ...profile, homeCountryCode: country.code }, score);
+    const shared = new URL(cardSharePath(snapshot), "https://example.com");
+    const reopened = readCardSnapshot(profile.username, Object.fromEntries(shared.searchParams));
+    expect(reopened?.homeCountryCode).toBe(country.code);
+    expect(new URL(cardImagePath(reopened!), shared).searchParams.get("home")).toBe(country.code);
+  });
+
+  it("still opens old share links without a saved home country", () => {
+    const legacy = { ...params };
+    delete legacy.home;
+    expect(readCardSnapshot(profile.username, legacy)).toMatchObject({ username: profile.username, points: score.total });
   });
 
   it("opens a snapshot for a handle saved before onboarding limited its length", () => {
@@ -49,6 +65,8 @@ describe("shareable Traveller Class cards", () => {
     { class: "__proto__" },
     { name: "   " },
     { name: "a".repeat(41) },
+    { home: "ZZ" },
+    { home: ["IN", "GB"] },
   ])("rejects malformed snapshots: %o", (invalid) => {
     expect(readCardSnapshot("alex_a", { ...params, ...invalid })).toBeNull();
   });

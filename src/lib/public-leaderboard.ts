@@ -1,0 +1,41 @@
+import { createClient } from "@supabase/supabase-js";
+import { passportLeaderboardEntry } from "./leaderboard";
+import type { LeaderboardEntry } from "./demo-data";
+import type { TravellerPassportData } from "./types";
+
+function camelize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(camelize);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+    key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), camelize(item),
+  ]));
+}
+
+// Server-only callers use an anonymous client, not cookies or a service-role key.
+// Thus the public-reader RPC cannot include owner-only hidden travel records.
+let pending: Promise<LeaderboardEntry[]> | null = null;
+let expiresAt = 0;
+export async function publicLeaderboardEntries(): Promise<LeaderboardEntry[]> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return [];
+  if (pending && Date.now() < expiresAt) return pending;
+  expiresAt = Date.now() + 15000;
+  pending = (async () => {
+    const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const entries: LeaderboardEntry[] = [];
+    for (let offset = 0; ; offset += 250) {
+      const { data, error } = await client.rpc("list_leaderboard_passports", { page_offset: offset });
+      if (error) throw error;
+      const page = data as unknown[];
+      for (const row of page) {
+        const passport = camelize(row) as TravellerPassportData;
+        if (passport.profile.visibility === "public" && passport.profile.leaderboardOptIn) {
+          entries.push(passportLeaderboardEntry(passport));
+        }
+      }
+      if (page.length < 250) return entries;
+    }
+  })().catch(error => { pending = null; throw error; });
+  return pending;
+}

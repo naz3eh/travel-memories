@@ -64,3 +64,7 @@ The generated airport time-zone database, `src/lib/airport-timezones.generated.j
 - Flighty was observed for pacing, hierarchy and scroll restraint only. Research screenshots and HTML are local working references, excluded from the handoff/product exports. No Flighty assets, copy or layouts were reused.
 - SVG frame exports embed reference photographs and fonts for portable review; Figma import/native component/prototype fidelity has **not** been tested because of the MCP quota. Verify photo/font permissions before production; existing reference-photo caveats above still apply.
 - The share-card URL is mock product copy, not a live or purchased domain. All ranking/percentile examples are labelled fictional.
+
+## V4 client wordmark subset
+
+- `public/fonts/wordmark.woff2` is a reproducible OFL subset of the preserved Fraunces italic original, containing only the brand text at its existing wght=500, SOFT=100, WONK=0, opsz=24 settings. It keeps the approved outlines while avoiding the full italic alphabet on first paint. The renamed family preserves the original copyright/OFL records; regenerate with `python3 scripts/build-ui-fonts.py`.

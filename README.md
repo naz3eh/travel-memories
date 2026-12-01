@@ -10,6 +10,8 @@ V4 materials are checked in under `public/assets/v4`, so production builds do no
 
 The global provider uses a checked-in, tested demo seed rather than shipping the airport catalog to the landing header. After changing `src/lib/demo-data.ts`, run `node_modules/.bin/vite-node scripts/build-demo-snapshot.ts`. The passport demo loads near the viewport; the class reveal server-renders its first slide at its intrinsic height and defers its share dialog. To reproduce UI font subsets, install Python `fonttools` + `brotli` and run `python3 scripts/build-ui-fonts.py`; original fonts and review files remain unchanged.
 
+Profile globes remain painted until the visitor chooses Explore, and inactive tabs/studios load on demand. Lazy stamp scans on the mobile-hidden right page stay off the initial network path. Shared header and profile links avoid speculative route prefetch so unrelated onboarding downloads do not compete with the first view.
+
 ## Review
 
 - [Hosted V3 review](https://travel-memories-v3-review--f862l8ei.preview.devinapps.com) — responsive memories-first landing, three distinct font pairings/five taglines, original NASA-textured earth, three share-card formats and a flip-through passport exploration. Native Figma Auto Layout delivery awaits restored access; see [V3 decisions](design/reviews/v3/docs/DESIGN.md).

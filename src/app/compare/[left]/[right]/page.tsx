@@ -104,7 +104,7 @@ export default function ComparePassportsPage() {
       </section>
 
       <section className="mx-auto mb-9 mt-9 max-w-[900px] sm:mt-14" data-testid="compare-table">
-        <div className="font-mono-code grid grid-cols-3 gap-2.5 rounded-t-md bg-[#f2e6d8] px-0.5 py-4 text-center text-[9px] uppercase sm:gap-5 sm:px-2.5 sm:text-[11px]">
+        <div className="font-mono-code grid grid-cols-3 gap-2.5 rounded-t-md bg-[var(--paper-warm)] px-0.5 py-4 text-center text-[9px] uppercase text-[var(--ink)] sm:gap-5 sm:px-2.5 sm:text-[11px]">
           <span>{leftName}</span>
           <span className="text-[9px]">The story so far</span>
           <span>{rightName}</span>

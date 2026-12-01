@@ -214,14 +214,14 @@ export function PassportBooklet({
             >
               {firstPage === 0 ? (
                 <div
-                  className="paper-cover flex min-h-[460px] flex-col items-center justify-between p-8 text-center"
+                  className="paper-cover flex min-h-[460px] min-w-0 max-w-full flex-col items-center justify-between p-8 text-center"
                   style={{ backgroundColor: cover.bg, color: cover.accent }}
                 >
                   <p className="font-mono-code text-[11px] uppercase tracking-[0.2em] opacity-80">
                     COLLECTOR PASSPORT
                   </p>
 
-                  <div className="flex flex-col items-center gap-5">
+                  <div className="flex w-full min-w-0 max-w-full flex-col items-center gap-5">
                     <div
                       className="flex h-24 w-24 items-center justify-center rounded-full border-2"
                       style={{ borderColor: `${cover.accent}66` }}
@@ -229,7 +229,7 @@ export function PassportBooklet({
                       <Globe2 className="h-11 w-11" />
                     </div>
                     <h3 className="wordmark text-3xl text-[#FCF8F2]">Travel Memories</h3>
-                    <p className="font-mono-code text-xs uppercase tracking-[0.16em] opacity-85">
+                    <p className="font-mono-code w-full max-w-full text-xs uppercase tracking-[0.16em] opacity-85 [overflow-wrap:anywhere]">
                       {profile.displayName} · @{profile.username}
                     </p>
                   </div>
@@ -278,7 +278,7 @@ function VisaPage({
   return (
     <div
       className={`passport-visa-page relative flex min-h-[620px] flex-col justify-between bg-[var(--paper)] p-5 sm:p-6 ${
-        isRightPage ? "md:border-l md:border-[var(--line)]" : ""
+        isRightPage ? "hidden md:flex md:border-l md:border-[var(--line)]" : ""
       }`}
       style={{
         backgroundImage:

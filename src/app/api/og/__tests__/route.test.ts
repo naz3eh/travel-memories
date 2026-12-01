@@ -5,8 +5,8 @@ const pngSize = (buf: Buffer) => ({ width: buf.readUInt32BE(16), height: buf.rea
 
 describe("/api/og share cards", () => {
   it.each([
-    ["og", 1200, 630],
-    ["square", 1080, 1080],
+    ["og", 1600, 900],
+    ["square", 1600, 1600],
     ["story", 1080, 1920],
   ])("renders %s at %ix%i", async (format, width, height) => {
     const res = await GET(new Request(`http://localhost/api/og?username=demo&format=${format}`));

@@ -74,8 +74,14 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
 
   useEffect(() => {
     const dialog = dialogRef.current;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog?.showModal();
-    return () => dialog?.close();
+    return () => {
+      dialog?.close();
+      // React can remove the dialog before close() runs, bypassing the native
+      // dialog's focus restoration. Restore the still-connected opener explicitly.
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
 
   const copyLink = async () => {

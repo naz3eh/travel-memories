@@ -1,5 +1,11 @@
 ## V4 — working preview build
 
+Round-one QA remediation corrects Feed/Square exports to 1600×900/1600×1600 (Story remains1080×1920), uses theme ink in the Compare header, and restores focus after native Share dismissal. Public rankings now derive scores, home countries and percentiles from anonymous, opted-in public passports; Following uses actual follow records. The paginated public-reader migration is committed but must be applied only to the selected QA backend. Failed leaderboard reads are not cached.
+
+Profiles now keep the painted globe until Explore, defer inactive tabs/studios and avoid speculative header/profile navigation downloads. A fixed-axis, brand-only Fraunces subset preserves the wordmark without loading a full italic alphabet on first paint. Mobile-hidden passport leaves are CSS-hidden before hydration so their lazy scans stay off the initial path. Long names wrap within both the profile heading and cover. Fresh focused Chromium checks passed in both themes, including320px long-name covers and desktop spreads; [recording](https://app.devin.ai/sessions/c727df47a2b74db28fa4469aef67f87a?testRecording=b6a01c77-32e3-435c-b17e-5ff914177139).
+
+579 unit tests, typecheck, optimized build and preserved design/passport checks pass. Local profile Lighthouse is90 Day/91 Night, accessibility100. Vercel SSO protection is off; V4-only empty Supabase overrides prevent new previews from reaching production while the isolated backend decision remains pending. Hosted performance, real-account writes and the separate full QA gate remain outstanding; no production merge/deploy is authorized.
+
 Preproduction polish: leaderboard filters and the current-user row now use paired Day/Night tokens rather than light backgrounds with Night foregrounds. Share serial/footer labels use the theme's readable muted ink. The live globe has no panel/radial fill; desktop headline lines and the handwritten note have dedicated breathing room.
 
 The landing header scrolls normally so it cannot paint over the reveal. The real class first slide is server-rendered at its intrinsic height instead of sitting in a 600px reserve; only its share dialog is deferred. The final Next state is neutral and disabled. Profile stats use lining Fraunces numerals; profile globes retain the shared embossed material but show at most ten recent unique flight routes in lighter, finer ink.
@@ -18,7 +24,7 @@ The upload, class and rotated friend-card surfaces have bounded compositor layer
 
 Account handle checks now reuse the lightweight, parity-tested demo JSON instead of constructing airport-backed demo fixtures in the initial client bundle. This removes the airport catalog from landing startup without changing reserved handles or account import behaviour.
 
-The 142 unit tests, type/build and preserved design checks pass. Latest hosted evidence, mobile audits and account-testing scope are maintained in [PR #18](https://github.com/naz3eh/travel-memories/pull/18). UI theme choice stays device-local (or follows the viewer's current clock); an account's palette snapshot does not silently become a manual override. No paid assets or services; generation spend remains $0. Production approval remains outstanding.
+Latest hosted evidence, mobile audits and account-testing scope are maintained in [PR #18](https://github.com/naz3eh/travel-memories/pull/18). UI theme choice stays device-local (or follows the viewer's current clock); an account's palette snapshot does not silently become a manual override. No paid assets or services; generation spend remains $0. Production approval remains outstanding.
 
 ## V4 — approved mood-frame history
 

@@ -347,6 +347,7 @@ export const DEMO_MAYA_DATA: TravellerPassportData = {
 };
 
 export interface LeaderboardEntry {
+  profileId?: string;
   username: string;
   displayName: string;
   homeCountryCode: string;

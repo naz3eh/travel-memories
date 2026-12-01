@@ -1,9 +1,10 @@
 import { getCabinTier, TRAVELLER_CLASSES } from "@/lib/scoring";
 import type { Profile, ScoreBreakdown } from "@/lib/types";
+import { getCountryByCode } from "@/lib/countries";
 
 export const CARD_DIMENSIONS = {
-  og: { width: 1200, height: 630 },
-  square: { width: 1080, height: 1080 },
+  og: { width: 1600, height: 900 },
+  square: { width: 1600, height: 1600 },
   story: { width: 1080, height: 1920 },
 };
 
@@ -18,6 +19,7 @@ type CardSnapshot = {
   stamps: number;
   points: number;
   theme?: "day" | "night";
+  homeCountryCode?: string;
 };
 
 export const PASSPORT_HANDLE_PATTERN = "[a-zA-Z0-9_]{1,24}";
@@ -35,6 +37,7 @@ export function makeCardSnapshot(profile: Profile, score: ScoreBreakdown, theme?
     continents: score.continentsCount,
     stamps: score.stampedCountriesCount,
     points: Math.min(score.total, 999999),
+    homeCountryCode: profile.homeCountryCode.toUpperCase(),
     ...(theme ? {theme} : {}),
   };
 }
@@ -42,6 +45,7 @@ export function makeCardSnapshot(profile: Profile, score: ScoreBreakdown, theme?
 export function cardSharePath(card: CardSnapshot): string {
   const query = new URLSearchParams({
     name: card.name,
+    ...(card.homeCountryCode ? { home: card.homeCountryCode } : {}),
     ...(card.theme ? {theme:card.theme} : {}),
     class: card.classId,
     countries: String(card.countries),
@@ -75,7 +79,10 @@ export function readCardSnapshot(
   ) return null;
 
   const theme = params.theme === "day" || params.theme === "night" ? params.theme : undefined;
-  return { username, name: name.trim(), classId, countries, continents, stamps, points, ...(theme ? {theme} : {}) };
+  const homeCountryCode = typeof params.home === "string" ? params.home.toUpperCase() : undefined;
+  if (params.home !== undefined && (!homeCountryCode || !getCountryByCode(homeCountryCode))) return null;
+  return { username, name: name.trim(), classId, countries, continents, stamps, points,
+    ...(theme ? {theme} : {}), ...(homeCountryCode ? {homeCountryCode} : {}) };
 }
 
 export function getCardClass(card: CardSnapshot) {
@@ -86,6 +93,7 @@ export function cardImagePath(card: CardSnapshot, format: CardFormat = "og"): st
   const travellerClass = getCardClass(card);
   const query = new URLSearchParams({
     username: card.username,
+    ...(card.homeCountryCode ? { home: card.homeCountryCode } : {}),
     ...(card.theme ? {theme:card.theme} : {}),
     format,
     name: card.name,

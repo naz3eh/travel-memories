@@ -1,19 +1,20 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeftRight, Lock, Settings2, Share2, Upload } from "lucide-react";
 import { ALL_CONTINENTS, getCountryByCode } from "@/lib/countries";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { usePassports } from "@/lib/passport-store";
-import { TravelGlobe } from "@/components/TravelGlobe";
+import { ProfileGlobe } from "@/components/ProfileGlobe";
 import { ProfileStat } from "@/components/ProfileStat";
 import { PassportBooklet } from "@/components/PassportBooklet";
-import { MemoriesTab } from "@/components/MemoriesTab";
-import { FlightsTab } from "@/components/FlightsTab";
-import { TravellerClassReveal } from "@/components/TravellerClassReveal";
-import { StampUploadStudio } from "@/components/StampUploadStudio";
-import { ShareCardModal } from "@/components/ShareCardModal";
+const MemoriesTab = dynamic(() => import("./MemoriesTab").then(module => module.MemoriesTab));
+const FlightsTab = dynamic(() => import("./FlightsTab").then(module => module.FlightsTab));
+const TravellerClassReveal = dynamic(() => import("./TravellerClassReveal").then(module => module.TravellerClassReveal));
+const StampUploadStudio = dynamic(() => import("./StampUploadStudio").then(module => module.StampUploadStudio));
+const ShareCardModal = dynamic(() => import("./ShareCardModal").then(module => module.ShareCardModal));
 
 type TabId = "stamps" | "memories" | "flights" | "score";
 
@@ -141,7 +142,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
       {/* Boarding-Pass Header */}
       <section className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-6">
-          <div className="flex items-start gap-4">
+          <div className="flex min-w-0 max-w-full items-start gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-2">
               <img
                 src={score.travellerClass.mascotAsset}
@@ -149,9 +150,9 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                 className="h-full w-full object-contain"
               />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-3xl leading-none text-[var(--ink)] sm:text-4xl">
+                <h1 className="font-display min-w-0 max-w-full text-3xl leading-none text-[var(--ink)] [overflow-wrap:anywhere] sm:text-4xl">
                   {data.profile.displayName}
                 </h1>
                 <span className="font-mono-code rounded-full bg-[var(--ink)] px-2.5 py-1 text-[10.5px] uppercase tracking-[0.1em] text-[var(--paper)]">
@@ -169,7 +170,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
           <div className="flex flex-wrap items-center gap-2">
             {!activeUsername ? (
-              <Link href="/onboarding" className="inline-flex min-h-11 items-center rounded-full bg-[var(--coral)] px-4 text-sm font-semibold text-[#FCF8F2]">
+              <Link prefetch={false} href="/onboarding" className="inline-flex min-h-11 items-center rounded-full bg-[var(--coral)] px-4 text-sm font-semibold text-[#FCF8F2]">
                 Create my passport
               </Link>
             ) : null}
@@ -190,6 +191,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               <Share2 className="h-3.5 w-3.5" /> Share
             </button>
             <Link
+              prefetch={false}
               href={`/@${data.profile.username}/vs/@${compareTarget}`}
               className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
             >
@@ -270,10 +272,9 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
       {/* Interactive 3D Globe + Continent Breakdown */}
       <section className="mt-8 grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8">
-          <TravelGlobe
+          <ProfileGlobe
             visitedCountries={data.visitedCountries}
             legs={data.legs}
-            height={380}
           />
         </div>
         <div className="flex flex-col justify-between rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 lg:col-span-4">

@@ -5,6 +5,8 @@ import { DEMO_PROFILES, DEMO_SAM_DATA } from "@/lib/demo-data";
 import { getCountryByCode } from "@/lib/countries";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { CARD_DIMENSIONS, type CardFormat } from "@/lib/share-card";
+import { leaderboardPercentiles } from "@/lib/leaderboard";
+import { publicLeaderboardEntries } from "@/lib/public-leaderboard";
 
 export const runtime = "nodejs";
 
@@ -123,17 +125,28 @@ export async function GET(request: Request) {
   );
   const totalPoints = clampNum(searchParams.get("points"), computed.total, 999999);
 
-  const homeName = getCountryByCode(passport.profile.homeCountryCode)?.name ?? "India";
-  const { homePct, worldPct } = estimatePercentiles(computed.total);
+  let cohort: Awaited<ReturnType<typeof publicLeaderboardEntries>> = [];
+  if (!isDemo && visitedCount > 0) {
+    try { cohort = await publicLeaderboardEntries(); }
+    catch { return new Response("Public rankings are unavailable. Please try again.", { status: 503 }); }
+  }
+  const home = getCountryByCode(searchParams.get("home") ?? (
+    isDemo ? passport.profile.homeCountryCode : cohort.find(entry => entry.username === rawUser)?.homeCountryCode ?? ""
+  ));
+  const { homePct, worldPct } = isDemo ? estimatePercentiles(totalPoints)
+    : leaderboardPercentiles(cohort, rawUser, home?.code ?? "", totalPoints);
   const percentileLine =
-    isDemo && visitedCount > 0
-      ? [`Top ${homePct}% in ${homeName}`, `Top ${worldPct}% worldwide`]
+    home && visitedCount > 0
+      ? [`Top ${homePct}% in ${home.name}`, `Top ${worldPct}% worldwide`]
       : null;
 
   const assets = loadOgAssets();
   const mascotSrc = assets.mascots[classId] || assets.mascots["ink-collector"];
 
   const { width, height } = CARD_DIMENSIONS[format];
+  // Scale the vector layout, not a raster, so higher-resolution exports keep
+  // the approved type/mascot proportions rather than shrinking their content.
+  const renderScale = width / (format === "og" ? 1200 : 1080);
   const isWide = format === "og";
   const isStory = format === "story";
   const sz = {
@@ -462,8 +475,10 @@ export async function GET(request: Request) {
     (
       <div
         style={{
-          width: "100%",
-          height: "100%",
+          width: width / renderScale,
+          height: height / renderScale,
+          transform: `scale(${renderScale})`,
+          transformOrigin: "top left",
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",

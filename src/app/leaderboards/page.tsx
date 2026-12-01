@@ -1,29 +1,65 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { DEMO_LEADERBOARD } from "@/lib/demo-data";
+import { DEMO_LEADERBOARD, type LeaderboardEntry } from "@/lib/demo-data";
+import { getCountryByCode } from "@/lib/countries";
+import { createClient } from "@/lib/supabase/client";
 import { rankLeaderboard, type LeaderboardTimeframe } from "@/lib/leaderboard";
 import { usePassports } from "@/lib/passport-store";
 
-type Scope = "Following" | "India" | "Global";
-
-const SCOPES: { id: Scope; label: string }[] = [
-  { id: "Following", label: "Following" },
-  { id: "India", label: "🇮🇳 India" },
-  { id: "Global", label: "Global" },
-];
+type Scope = "Following" | "Country" | "Global";
 
 export default function LeaderboardsPage() {
-  const { allProfiles, activeUsername } = usePassports();
+  const { allProfiles, activeUsername, accountEnabled } = usePassports();
   const [scope, setScope] = useState<Scope>("Following");
   const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>("all");
+  const [publicEntries, setPublicEntries] = useState<LeaderboardEntry[]>([]);
+  const [following, setFollowing] = useState<string[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const activeProfile = activeUsername ? allProfiles[activeUsername]?.profile : null;
+  const country = getCountryByCode(activeProfile?.homeCountryCode ?? "IN");
+  const SCOPES: { id: Scope; label: string }[] = [
+    { id: "Following", label: "Following" },
+    { id: "Country", label: country ? `${country.flag} ${country.name}` : "Home country" },
+    { id: "Global", label: "Global" },
+  ];
+  useEffect(() => {
+    if (!accountEnabled) return;
+    const controller = new AbortController();
+    setLoadError(false);
+    void fetch("/api/leaderboard", { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error("Rankings unavailable");
+      setPublicEntries(await response.json());
+    }).catch(() => { if (!controller.signal.aborted) setLoadError(true); });
+    const client = createClient();
+    setFollowing([]);
+    if (client && activeProfile?.id) {
+      void client.from("follows").select("following_id").eq("follower_id", activeProfile.id).then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        if (error) setLoadError(true);
+        else setFollowing((data ?? []).map(row => row.following_id));
+      });
+    }
+    return () => controller.abort();
+  }, [accountEnabled, activeProfile?.id]);
 
   const entries = useMemo(
-    () => rankLeaderboard(DEMO_LEADERBOARD[scope], allProfiles, timeframe, activeUsername),
-    [scope, timeframe, allProfiles, activeUsername],
+    () => rankLeaderboard(accountEnabled ? publicEntries : [
+      ...new Map(Object.values(DEMO_LEADERBOARD).flat().map(entry => [entry.username, entry])).values(),
+    ], allProfiles, timeframe, activeUsername).filter(entry => {
+      if (scope === "Country") return entry.homeCountryCode === (country?.code ?? "IN");
+      if (scope === "Following") return accountEnabled
+        ? entry.username === activeUsername || Boolean(entry.profileId && following.includes(entry.profileId))
+        : entry.username === activeUsername || DEMO_LEADERBOARD.Following.some(friend => friend.username === entry.username);
+      return true;
+    }),
+    [accountEnabled, publicEntries, scope, timeframe, allProfiles, activeUsername, country?.code, following],
   );
+  const visibleEntries = entries.slice(0, 50);
+  const currentEntry = entries.find(entry => entry.isCurrentUser);
+  if (currentEntry && !visibleEntries.includes(currentEntry)) visibleEntries.push(currentEntry);
   const you = activeUsername && allProfiles[activeUsername] ? activeUsername : entries.find((e) => e.isCurrentUser)?.username;
   const friend = entries.find((e) => e.username !== you && allProfiles[e.username]);
 
@@ -48,7 +84,7 @@ export default function LeaderboardsPage() {
 
       <div className="mb-9 flex flex-wrap justify-between gap-5">
         <div
-          className="inline-flex max-w-full gap-1 rounded-full border border-[var(--rule)] bg-[var(--paper-warm)] p-1"
+          className="inline-flex w-full max-w-full gap-1 rounded-full border border-[var(--rule)] bg-[var(--paper-warm)] p-1 sm:w-auto"
           aria-label="Leaderboard scope"
         >
           {SCOPES.map(({ id, label }) => (
@@ -56,10 +92,11 @@ export default function LeaderboardsPage() {
               key={id}
               type="button"
               aria-pressed={scope === id}
+              aria-label={label}
               onClick={() => setScope(id)}
-              className={segment(scope === id)}
+              className={`${segment(scope === id)} ${id === "Country" ? "min-w-0 flex-1" : "shrink-0"}`}
             >
-              {label}
+              <span className="block truncate">{label}</span>
             </button>
           ))}
         </div>
@@ -81,8 +118,9 @@ export default function LeaderboardsPage() {
         </div>
       </div>
 
+      {loadError ? <p role="status" className="mb-4 text-sm text-[var(--ink-soft)]">Public rankings couldn’t be loaded. Your passport is still shown; reload to try again.</p> : null}
       <ol className="mb-6 list-none p-0" data-testid="leaderboard-list">
-        {entries.map((entry, idx) => {
+        {visibleEntries.map((entry) => {
           const profile = allProfiles[entry.username];
           const linkable = profile && profile.profile.visibility !== "private";
           return (
@@ -93,7 +131,7 @@ export default function LeaderboardsPage() {
               }`}
             >
               <span className="font-mono-code w-5 text-xs text-[var(--ink-soft)]">
-                {String(idx + 1).padStart(2, "0")}
+                {String(entries.indexOf(entry) + 1).padStart(2, "0")}
               </span>
               <img
                 src={entry.mascotAsset}
@@ -101,9 +139,9 @@ export default function LeaderboardsPage() {
                 className="h-12 w-12 shrink-0 object-contain sm:h-16 sm:w-16"
               />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <strong className="text-[17px] font-semibold text-[var(--ink)]">
+                <strong className="text-[17px] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">
                   {linkable ? (
-                    <Link href={`/@${entry.username}`} className="hover:underline">
+                    <Link prefetch={false} href={`/@${entry.username}`} className="hover:underline">
                       {entry.displayName}
                     </Link>
                   ) : (
@@ -113,8 +151,8 @@ export default function LeaderboardsPage() {
                     <span className="ml-1.5 rounded-full bg-[var(--paper)] px-2 py-0.5 text-[10px] text-[var(--ink)]">you</span>
                   )}
                 </strong>
-                <span className="truncate text-[11px] text-[var(--ink-soft)]">
-                  {entry.flag} {entry.className}
+                <span className="text-[11px] text-[var(--ink-soft)]">
+                  {entry.flag} {getCountryByCode(entry.homeCountryCode)?.name ?? entry.homeCountryCode} · {entry.className}
                 </span>
               </div>
               <div className="flex flex-col gap-1 text-right">
@@ -129,7 +167,7 @@ export default function LeaderboardsPage() {
       </ol>
 
       <p className="text-xs leading-relaxed text-[var(--ink-soft)]">
-        Demo leaderboard. Scores use self-reported travel plus reviewed ink bonuses.
+        {accountEnabled ? "Public, opted-in passports. Top 50 and your position." : "Demo leaderboard."} Scores use self-reported travel plus reviewed ink bonuses.
         <br />
         Real leaderboards are opt-in; country ranking uses the home country you choose.
       </p>
