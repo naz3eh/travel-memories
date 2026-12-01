@@ -54,7 +54,21 @@ describe("live QA cleanup scope", () => {
     });
     expect(passwordPath(longRound, longLabel)).toBe(join(longRound.credentialsDirectory, fullHandle));
     expect(recordedLabel(longRound, `${nonce}.json`, longLabel)).toEqual(longLabel);
-    expect(() => recordedLabel(longRound, `${nonce}.json`, { ...longLabel, handle: fullHandle })).toThrow();
+  });
+
+  it("normalizes only the exact legacy handle and keeps profile validation unchanged", () => {
+    const longRound = scope({ QA_ROUND: "longround", QA_EMAIL_DOMAIN: "testing.example" });
+    const longLabel = accountLabel(longRound, nonce);
+    const filename = `${nonce}.json`;
+    const legacy = { ...longLabel, handle: "qa_longround_0123456789abcdef" };
+    const normalized = recordedLabel(longRound, filename, legacy);
+    expect(normalized).toEqual(longLabel);
+    expect(() => validateTargets([{ ...target, ...longLabel }], [normalized])).not.toThrow();
+    expect(() => validateTargets([{ ...target, email: longLabel.email, handle: null, displayName: null }], [normalized])).not.toThrow();
+    expect(() => validateTargets([{ ...target, ...legacy }], [normalized], { requireProfile: true })).toThrow("Unexpected auth user or profile");
+    expect(() => recordedLabel(longRound, filename, { ...legacy, handle: `${longLabel.handle}b` })).toThrow();
+    expect(() => recordedLabel(longRound, filename, { ...legacy, email: label.email })).toThrow();
+    expect(() => recordedLabel(longRound, filename, { ...legacy, displayName: label.displayName })).toThrow();
   });
 
   it("requires an exact existing profile in strict recovery mode", () => {

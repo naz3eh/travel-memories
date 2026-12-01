@@ -12,8 +12,11 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export function recordedLabel(round, filename, contents) {
   if (!/^[0-9a-f]{16}\.json$/.test(filename)) throw new Error("Unexpected QA manifest filename.");
-  const expected = accountLabel(round, filename.slice(0, -5));
-  if (Object.entries(expected).some(([key, value]) => contents[key] !== value)) {
+  const nonce = filename.slice(0, -5);
+  const expected = accountLabel(round, nonce);
+  const legacyHandle = `qa_${round.round}_${nonce}`;
+  if (contents.email !== expected.email || contents.displayName !== expected.displayName ||
+      (contents.handle !== expected.handle && contents.handle !== legacyHandle)) {
     throw new Error("QA manifest entry does not match its round, domain, or nonce.");
   }
   return expected;
