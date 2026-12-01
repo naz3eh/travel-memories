@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeftRight, Lock, Settings2, Share2, Upload } from "lucide-react";
@@ -34,6 +34,11 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
   const [tab, setTab] = useState<TabId>("stamps");
   const [showUpload, setShowUpload] = useState(false);
+  const uploadTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const openUpload = (trigger: HTMLButtonElement) => {
+    uploadTriggerRef.current = trigger;
+    setShowUpload(true);
+  };
   const [lastSavedStampId, setLastSavedStampId] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -177,7 +182,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             {isOwner ? (
               <button
                 type="button"
-                onClick={() => setShowUpload(true)}
+                onClick={(event) => openUpload(event.currentTarget)}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
               >
                 <Upload className="h-3.5 w-3.5" /> Upload real stamp
@@ -355,7 +360,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             focusStampId={lastSavedStampId}
             onStampFocused={() => setLastSavedStampId(null)}
             canEdit={isOwner}
-            onOpenUpload={() => setShowUpload(true)}
+            onOpenUpload={openUpload}
           />
         ) : null}
 
@@ -390,6 +395,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
       {showUpload ? (
         <StampUploadStudio
+          returnFocusTo={uploadTriggerRef.current}
           onSave={async (stamp) => {
             const saved = await addStamp(data.profile.username, stamp);
             if (!saved) return false;

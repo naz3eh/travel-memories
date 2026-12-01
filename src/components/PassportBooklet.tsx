@@ -13,7 +13,7 @@ interface PassportBookletProps {
   focusStampId?: string | null;
   onStampFocused?: () => void;
   canEdit?: boolean;
-  onOpenUpload?: () => void;
+  onOpenUpload?: (trigger: HTMLButtonElement) => void;
 }
 
 const COVER_STYLES: Record<Profile["coverColor"], { bg: string; accent: string }> = {
@@ -123,7 +123,7 @@ export function PassportBooklet({
         {canEdit && onOpenUpload ? (
           <button
             type="button"
-            onClick={onOpenUpload}
+            onClick={(event) => onOpenUpload(event.currentTarget)}
             className={`${focusRing} inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)]`}
           >
             <Plus className="h-3.5 w-3.5" /> Upload real stamp

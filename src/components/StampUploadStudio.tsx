@@ -16,6 +16,7 @@ import {
 import type { Stamp } from "@/lib/types";
 
 interface StampUploadStudioProps {
+  returnFocusTo?: HTMLElement | null;
   defaultCountryCode?: string;
   accountEnabled?: boolean;
   onSave: (stamp: Omit<Stamp, "id">) => boolean | Promise<boolean>;
@@ -55,6 +56,7 @@ const rectStyle = ({ x, y, width, height }: StampRect) => ({
 });
 
 export function StampUploadStudio({
+  returnFocusTo,
   defaultCountryCode = "JP",
   accountEnabled = false,
   onSave,
@@ -76,6 +78,11 @@ export function StampUploadStudio({
   const [portOfEntry, setPortOfEntry] = useState("NRT");
   const [stampedDate, setStampedDate] = useState("");
   const stampDateId = useId();
+  const countryId = useId();
+  const directionId = useId();
+  const portId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const [privacyConfirmed, setPrivacyConfirmed] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [preparingReview, setPreparingReview] = useState(false);
@@ -245,12 +252,15 @@ export function StampUploadStudio({
   };
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) onClose();
+    const dialog = dialogRef.current;
+    const opener = returnFocusTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    dialog?.showModal();
+    closeRef.current?.focus();
+    return () => {
+      dialog?.close();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving]);
+  }, []);
 
   const handleReview = async () => {
     if (!stampedDate || loadingPhoto || !sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
@@ -314,13 +324,26 @@ export function StampUploadStudio({
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#202D48]/65 p-4 backdrop-blur-sm"
-      role="dialog"
+    <dialog
+      ref={dialogRef}
+      className="fixed inset-0 m-auto max-h-[92vh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto overscroll-contain rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 text-[var(--ink)] shadow-2xl backdrop:bg-[#202D48]/65 backdrop:backdrop-blur-sm sm:p-7"
       aria-modal="true"
       aria-label="Upload real immigration stamp"
+      onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
+          'button, input, select, textarea, a[href], [tabindex]',
+        )].filter((node) => node.tabIndex >= 0 && !node.matches(":disabled") && node.getClientRects().length);
+        const first = controls[0];
+        const last = controls.at(-1);
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault(); last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault(); first?.focus();
+        }
+      }}
     >
-      <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 shadow-2xl sm:p-7">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
@@ -331,6 +354,7 @@ export function StampUploadStudio({
             </h2>
           </div>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             disabled={saving}
@@ -563,10 +587,11 @@ export function StampUploadStudio({
           {/* Right: Metadata & Privacy Attestation */}
           <div className="space-y-4 lg:col-span-5">
             <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+              <label htmlFor={countryId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
                 Country
               </label>
               <select
+                id={countryId}
                 value={countryCode}
                 onChange={(e) => setCountryCode(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
@@ -581,10 +606,11 @@ export function StampUploadStudio({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <label htmlFor={directionId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
                   Direction
                 </label>
                 <select
+                  id={directionId}
                   value={direction}
                   onChange={(e) => setDirection(e.target.value as "entry" | "exit" | "both")}
                   className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
@@ -595,10 +621,11 @@ export function StampUploadStudio({
                 </select>
               </div>
               <div>
-                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <label htmlFor={portId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
                   Port / Airport
                 </label>
                 <input
+                  id={portId}
                   type="text"
                   value={portOfEntry}
                   onChange={(e) => setPortOfEntry(e.target.value)}
@@ -656,14 +683,13 @@ export function StampUploadStudio({
               type="button"
               disabled={saving || !stampedDate || loadingPhoto || (review ? !privacyConfirmed : Boolean(!editorPreview || preparingReview || draft))}
               onClick={review ? handleSave : handleReview}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)] disabled:opacity-45"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] transition-colors hover:bg-[var(--coral-deep)] disabled:opacity-45"
             >
               {review ? <Check className="h-4 w-4" /> : <ShieldAlert className="h-4 w-4" />}
               {saving ? "Saving stamp…" : review ? "Slam real stamp into passport" : preparingReview ? "Preparing safe copy..." : "Review safe copy"}
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 }
