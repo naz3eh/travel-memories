@@ -20,10 +20,10 @@ const DEMO_PROFILES = demoSeed as unknown as Record<string, TravellerPassportDat
 const DEMO_SAM_DATA = DEMO_PROFILES.demo;
 import { THEME_KEY, resolveTimeTheme, type TimeTheme } from "@/lib/time-theme";
 
-function readPreferredTheme(profileTheme?: TimeTheme): TimeTheme {
+function readPreferredTheme(): TimeTheme {
   let saved: string | null = null;
   try { saved = window.localStorage.getItem(THEME_KEY); } catch { /* Local time still works without storage. */ }
-  return resolveTimeTheme(saved, new Date().getHours(), profileTheme);
+  return resolveTimeTheme(saved, new Date().getHours());
 }
 
 interface PassportContextValue {
@@ -72,8 +72,10 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const manualTheme = useRef<TimeTheme | null>(null);
 
   useEffect(() => {
-    const applyTheme = (profileTheme?: TimeTheme) => {
-      const next = manualTheme.current ?? readPreferredTheme(profileTheme);
+    // The profile stores a palette snapshot, not whether it was chosen manually.
+    // Only a device preference overrides the viewer's current local time.
+    const applyTheme = () => {
+      const next = manualTheme.current ?? readPreferredTheme();
       setThemeModeState(next);
       document.documentElement.dataset.theme = next;
     };
@@ -83,7 +85,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       const onThemeStorage = (event: StorageEvent) => {
         if (event.key === THEME_KEY || event.key === null) {
           manualTheme.current = null;
-          applyTheme(ownerPassport.current?.profile.themeMode);
+          applyTheme();
         }
       };
       window.addEventListener("storage", onThemeStorage);
@@ -118,7 +120,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
             ownerPassport.current = passport;
             setUserPassports({ [passport.profile.username]: passport });
             setActiveUsernameState(passport.profile.username);
-            applyTheme(passport.profile.themeMode);
+            applyTheme();
           } catch {
             if (current()) setAccountLoadFailed(true);
           } finally {
@@ -312,7 +314,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     }, true);
     if (imported) {
       setLocalPassport(null);
-      const nextTheme = manualTheme.current ?? readPreferredTheme(imported.profile.themeMode);
+      const nextTheme = manualTheme.current ?? readPreferredTheme();
       setThemeModeState(nextTheme);
       document.documentElement.dataset.theme = nextTheme;
     }
