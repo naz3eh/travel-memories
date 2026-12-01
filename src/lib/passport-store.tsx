@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DEMO_PROFILES, DEMO_SAM_DATA } from "@/lib/demo-data";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { ACTIVE_USER_KEY, loadOrImportOwnedPassport, STORAGE_KEY } from "@/lib/supabase/local-passport";
+import { ACTIVE_USER_KEY, loadPassportSetup, prepareLocalPassport, STORAGE_KEY } from "@/lib/supabase/local-passport";
 import { savePassportChanges } from "@/lib/supabase/passports";
 import type {
   JourneyLeg,
@@ -30,6 +30,9 @@ interface PassportContextValue {
   setThemeMode: (mode: "day" | "night") => void;
   toggleTheme: () => void;
   getPassport: (username: string) => TravellerPassportData | null;
+  localPassportHandle: string | null;
+  dismissLocalPassport: () => void;
+  importBrowserPassport: () => Promise<TravellerPassportData | null>;
   createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }) => Promise<TravellerPassportData | null>;
   toggleVisitedCountry: (username: string, countryCode: string, year?: number) => Promise<boolean>;
   addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => Promise<boolean>;
@@ -50,6 +53,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const [storageError, setStorageError] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [accountLoadFailed, setAccountLoadFailed] = useState(false);
+  const [localPassport, setLocalPassport] = useState<TravellerPassportData | null>(null);
   const accountEnabled = isSupabaseConfigured();
   const ownerId = useRef<string | null>(null);
   const ownerPassport = useRef<TravellerPassportData | null>(null);
@@ -72,6 +76,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         setUserPassports({});
         setActiveUsernameState(null);
         setAccountLoadFailed(false);
+        setLocalPassport(null);
         setStorageError(null);
         setThemeModeState("day");
         document.documentElement.dataset.theme = "day";
@@ -83,21 +88,17 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         window.setTimeout(async () => {
           if (!current()) return;
           try {
-            const passport = await loadOrImportOwnedPassport(client, nextId, () => window.localStorage, current);
-            if (!passport || !current()) return;
+            const { existing: passport, local } = await loadPassportSetup(client, nextId, () => window.localStorage, current);
+            if (!current()) return;
+            setLocalPassport(local);
+            if (!passport) return;
             ownerPassport.current = passport;
             setUserPassports({ [passport.profile.username]: passport });
             setActiveUsernameState(passport.profile.username);
             setThemeModeState(passport.profile.themeMode);
             document.documentElement.dataset.theme = passport.profile.themeMode;
-          } catch (error) {
-            if (current()) {
-              if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
-                setStorageError("Couldn't import this browser's passport because its handle is taken. Your browser copy is unchanged.");
-              } else {
-                setAccountLoadFailed(true);
-              }
-            }
+          } catch {
+            if (current()) setAccountLoadFailed(true);
           } finally {
             if (current()) setReady(true);
           }
@@ -285,6 +286,26 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     });
     pendingWrite.current = write;
     return write;
+  };
+
+  const dismissLocalPassport = () => {
+    setLocalPassport(null);
+    setStorageError(null);
+  };
+
+  const importBrowserPassport = async () => {
+    if (!accountEnabled || !localPassport || ownerPassport.current) return null;
+    const imported = await mutatePassport(localPassport.profile.username, (previous, userId) => {
+      if (previous || !userId) throw new Error("Only a new account can import a local passport.");
+      const passport = prepareLocalPassport(localPassport, userId);
+      return { next: passport, value: passport };
+    }, true);
+    if (imported) {
+      setLocalPassport(null);
+      setThemeModeState(imported.profile.themeMode);
+      document.documentElement.dataset.theme = imported.profile.themeMode;
+    }
+    return imported;
   };
 
   const createOrUpdateUserPassport = async (
@@ -486,6 +507,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         setThemeMode,
         toggleTheme,
         getPassport,
+        localPassportHandle: localPassport?.profile.username ?? null,
+        dismissLocalPassport,
+        importBrowserPassport,
         createOrUpdateUserPassport,
         toggleVisitedCountry,
         addVisitedCountries,

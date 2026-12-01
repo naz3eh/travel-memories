@@ -16,6 +16,7 @@ export default function OnboardingPage() {
   const {
     accountEnabled, accountLoadFailed, activeUsername, ready, signedIn,
     createOrUpdateUserPassport, toggleVisitedCountry, getPassport,
+    localPassportHandle, importBrowserPassport, dismissLocalPassport,
   } = usePassports();
 
   const [step, setStep] = useState<1 | 2>(1);
@@ -103,6 +104,16 @@ export default function OnboardingPage() {
     }
   };
 
+  const handleImport = async () => {
+    if (savingProfile) return;
+    setSavingProfile(true);
+    try {
+      await importBrowserPassport();
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
   const handlePickCountry = async (code: string) => {
     if (savingCountry) return;
     const already = currentPassport?.visitedCountries.some(
@@ -148,6 +159,34 @@ export default function OnboardingPage() {
   }
   if (accountEnabled && !signedIn) {
     return <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10"><PassportAccountForm /></main>;
+  }
+  if (localPassportHandle && !activeUsername) {
+    return (
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
+        <section className="mx-auto max-w-xl rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
+          <h1 className="font-display text-3xl text-[var(--ink)]">A passport is saved in this browser</h1>
+          <p className="mt-2 text-sm text-[var(--ink-soft)]">Only bring it into your account if it belongs to you.</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button
+              type="button"
+              disabled={savingProfile}
+              onClick={handleImport}
+              className="rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-45"
+            >
+              {savingProfile ? "Importing passport…" : "Bring this browser's passport into your account"}
+            </button>
+            <button
+              type="button"
+              disabled={savingProfile}
+              onClick={dismissLocalPassport}
+              className="rounded-full border border-[var(--line)] px-5 py-3 text-sm font-semibold text-[var(--ink)] disabled:opacity-45"
+            >
+              Start fresh
+            </button>
+          </div>
+        </section>
+      </main>
+    );
   }
 
   return (

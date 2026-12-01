@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_SAM_DATA } from "@/lib/demo-data";
 import type { TravellerPassportData } from "@/lib/types";
-import { ACTIVE_USER_KEY, loadOrImportOwnedPassport, STORAGE_KEY } from "./local-passport";
+import { ACTIVE_USER_KEY, loadPassportSetup, prepareLocalPassport, STORAGE_KEY } from "./local-passport";
 import { loadOwnedPassport, savePassportChanges } from "./passports";
 
 vi.mock("./passports", () => ({
@@ -28,31 +28,38 @@ beforeEach(() => {
 });
 
 describe("local passport import", () => {
-  it("imports the active local passport into a new private account with fresh IDs without touching the local copy", async () => {
+  it("offers the active local passport without importing it or touching the local copy", async () => {
     const raw = JSON.stringify({ demo: DEMO_SAM_DATA, local_traveller: local });
     const storage = {
       getItem: vi.fn((key) => key === STORAGE_KEY ? raw : key === ACTIVE_USER_KEY ? "local_traveller" : null),
       setItem: vi.fn(),
       removeItem: vi.fn(),
     };
-    const hydrated = { ...local, profile: { ...local.profile, id: userId } };
-    vi.mocked(loadOwnedPassport).mockResolvedValueOnce(null).mockResolvedValueOnce(hydrated);
-    await expect(loadOrImportOwnedPassport(client, userId, () => storage, current)).resolves.toBe(hydrated);
-    expect(savePassportChanges).toHaveBeenCalledWith(client, userId, undefined, expect.objectContaining({
+    vi.mocked(loadOwnedPassport).mockResolvedValueOnce(null);
+    await expect(loadPassportSetup(client, userId, () => storage, current)).resolves.toEqual({
+      existing: null, local,
+    });
+    expect(savePassportChanges).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(storage.removeItem).not.toHaveBeenCalled();
+  });
+
+  it("prepares a private account copy with fresh IDs without mutating the source", () => {
+    expect(prepareLocalPassport(local, userId)).toEqual(expect.objectContaining({
       profile: expect.objectContaining({ id: userId, username: "local_traveller", visibility: "private" }),
       stamps: [expect.objectContaining({
         id: expect.stringMatching(/^[\da-f-]{36}$/), redactedImageUrl: local.stamps[0].redactedImageUrl,
       })],
     }));
-    expect(storage.setItem).not.toHaveBeenCalled();
-    expect(storage.removeItem).not.toHaveBeenCalled();
+    expect(local.profile.id).toBe("user-local_traveller");
+    expect(local.stamps[0].id).toBe("local-stamp");
   });
 
   it("never reads browser data if the account has a passport or the auth transition is stale", async () => {
     const storage = vi.fn(() => ({ getItem: () => null }));
     vi.mocked(loadOwnedPassport).mockResolvedValueOnce(local).mockResolvedValueOnce(null);
-    await expect(loadOrImportOwnedPassport(client, userId, storage, current)).resolves.toBe(local);
-    await expect(loadOrImportOwnedPassport(client, userId, storage, () => false)).resolves.toBeNull();
+    await expect(loadPassportSetup(client, userId, storage, current)).resolves.toEqual({ existing: local, local: null });
+    await expect(loadPassportSetup(client, userId, storage, () => false)).resolves.toEqual({ existing: null, local: null });
     expect(storage).not.toHaveBeenCalled();
     expect(savePassportChanges).not.toHaveBeenCalled();
   });
@@ -63,8 +70,8 @@ describe("local passport import", () => {
     const storage = (passports: Record<string, TravellerPassportData>) => () => ({
       getItem: (key: string) => key === STORAGE_KEY ? JSON.stringify(passports) : null,
     });
-    await expect(loadOrImportOwnedPassport(client, userId, storage({ demo: DEMO_SAM_DATA }), current)).resolves.toBeNull();
-    await expect(loadOrImportOwnedPassport(client, userId, storage({ local_traveller: local, second }), current)).resolves.toBeNull();
+    await expect(loadPassportSetup(client, userId, storage({ demo: DEMO_SAM_DATA }), current)).resolves.toEqual({ existing: null, local: null });
+    await expect(loadPassportSetup(client, userId, storage({ local_traveller: local, second }), current)).resolves.toEqual({ existing: null, local: null });
     expect(savePassportChanges).not.toHaveBeenCalled();
   });
 });
