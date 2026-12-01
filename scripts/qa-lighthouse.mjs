@@ -12,7 +12,11 @@ const audits = [
   ["landing", "/"],
   ["demo-and-passport", "/@demo"],
 ];
-const outputs = "qa-results/lighthouse";
+const repetitions = Number(process.env.QA_LIGHTHOUSE_REPETITIONS ?? 1);
+if (!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions % 2 === 0) {
+  throw new Error("QA_LIGHTHOUSE_REPETITIONS must be a positive odd integer.");
+}
+const outputs = process.env.QA_LIGHTHOUSE_OUTPUT || "qa-results/lighthouse";
 await mkdir(outputs, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || chromium.executablePath(),
   args: ["--no-sandbox"] });
@@ -21,9 +25,9 @@ const auditWidths = process.env.QA_LIGHTHOUSE_WIDTH ? [Number(process.env.QA_LIG
 try {
   for (const width of auditWidths) {
     for (const theme of themes) {
-      for (const [surface, path] of audits) {
+      for (const [surface, path] of audits) for (let run = 1; run <= repetitions; run++) {
         const context = await browser.createBrowserContext();
-        const label = `${surface}-${width}-${theme}`;
+        const label = `${surface}-${width}-${theme}${repetitions > 1 ? `-run-${run}` : ""}`;
         const page = await context.newPage();
         try {
           const url = new URL(path, base);
@@ -49,10 +53,10 @@ try {
           const screenshot = `${outputs}/${label}.png`;
           await page.screenshot({ path: screenshot, fullPage: true });
           await writeFile(`${outputs}/${label}.json`, JSON.stringify(result.lhr, null, 2));
-          results.push({ surface, width, theme, performance, accessibility, pass, screenshot });
+          results.push({ surface, width, theme, run, performance, accessibility, pass, screenshot });
           console.log(`${label}: Performance ${performance}, Accessibility ${accessibility}${pass ? "" : " FAIL"}`);
         } catch (error) {
-          results.push({ surface, width, theme, pass: false, error: error.message });
+          results.push({ surface, width, theme, run, pass: false, error: error.message });
           console.error(`${label}: ${error.message}`);
         } finally {
           await context.close();
@@ -64,4 +68,18 @@ try {
   await writeFile(`${outputs}/scores.json`, JSON.stringify(results, null, 2));
   await browser.close();
 }
-if (results.some(({ pass }) => !pass)) process.exitCode = 1;
+let failed = false;
+for (const width of auditWidths) for (const theme of themes) for (const [surface] of audits) {
+  const runs = results.filter((run) => run.width === width && run.theme === theme && run.surface === surface);
+  if (runs.length !== repetitions || runs.some(({ error }) => error)) {
+    failed = true;
+    continue;
+  }
+  const median = (metric) => runs.map((run) => run[metric]).sort((a, b) => a - b)[Math.floor(repetitions / 2)];
+  const performance = median("performance");
+  const accessibility = median("accessibility");
+  const pass = performance >= 90 && accessibility >= 90;
+  if (repetitions > 1) console.log(`${surface}-${width}-${theme} median: Performance ${performance}, Accessibility ${accessibility}${pass ? "" : " FAIL"}`);
+  if (!pass) failed = true;
+}
+if (failed) process.exitCode = 1;

@@ -64,3 +64,43 @@ Local Chromium Lighthouse (390 mobile; diagnostic only):
 | Not a defect (no clipping observed) | Landing upload illustration, all four widths and both themes, local Chromium/WebKit | The decorative KEF stamp crosses the phone edge by design (`right: -30px` in `journal.css`). At 320 and 390 it also reaches the outer card border, but the stamp outline still renders and stays inside the viewport (right edge 316/320 and 375/390 CSS px). At 768/1440 it has ample room inside the outer card. | [Local mobile comparison](qa-evidence/round-1/landing-upload-local-mobile.jpg) (Chromium above WebKit; 320 Day/Night then 390 Day/Night), [768 Day](qa-evidence/round-1/landing-upload-768-day.jpg), [1440 Day](qa-evidence/round-1/landing-upload-1440-day.jpg). |
 
 Tracked issue counts so far: **2 Blockers, 3 reproduced Majors, 1 local-only performance Major, 1 reported Minor**. This is not a count from a complete round or a claim that no other defects exist.
+
+## Round 2 — 6415aaa6dba8e42d21689fe4b2607439091de371
+
+**Gate: Not passed.** The pinned public preview returned signed-out HTTP 200 for `/` and `/@demo`. The V4 deployment owner verified the candidate pin, live bindings, and consent migrations. No production merge or deployment was performed by QA.
+
+- **Public Playwright slice:** 288 passed, 0 failed, 0 skipped, across Chromium and WebKit at 320, 390, 768 and 1440 in Day and Night. 0 serious/critical axe violations in 304 scans **in this slice only**. All 48 actual demo share PNGs decoded at the specified sizes (Feed 1600×900, Square 1600×1600, Story 1080×1920); each format produced exactly two distinct files, one per theme. Share focus restoration and Night compare contrast passed in every cell. These resolve the reproduced Round 1 share and compare findings.
+- **Landing upload seam and KEF stamp:** The reported hard tint seam did not reproduce in the hosted 390 px close-ups in either theme or engine. The KEF stamp intentionally overlaps the phone edge; its outline remains visible. [390 px Day/Night comparison](qa-evidence/round-2/round2-upload-390-review.jpg).
+- **Mobile profile globe / header:** At 320 and 390 px, in both themes and engines, the sticky header measured `top: 0px` with no visual viewport offset in all four measured states (poster scrolled into view, Explore focused by Tab, live globe focused, live globe scrolled into view after Tab away). The reported large gap above the header did not reproduce. The live globe does not have a persistent panel edge when unfocused.
+  - WebKit retake with `isMobile: true`, `hasTouch: true` and DPR 3: all four states still measured header top and visual viewport offset at 0 px in all four cells. The coarse pointer media query matched, but `navigator.maxTouchPoints` remained 0. This verifies the mobile-emulated keyboard and scroll behavior, not real touch swipes. [Focused and unfocused retakes](qa-evidence/round-2/webkit-mobile-globe.jpg).
+
+| Severity | Where | Finding and next action | Evidence |
+| --- | --- | --- | --- |
+| Major | Owner passport upload and safe-copy review; reproduced in all 16 cells | Axe reports critical `select-name` for the Country and Direction selects in both states. Associate the visible labels with their controls. Tabbing immediately after keyboard activation also leaves focus outside the upload dialog. Move focus inside on open, trap it while open, and restore it to the opener on dismissal. | [Upload state](qa-evidence/round-2/upload-chromium-390-day.jpg); full-size upload and safe-copy review in `qa-results/round2-accounts/` and `qa-results/round2-core/`. |
+| Major | `/@demo` live globe with keyboard focus; 320 and 390, Day/Night, Chromium/WebKit | Focus is clearly visible and disappears after Tab away, but the hard, square 2 px outline spans the entire canvas, reading as a rectangular panel behind the sphere. Keep a visible indicator and fit it to the globe/control rather than outlining the whole canvas. | [Focused](qa-evidence/round-2/focused-review.jpg) and [unfocused](qa-evidence/round-2/unfocused-review.jpg), Chromium then WebKit; 320 Day/Night and 390 Day/Night in each row. |
+| Major | Hosted mobile Lighthouse, Chromium: `/@demo` + passport (390 Day, 768 Night) and landing (1440 Night) | Medians clear 90, but individual Performance scores were 89, 84 and 83 respectively. The 390 Day profile miss also occurred in the independent hosted run, so the Round 1 profile performance finding is improved but not closed. Inspect LCP and main-thread work in the low-score traces and repeat cold audits on the next candidate. | [Below-threshold page captures](qa-evidence/round-2/lighthouse-sub90.jpg); reports in `qa-results/round2-lighthouse/`. |
+
+The core flow reached the upload and safe-copy review in all 16 cells; all 16 failed the two accessibility checks above. Reduced-motion stamp slam and the public leaderboard consent test (exclusion, opt-in, revocation) passed in all 16 cells. Across the public and account slices, axe recorded **32 serious/critical rule occurrences across 368 scans**, all the same critical `select-name` rule counted once in each initial and safe-copy upload state per cell. In 12 of the 16 core cells, the strict console/network assertion also recorded errors including request cancellations and WebKit RSC fallback messages. It is not yet established whether these occur during ordinary navigation or were triggered by the test's immediate hard navigation. Retest the same transitions without hard navigation; see `qa-results/round2-core.json` and `qa-results/round2-accounts.json` for per-cell errors.
+
+**Country round-trip: incomplete (0/16 cells completed; no verified country X/Y).** The write run was stopped after the candidate failed the release checks. Chromium 320 Day/Night reached 92/91 country share image writes respectively; writing a PNG does not establish that the country passed OCR and both leaderboard assertions. Raw artifacts: `qa-results/round2-accounts/`. The test expects 196 country choices in each cell.
+
+**Round 1 disposition:** Public preview access and live fixture provisioning are no longer blockers. Share dimensions, share focus restoration, and Night compare contrast passed. The owner-consent checks prove a live account can enter and leave the ranking, and a country percentile was observed on a live-account export. The static-data findings no longer describe those paths, but the all-country result remains unverified. The performance variance is still open.
+
+**Cleanup:** The exact-manifest dry-run matched 239 QA auth users, 239 profiles, 720 visited-country rows, 485 stamp rows, and 17 objects in `stamps-redacted`. Owner-authenticated Storage deletion and exact QA auth deletion succeeded; the repeat dry-run reported 239 recorded emails and 0 matching users. A separate read-only query by the 239 inventoried IDs returned **0 auth users, 0 app rows and 0 Storage objects**. The manifests remain; 0 private password files remain.
+
+**Hosted Lighthouse:** Three runs in fresh contexts per page, width, and theme on the pinned preview, mobile emulation in Chromium (DPR 2). Entries show the three Performance scores (median in bold); Accessibility was 100/100/100 in every cell (median 100). The passport is embedded in `/@demo`, not a separate navigation.
+
+| Width | Theme | Landing | `/@demo` + passport |
+| --- | --- | --- | --- |
+| 320 | Day | 96/94/96 (**96**) | 99/98/99 (**99**) |
+| 320 | Night | 95/96/94 (**95**) | 100/100/100 (**100**) |
+| 390 | Day | 97/94/95 (**95**) | 94/89/93 (**93**) |
+| 390 | Night | 94/95/96 (**95**) | 94/94/91 (**94**) |
+| 768 | Day | 94/94/96 (**94**) | 95/92/95 (**95**) |
+| 768 | Night | 96/96/94 (**96**) | 91/94/84 (**91**) |
+| 1440 | Day | 90/94/96 (**94**) | 92/94/92 (**92**) |
+| 1440 | Night | 94/83/94 (**94**) | 94/91/92 (**92**) |
+
+**Visual coverage:** reviewed the public and account state montages across all 16 cells, including the public booklet, all leaderboard tabs, share modals and exports, auth/onboarding, and upload/safe-copy review. The available V4 reference montage covers the landing page in both themes; no approved per-page reference set was verified. Exact route endpoint checks, manual contrast (including gradients and exported micro-labels), and real-device WebKit touch behavior remain unverified. The public slice is not a release result.
+
+Confirmed issue count: **0 Blockers, 3 Majors, 0 Minors**. The Round 1 seam is not reproduced; console cancellations and incomplete country coverage are not classified as confirmed application defects.

@@ -328,7 +328,8 @@ async function makePublic(page) {
 
 async function joinLeaderboards(page) {
   const consent = consentControl(page);
-  await saveProfileSetting(page, { leaderboard_opt_in: true, leaderboard_consent_version: 1 }, () => consent.check());
+  await expect(consent).not.toBeChecked();
+  await saveProfileSetting(page, { leaderboard_opt_in: true, leaderboard_consent_version: 1 }, () => consent.click());
   await expect(consent).toBeChecked();
 }
 
@@ -361,7 +362,7 @@ async function openGlobalLeaderboard(page, theme) {
 }
 
 async function uploadStamp(page, info) {
-  const opener = page.getByRole("button", { name: "Upload real stamp", exact: true });
+  const opener = page.getByRole("button", { name: "Upload real stamp", exact: true }).first();
   await tabTo(page, opener);
   await page.keyboard.press("Enter");
   const modal = page.getByRole("dialog", { name: "Upload real immigration stamp" });
@@ -478,7 +479,9 @@ test("a public passport stays off leaderboards without explicit consent", async 
 
   await visit(page, passport, theme);
   await page.getByRole("button", { name: "Passport privacy settings", exact: true }).click();
-  await saveProfileSetting(page, { leaderboard_opt_in: false }, () => consentControl(page).uncheck());
+  await expect(consentControl(page)).toBeChecked();
+  await saveProfileSetting(page, { leaderboard_opt_in: false }, () => consentControl(page).click());
+  await expect(consentControl(page)).not.toBeChecked();
   await waitForPublicRank(page, user, false);
   await openGlobalLeaderboard(page, theme);
   await expect(leaderboardRow(page, user)).toHaveCount(0);
