@@ -311,6 +311,15 @@ export function StampUploadStudio({
   };
 
   const visibleCrop = draft?.tool === "crop" ? draft.rect : crop;
+  const focusBoundary = (edge: "first" | "last") => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const controls = [...dialog.querySelectorAll<HTMLElement>(
+      'button, input, select, textarea, a[href], [tabindex]',
+    )].filter((node) => !node.hasAttribute("data-focus-guard") && node.tabIndex >= 0 &&
+      !node.matches(":disabled") && node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
+    (edge === "first" ? controls[0] : controls.at(-1))?.focus();
+  };
   const photoPicker = (
     <label className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] focus-within:ring-2 focus-within:ring-[var(--ink)]">
       {sourceImage || intakeError || loadingPhoto ? "Replace photo" : "Choose photo"}
@@ -330,20 +339,10 @@ export function StampUploadStudio({
       aria-modal="true"
       aria-label="Upload real immigration stamp"
       onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
-      onKeyDown={(event) => {
-        if (event.key !== "Tab") return;
-        const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
-          'button, input, select, textarea, a[href], [tabindex]',
-        )].filter((node) => node.tabIndex >= 0 && !node.matches(":disabled") && node.getClientRects().length);
-        const first = controls[0];
-        const last = controls.at(-1);
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault(); last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault(); first?.focus();
-        }
-      }}
     >
+        {/* Wrap only after native controls finish their own Tab sequence,
+            including the month/day/year segments of a date input. */}
+        <span tabIndex={0} data-focus-guard className="sr-only" onFocus={() => focusBoundary("last")} />
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
@@ -690,6 +689,7 @@ export function StampUploadStudio({
             </button>
           </div>
         </div>
+        <span tabIndex={0} data-focus-guard className="sr-only" onFocus={() => focusBoundary("first")} />
     </dialog>
   );
 }
