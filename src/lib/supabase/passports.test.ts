@@ -24,12 +24,17 @@ const stamp: Stamp = {
   stampedDate: "2025-10-02", yearOnly: 2025, redactedImageUrl: copy,
 };
 
-function mockSupabase(rows: Record<string, unknown[]> = {}) {
+function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
   const success = { data: null, error: null };
   const insert = vi.fn(async (_table: string, _body: unknown) => success as { data: null; error: unknown });
   const upsert = vi.fn(async (_table: string, _body: unknown, _options: unknown) => success);
   const update = vi.fn(async (_table: string, _body: unknown, _key: string, _value: string) => success);
   const filter = vi.fn();
+  const range = vi.fn(async (table: string, first: number, last: number) => ({
+    data: (rows[table] ?? []).slice(first, Math.min(last + 1, first + serverCap)),
+    count: rows[table]?.length ?? 0,
+    error: null,
+  }));
   const from = vi.fn((table: string) => ({
     insert: (body: unknown) => insert(table, body),
     upsert: (body: unknown, options: unknown) => upsert(table, body, options),
@@ -39,7 +44,7 @@ function mockSupabase(rows: Record<string, unknown[]> = {}) {
         filter(table, key, value);
         return {
           maybeSingle: async () => ({ data: rows[table]?.[0] ?? null, error: null }),
-          order: async () => ({ data: rows[table] ?? [], error: null }),
+          order: () => ({ order: () => ({ range: (first: number, last: number) => range(table, first, last) }) }),
         };
       },
     }),
@@ -52,7 +57,7 @@ function mockSupabase(rows: Record<string, unknown[]> = {}) {
   }));
   const bucket = vi.fn(() => ({ upload, remove, createSignedUrls }));
   const client = { from, storage: { from: bucket } } as unknown as SupabaseClient;
-  return { client, from, filter, insert, update, upsert, bucket, upload, remove, createSignedUrls };
+  return { client, from, filter, range, insert, update, upsert, bucket, upload, remove, createSignedUrls };
 }
 
 describe("Supabase passports", () => {
@@ -157,5 +162,23 @@ describe("Supabase passports", () => {
     const read = mockSupabase({ profiles: [{ id: userId }], journey_legs: rows as unknown[] });
     const loaded = await loadOwnedPassport(read.client, userId);
     expect(loaded?.legs[0]).toMatchObject(leg);
+  });
+
+  it("fetches every owner list page even when the server limit is lower than the requested range", async () => {
+    const tables = ["visited_countries", "stamps", "memories", "journey_legs", "land_borders"];
+    const data = [{ id: "first" }, { id: "second" }, { id: "third" }];
+    const mock = mockSupabase({
+      profiles: [{ id: userId }],
+      ...Object.fromEntries(tables.map((table) => [table, data])),
+    }, 2);
+    const loaded = await loadOwnedPassport(mock.client, userId);
+    expect([
+      loaded?.visitedCountries, loaded?.stamps, loaded?.memories, loaded?.legs, loaded?.landBorders,
+    ].map((rows) => rows?.length)).toEqual([3, 3, 3, 3, 3]);
+    for (const table of tables) {
+      expect(mock.range).toHaveBeenCalledWith(table, 0, 999);
+      expect(mock.range).toHaveBeenCalledWith(table, 2, 1001);
+      expect(mock.filter).toHaveBeenCalledWith(table, "profile_id", userId);
+    }
   });
 });

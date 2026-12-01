@@ -3,6 +3,7 @@ import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, Visited
 
 export const STAMP_BUCKET = "stamps-redacted";
 const SIGNED_URL_SECONDS = 3600;
+const PAGE_SIZE = 1000;
 
 type Row = Record<string, unknown>;
 
@@ -45,12 +46,31 @@ function check<T>(result: { data: T; error: unknown }): T {
   return result.data;
 }
 
+async function loadOwnedRows(client: SupabaseClient, table: string, userId: string) {
+  const rows: Row[] = [];
+  let count: number | null = null;
+  for (;;) {
+    const from = rows.length;
+    const result = await client.from(table)
+      .select("*", from === 0 ? { count: "exact" } : undefined)
+      .eq("profile_id", userId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+    const page = check(result);
+    if (!page?.length) return rows;
+    rows.push(...page);
+    if (from === 0) count = result.count;
+    if (count !== null && rows.length >= count) return rows;
+  }
+}
+
 export async function loadOwnedPassport(client: SupabaseClient, userId: string): Promise<TravellerPassportData | null> {
   const row = check(await client.from("profiles").select().eq("id", userId).maybeSingle());
   if (!row) return null;
   const [countryRows, stampRows, memoryRows, legRows, borderRows] = await Promise.all(
-    ["visited_countries", "stamps", "memories", "journey_legs", "land_borders"].map(async (table) =>
-      check(await client.from(table).select().eq("profile_id", userId).order("created_at", { ascending: false })) ?? [],
+    ["visited_countries", "stamps", "memories", "journey_legs", "land_borders"].map((table) =>
+      loadOwnedRows(client, table, userId),
     ),
   );
   const stampPaths = stampRows.flatMap((stamp) => {
@@ -60,16 +80,18 @@ export async function loadOwnedPassport(client: SupabaseClient, userId: string):
   const signedUrls = stampPaths.length
     ? check(await client.storage.from(STAMP_BUCKET).createSignedUrls(stampPaths, SIGNED_URL_SECONDS))
     : [];
-  const signedByPath = new Map(signedUrls?.map(({ path, signedUrl }) => [path, signedUrl]));
+  const signedByPath = new Map<string, string>(
+    signedUrls?.flatMap(({ path, signedUrl }) => path && signedUrl ? [[path, signedUrl]] : []),
+  );
   return {
     profile: { ...profiles.read(row), bio: row.bio ?? "" },
     visitedCountries: countryRows.map(countries.read),
     stamps: stampRows.map((stamp) => ({
       ...stamps.read(stamp),
-      portOfEntry: stamp.port_of_entry ?? "",
-      redactedImageUrl: signedByPath.get(stamp.redacted_image_url) ?? undefined,
+      portOfEntry: typeof stamp.port_of_entry === "string" ? stamp.port_of_entry : "",
+      redactedImageUrl: typeof stamp.redacted_image_url === "string" ? signedByPath.get(stamp.redacted_image_url) : undefined,
     })),
-    memories: memoryRows.map((memory) => ({ ...memories.read(memory), note: memory.note ?? "" })),
+    memories: memoryRows.map((memory) => ({ ...memories.read(memory), note: typeof memory.note === "string" ? memory.note : "" })),
     legs: legRows.map(legs.read),
     landBorders: borderRows.map(borders.read),
   };
