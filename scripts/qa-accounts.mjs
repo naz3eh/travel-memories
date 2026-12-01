@@ -17,8 +17,8 @@ export function scope(env) {
 
 export function accountLabel({ round, domain }, nonce) {
   if (!/^[0-9a-f]{16}$/.test(nonce)) throw new Error("Invalid QA account nonce.");
-  const handle = `qa_${round}_${nonce}`;
-  return { handle, email: `qa+${round}-${nonce}@${domain}`, displayName: `QA TEST ${handle}` };
+  const fullHandle = `qa_${round}_${nonce}`;
+  return { handle: fullHandle.slice(0, 24), email: `qa+${round}-${nonce}@${domain}`, displayName: `QA TEST ${fullHandle}` };
 }
 
 export function account() {
@@ -33,6 +33,8 @@ export function account() {
   return { ...label, password };
 }
 
-export function passwordPath(round, { handle }) {
-  return join(round.credentialsDirectory, handle);
+export function passwordPath(round, { displayName }) {
+  const nonce = displayName.slice(-16);
+  if (accountLabel(round, nonce).displayName !== displayName) throw new Error("Invalid QA password label.");
+  return join(round.credentialsDirectory, `qa_${round.round}_${nonce}`);
 }

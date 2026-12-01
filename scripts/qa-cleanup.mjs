@@ -19,12 +19,13 @@ export function recordedLabel(round, filename, contents) {
   return expected;
 }
 
-export function validateTargets(rows, labels) {
+export function validateTargets(rows, labels, { requireProfile = false } = {}) {
   const emails = new Map(labels.map((label) => [label.email, label]));
   const seen = new Set();
   for (const row of rows) {
     const label = emails.get(row.email);
     if (!label || !uuid.test(row.id) || seen.has(row.email) ||
+        (requireProfile && row.handle === null) ||
         (row.handle !== null && (row.handle !== label.handle || row.displayName !== label.displayName))) {
       throw new Error("Unexpected auth user or profile; refusing cleanup.");
     }
@@ -91,12 +92,13 @@ const inventory = `
 const deleteUsers = `
   with targets as (
     select u.id from auth.users u
-    join jsonb_to_recordset(${manifestJSON}) as m(id uuid, email text, handle text, "displayName" text)
+    join jsonb_to_recordset(${manifestJSON}) as m(id uuid, email text, handle text, "displayName" text, "requireProfile" boolean)
       on m.id = u.id and m.email = u.email
     where not exists (
       select from public.profiles p where p.id = u.id and
         (p.username is distinct from m.handle or p.display_name is distinct from m."displayName")
     )
+    and (not m."requireProfile" or exists (select from public.profiles p where p.id = u.id))
   ), removed as (
     delete from auth.users u using targets t where u.id = t.id
       and not exists (select from storage.objects o where ${objectScope})
@@ -136,8 +138,11 @@ export async function removeOwnedObjects(client, row, password) {
 }
 
 async function cleanup(args) {
-  if (args.length > 1 || (args.length && !["--dry-run", "--apply"].includes(args[0]))) {
-    throw new Error("Usage: npm run qa:cleanup -- [--dry-run|--apply]");
+  const requireProfile = args.includes("--require-profile");
+  const modes = args.filter((arg) => arg !== "--require-profile");
+  if (new Set(args).size !== args.length || modes.length > 1 ||
+      (modes.length && !["--dry-run", "--apply"].includes(modes[0]))) {
+    throw new Error("Usage: npm run qa:cleanup -- [--dry-run|--apply] [--require-profile]");
   }
   const round = scope(process.env);
   const files = await readdir(round.directory).catch((error) => {
@@ -150,10 +155,10 @@ async function cleanup(args) {
   if (!process.env.SUPABASE_DB_PASSWORD) throw new Error("SUPABASE_DB_PASSWORD is required for the live session pooler.");
   if (process.env.QA_SUPABASE_PROJECT_REF !== projectRef) throw new Error("Set QA_SUPABASE_PROJECT_REF to the approved live project.");
   const rows = query(inventory, labels);
-  validateTargets(rows, labels);
+  validateTargets(rows, labels, { requireProfile });
   console.log(`QA round ${round.round}: ${labels.length} recorded email(s), ${rows.length} matching auth user(s).`);
   for (const row of rows) console.log(JSON.stringify(row));
-  if (args[0] !== "--apply") return;
+  if (modes[0] !== "--apply") return;
 
   const byEmail = new Map(labels.map((label) => [label.email, label]));
   const owners = rows.filter(({ objects }) => objects.length);
@@ -169,7 +174,7 @@ async function cleanup(args) {
     }
   }
   const removed = rows.length
-    ? query(deleteUsers, rows.map(({ id, email }) => ({ id, ...byEmail.get(email) })), false)
+    ? query(deleteUsers, rows.map(({ id, email }) => ({ id, ...byEmail.get(email), requireProfile })), false)
     : [];
   const remaining = query(inventory, labels);
   if (removed.length !== rows.length || remaining.length) throw new Error("Cleanup incomplete; rerun dry-run and investigate before releasing.");
