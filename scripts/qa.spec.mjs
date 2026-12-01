@@ -299,6 +299,67 @@ async function pickCountries(page) {
   }
 }
 
+async function saveProfileSetting(page, patch, change) {
+  const [response] = await Promise.all([
+    page.waitForResponse((response) => {
+      const request = response.request();
+      const url = new URL(request.url());
+      if (url.origin !== `https://${projectRef}.supabase.co` ||
+          url.pathname !== "/rest/v1/profiles" || request.method() !== "PATCH") return false;
+      const body = request.postDataJSON();
+      return Object.entries(patch).every(([key, value]) => body?.[key] === value);
+    }),
+    change(),
+  ]);
+  expect(response.ok(), "save passport settings").toBe(true);
+}
+
+const consentControl = (page) => page.getByRole("checkbox", {
+  name: "Join public leaderboards (only while public)", exact: true,
+});
+
+async function makePublic(page) {
+  await page.getByRole("button", { name: "Passport privacy settings", exact: true }).click();
+  const visibility = page.getByRole("combobox").filter({ has: page.locator('option[value="public"]') });
+  await saveProfileSetting(page, { visibility: "public" }, () => visibility.selectOption("public"));
+  await expect(visibility).toHaveValue("public");
+  await expect(consentControl(page)).not.toBeChecked();
+}
+
+async function joinLeaderboards(page) {
+  const consent = consentControl(page);
+  await saveProfileSetting(page, { leaderboard_opt_in: true, leaderboard_consent_version: 1 }, () => consent.check());
+  await expect(consent).toBeChecked();
+}
+
+const rankingsTimeout = 45_000;
+const leaderboardRow = (page, user) =>
+  page.getByTestId("leaderboard-list").getByRole("listitem").filter({ hasText: user.displayName });
+
+async function publicLeaderboard(page) {
+  const response = await page.request.get("/api/leaderboard");
+  expect(response.ok(), "public leaderboard request").toBe(true);
+  const entries = await response.json();
+  expect(Array.isArray(entries), "public leaderboard data").toBe(true);
+  return entries;
+}
+
+async function waitForPublicRank(page, user, participates) {
+  await expect.poll(async () => {
+    const entries = await publicLeaderboard(page);
+    return entries.some(({ username }) => username === user.handle);
+  }, { timeout: rankingsTimeout, intervals: [1_000, 2_500, 5_000] }).toBe(participates);
+}
+
+async function openGlobalLeaderboard(page, theme) {
+  const [response] = await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === "/api/leaderboard"),
+    visit(page, "/leaderboards", theme),
+  ]);
+  expect(response.ok(), "leaderboard page loaded rankings").toBe(true);
+  await page.getByRole("button", { name: "Global", exact: true }).click();
+}
+
 async function uploadStamp(page, info) {
   const opener = page.getByRole("button", { name: "Upload real stamp", exact: true });
   await tabTo(page, opener);
@@ -392,6 +453,37 @@ test("reduced motion: no first stamp slam", async ({ page }, info) => {
   await noMotion(page.getByRole("img", { name: "Slammed stamp preview" }));
 });
 
+test("a public passport stays off leaderboards without explicit consent", async ({ page }, info) => {
+  requireApprovedAuth();
+  test.setTimeout(2 * rankingsTimeout + 90_000);
+  const theme = info.project.metadata.theme;
+  const user = account();
+  const passport = `/@${user.handle}`;
+  await visit(page, "/onboarding", theme);
+  await authForm(page, user, "Create account");
+  await onboard(page, user, "GB");
+  await pickCountries(page);
+  await visit(page, passport, theme);
+  await makePublic(page);
+  await openGlobalLeaderboard(page, theme);
+  await expect(leaderboardRow(page, user)).toHaveCount(0);
+  expect((await publicLeaderboard(page)).some(({ username }) => username === user.handle)).toBe(false);
+
+  await visit(page, passport, theme);
+  await page.getByRole("button", { name: "Passport privacy settings", exact: true }).click();
+  await joinLeaderboards(page);
+  await waitForPublicRank(page, user, true);
+  await openGlobalLeaderboard(page, theme);
+  await expect(leaderboardRow(page, user)).toBeVisible();
+
+  await visit(page, passport, theme);
+  await page.getByRole("button", { name: "Passport privacy settings", exact: true }).click();
+  await saveProfileSetting(page, { leaderboard_opt_in: false }, () => consentControl(page).uncheck());
+  await waitForPublicRank(page, user, false);
+  await openGlobalLeaderboard(page, theme);
+  await expect(leaderboardRow(page, user)).toHaveCount(0);
+});
+
 test("home-country round-trip: every onboarding option", async ({ page, browser }, info) => {
   requireApprovedAuth();
   test.setTimeout(90 * 60 * 1000);
@@ -409,6 +501,7 @@ test("home-country round-trip: every onboarding option", async ({ page, browser 
       return { value, flag, name: name.join(" ") };
     }));
   expect(options.length).toBeGreaterThan(0);
+  test.setTimeout(info.timeout + options.length * 2 * rankingsTimeout);
   const results = [];
   for (const [index, { value, flag, name }] of options.entries()) {
     const user = index === 0 ? first : account();
@@ -435,22 +528,35 @@ test("home-country round-trip: every onboarding option", async ({ page, browser 
       await pickCountries(tab);
       await visit(tab, `/@${user.handle}`, theme);
       await assertVisible("profile", tab.getByText(`${flag} Based in ${name}`, { exact: false }));
+      await makePublic(tab);
+      await joinLeaderboards(tab);
+      await waitForPublicRank(tab, user, true);
       await tab.getByRole("button", { name: "Share", exact: true }).click();
       const imagePath = await tab.getByRole("link", { name: "Download PNG" }).getAttribute("href");
-      const image = await tab.request.get(imagePath);
-      expect(image.ok()).toBe(true);
       const card = info.outputPath(`country-${value}-share.png`);
-      await writeFile(card, await image.body());
-      const text = await cardText(card, theme);
       const expected = name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (!new RegExp(`top\\s+\\d+\\s*%\\s+in\\s+${expected}`, "i").test(text)) {
-        failures.push("share");
-        await info.attach(`country-${value}-share`, { path: card, contentType: "image/png" });
+      let rendered = false;
+      try {
+        await expect.poll(async () => {
+          const image = await tab.request.get(imagePath);
+          expect(image.ok(), "country share PNG").toBe(true);
+          await writeFile(card, await image.body());
+          rendered = true;
+          return cardText(card, theme);
+        }, { timeout: rankingsTimeout, intervals: [1_000, 2_500, 5_000] }).toMatch(
+          new RegExp(`top\\s+\\d+\\s*%\\s+in\\s+${expected}`, "i"),
+        );
+      } catch (error) {
+        failures.push(`share: ${error.message.split("\n")[0]}`);
+        if (rendered) await info.attach(`country-${value}-share`, { path: card, contentType: "image/png" });
       }
-      await visit(tab, "/leaderboards", theme);
-      await tab.getByRole("button", { name: "Global", exact: true }).click();
-      const row = tab.getByTestId("leaderboard-list").getByRole("listitem").filter({ hasText: user.displayName });
+      await openGlobalLeaderboard(tab, theme);
+      const row = leaderboardRow(tab, user);
       await assertVisible("leaderboard", row.filter({ hasText: flag }).filter({ hasText: name }));
+      const country = tab.getByRole("button", { name: `${flag} ${name}`, exact: true });
+      await country.click();
+      await expect(country).toHaveAttribute("aria-pressed", "true");
+      await assertVisible("country-leaderboard", row.filter({ hasText: flag }).filter({ hasText: name }));
     } catch (error) {
       failures.push(error.message.split("\n")[0]);
     } finally {
