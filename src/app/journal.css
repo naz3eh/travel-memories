@@ -1,4 +1,8 @@
 /* V4: original paper materials and the approved day/night composition. */
+/* Keyboard focus follows the painted sphere rather than the canvas bounds. */
+.globe-focus-target { position:relative; outline:none; }
+.globe-focus-target:focus-visible { outline:none; }
+.globe-focus-target:focus-visible::after { content:""; position:absolute; pointer-events:none; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%); width:var(--globe-focus-size,min(calc(100% - 12px),312px)); aspect-ratio:1; border-radius:50%; outline:2px solid var(--ink); outline-offset:3px; }
 .journal-landing { overflow:clip; }
 .journal-landing h1,.journal-landing h2,.journal-landing h3 { font-family:var(--font-display); font-weight:400; }
 .journal-landing h1 { font-size:clamp(46px,5.2vw,76px); line-height:1.05; letter-spacing:-.048em; }

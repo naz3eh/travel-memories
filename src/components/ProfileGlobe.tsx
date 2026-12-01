@@ -45,7 +45,7 @@ export function ProfileGlobe({ visitedCountries, legs }: { visitedCountries: Vis
   }, []);
 
   return <div><div ref={frameRef} role="group" aria-label="Globe viewer" tabIndex={-1}
-    className="relative min-h-[380px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]">
+    className="globe-focus-target relative min-h-[380px]">
     {live ? <LiveGlobe visitedCountries={visitedCountries} legs={legs} height={380} onInteractiveReady={focusInteractiveGlobe} /> : <GlobePoster />}
     {!live && canExplore ? <button type="button" onClick={() => { frameRef.current?.focus(); setLive(true); }}
       className="absolute bottom-3 left-1/2 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--rule)] bg-[var(--paper)] px-4 text-sm text-[var(--ink)]">

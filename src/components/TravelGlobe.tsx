@@ -341,6 +341,12 @@ export function TravelGlobe({
       // Keep the unit sphere comfortably inside narrow viewports without cropping
       camera.position.z = w < h ? Math.max(3.65, (h / w) * 2.55) : 3.65;
       camera.updateProjectionMatrix();
+      // Fit the focus halo to the projected atmosphere, not the rectangular
+      // WebGL viewport. Keep it inset where a narrow screen clips the sphere.
+      const rimRadius = 1.028;
+      const focalLength = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      const rimDiameter = 2 * focalLength * rimRadius / Math.sqrt(camera.position.z ** 2 - rimRadius ** 2);
+      container.style.setProperty("--globe-focus-size", `${Math.max(0, Math.min(w - 12, h - 12, rimDiameter + 8))}px`);
       renderer.setSize(w, h, false);
       updateVisibilityAndRender();
     };
@@ -431,7 +437,7 @@ export function TravelGlobe({
             aria-describedby={interactive ? guideId : undefined}
             aria-hidden={interactive ? undefined : true}
             tabIndex={interactive ? 0 : undefined}
-            className={`${focusRing} h-full w-full overflow-hidden`}
+            className="globe-focus-target h-full w-full overflow-hidden"
             data-globe-canvas
           />
         )}
