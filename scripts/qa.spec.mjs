@@ -1,0 +1,466 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { PNG } from "pngjs";
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const formats = [
+  ["Feed", 1600, 900],
+  ["Square", 1600, 1600],
+  ["Story", 1080, 1920],
+];
+const themeKey = "tm_theme_mode_v1";
+const paths = [
+  ["landing", "/"], ["profile", "/@demo"], ["classes", "/classes"],
+  ["compare", "/@demo/vs/@maya"], ["how-it-works", "/how-it-works"],
+];
+
+test.beforeEach(async ({ page }, info) => {
+  await setTheme(page, info.project.metadata.theme);
+  await openPreview(page.context());
+});
+
+async function openPreview(context) {
+  const share = process.env.QA_VERCEL_SHARE_URL;
+  if (!share) return;
+  expect(new URL(share).origin).toBe(new URL(process.env.BASE_URL).origin);
+  const response = await context.request.get(share);
+  expect(new URL(response.url()).origin, "Share URL must return to the app").toBe(new URL(share).origin);
+  expect(response.status()).toBe(200);
+}
+
+async function setTheme(page, theme) {
+  await page.addInitScript(({ key, theme }) => localStorage.setItem(key, theme), { key: themeKey, theme });
+}
+
+async function visit(page, route, theme) {
+  const response = await page.goto(route);
+  expect(response?.status(), route).toBe(200);
+  expect(new URL(page.url()).origin, "Unexpected redirect (check Vercel protection)").toBe(new URL(process.env.BASE_URL).origin);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  await expect(page.getByRole("main")).toBeVisible();
+}
+
+function trackPage(page) {
+  const problems = [];
+  page.on("pageerror", (error) => problems.push(`exception: ${error.message}`));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") problems.push(`console: ${msg.text()}`);
+  });
+  page.on("requestfailed", (request) => problems.push(`failed request: ${request.method()} ${new URL(request.url()).pathname}: ${request.failure()?.errorText}`));
+  page.on("response", (response) => {
+    if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${new URL(response.url()).pathname}`);
+  });
+  return () => expect.soft([...new Set(problems)], "console/network errors").toEqual([]);
+}
+
+async function attachJSON(info, name, value) {
+  await info.attach(name, { body: JSON.stringify(value, null, 2), contentType: "application/json" });
+}
+
+async function evidence(page, info, label) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all([...document.images].filter((img) => img.loading !== "lazy" || img.complete)
+      .map((img) => img.decode().catch(() => {})));
+  });
+  const path = info.outputPath(`${label}.png`);
+  await page.screenshot({ path, fullPage: true, animations: "disabled" });
+  await info.attach(label, { path, contentType: "image/png" });
+  const { violations, incomplete } = await new AxeBuilder({ page }).analyze();
+  const serious = violations.filter(({ impact }) => impact === "critical" || impact === "serious");
+  const contrast = violations.filter(({ id }) => id === "color-contrast");
+  const readings = serious.map(({ id, impact, nodes }) => ({ id, impact, targets: nodes.map(({ target }) => target) }));
+  await attachJSON(info, `axe-${label}`, {
+    seriousOrCritical: serious.length, violations: readings,
+    contrastNeedingManualReview: incomplete.filter(({ id }) => id === "color-contrast").flatMap(({ nodes }) =>
+      nodes.map(({ target }) => target)),
+  });
+  expect.soft(readings, `${label} serious/critical axe rules`).toEqual([]);
+  expect.soft(contrast.map(({ nodes }) => nodes.map(({ target }) => target)), `${label} axe contrast`).toEqual([]);
+}
+
+async function cardText(path, theme) {
+  const image = PNG.sync.read(await readFile(path));
+  const night = theme === "night";
+  for (let index = 0; index < image.data.length; index += 4) {
+    const lightness = (image.data[index] * 0.2126 + image.data[index + 1] * 0.7152 + image.data[index + 2] * 0.0722) / 255;
+    const color = (night ? 1 - lightness : lightness) < 0.42 ? 0 : 255;
+    image.data.fill(color, index, index + 3);
+  }
+  const ocrInput = path.replace(/\.png$/, "-ocr.png");
+  await writeFile(ocrInput, PNG.sync.write(image));
+  const { stdout } = await promisify(execFile)("tesseract", [ocrInput, "stdout", "--psm", "11"], {
+    timeout: 15_000,
+    env: { ...process.env, OMP_THREAD_LIMIT: "1" },
+  });
+  return stdout.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+for (const [label, route] of paths) {
+  test(`${label}: load, axe and visual evidence`, async ({ page }, info) => {
+    const check = trackPage(page);
+    await visit(page, route, info.project.metadata.theme);
+    if (label === "landing") {
+      const demo = page.locator(".landing-passport-demo");
+      await demo.scrollIntoViewIfNeeded();
+      await expect(demo.getByRole("button", { name: "Passport booklet" })).toBeVisible();
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    }
+    await evidence(page, info, label);
+    check();
+  });
+}
+
+test("passport: keyboard page turn, axe and visual evidence", async ({ page }, info) => {
+  const check = trackPage(page);
+  await visit(page, "/@demo", info.project.metadata.theme);
+  const book = page.getByRole("group", { name: "Passport pages" });
+  await tabTo(page, page.getByRole("button", { name: "Next page" }));
+  const status = book.getByRole("status");
+  const before = await status.textContent();
+  await page.keyboard.press("ArrowRight");
+  await expect(status).not.toHaveText(before);
+  await evidence(page, info, "passport");
+  check();
+});
+
+for (const scope of ["Following", /India/, "Global"]) {
+  for (const period of ["All time", "This year"]) {
+    test(`leaderboard: ${scope} / ${period}`, async ({ page }, info) => {
+      const check = trackPage(page);
+      await visit(page, "/leaderboards", info.project.metadata.theme);
+      const scopeButton = page.getByRole("button", { name: scope, exact: true });
+      const periodButton = page.getByRole("button", { name: period, exact: true });
+      await scopeButton.click();
+      await periodButton.click();
+      await expect(scopeButton).toHaveAttribute("aria-pressed", "true");
+      await expect(periodButton).toHaveAttribute("aria-pressed", "true");
+      await evidence(page, info, `leaderboard-${(scope.source ?? scope).toLowerCase()}-${period.toLowerCase().replaceAll(" ", "-")}`);
+      check();
+    });
+  }
+}
+
+async function tabTo(page, locator) {
+  await expect(locator).toBeVisible();
+  for (let i = 0; i < 60; i++) {
+    if (await locator.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(locator).toBeFocused();
+  expect.soft(await locator.evaluate((el) => {
+    const visible = getComputedStyle(el);
+    return el.matches(":focus-visible") &&
+      ((visible.outlineStyle !== "none" && Number.parseFloat(visible.outlineWidth) > 0) ||
+        (visible.boxShadow !== "none" && visible.boxShadow !== getComputedStyle(el.parentElement).boxShadow));
+  }), "focused control has a visible outline or ring").toBe(true);
+}
+
+for (const [format, width, height] of formats) {
+  test(`share ${format}: keyboard, export PNG, axe and visual evidence`, async ({ page }, info) => {
+    const check = trackPage(page);
+    await visit(page, "/@demo", info.project.metadata.theme);
+    const displayName = await page.getByRole("heading", { level: 1 }).textContent();
+    const opener = page.getByRole("button", { name: "Share", exact: true });
+    await tabTo(page, opener);
+    await page.keyboard.press("Enter");
+    const modal = page.getByRole("dialog");
+    await expect(modal.getByRole("img")).toBeVisible();
+    await page.keyboard.press("Tab");
+    expect.soft(await modal.evaluate((el) => el.contains(document.activeElement)), "keyboard focus stays in the share dialog").toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden({ timeout: 2500 });
+    await page.screenshot({ path: info.outputPath("share-after-escape.png") });
+    await expect.soft(opener).toBeFocused({ timeout: 2500 });
+    await opener.click();
+    await modal.getByRole("button", { name: format, exact: true }).click();
+    const image = modal.getByRole("img");
+    await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute("alt", new RegExp(displayName.split(" ")[0]));
+    const link = modal.getByRole("link", { name: "Download PNG" });
+    const query = new URL(await link.getAttribute("href"), page.url()).searchParams;
+    expect.soft(query.get("name")).toBe(displayName);
+    expect.soft(query.get("theme")).toBe(info.project.metadata.theme);
+    const downloadPromise = page.waitForEvent("download");
+    await link.click();
+    const download = await downloadPromise;
+    const path = info.outputPath(`export-${format.toLowerCase()}.png`);
+    await download.saveAs(path);
+    const png = PNG.sync.read(await readFile(path));
+    expect.soft([png.width, png.height], "decoded export dimensions").toEqual([width, height]);
+    await info.attach(`export-${format}`, { path, contentType: "image/png" });
+    await evidence(page, info, `share-${format.toLowerCase()}`);
+    const text = await cardText(path, info.project.metadata.theme);
+    await attachJSON(info, `ocr-${format}`, { text });
+    expect.soft(text, "rendered export title").toContain(query.get("class").toLowerCase());
+    expect.soft(text, "rendered demo export percentile").toMatch(/top\s+\d+\s*%\s+in\s+india/);
+    check();
+  });
+}
+
+async function noMotion(locator) {
+  const animations = await locator.evaluate((el) => el.getAnimations({ subtree: true }).flatMap((animation) => {
+    const duration = animation.effect?.getComputedTiming().activeDuration;
+    return duration > 50 ? [animation.animationName ?? animation.transitionProperty ?? "script animation"] : [];
+  }));
+  expect.soft(animations, "motion longer than 50ms under prefers-reduced-motion").toEqual([]);
+}
+
+test("reduced motion: no globe drift or passport curl", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const theme = info.project.metadata.theme;
+  await visit(page, "/", theme);
+  await expect(page.locator(".journal-globe-poster img:visible")).toBeVisible();
+  await expect(page.locator("[data-globe-canvas]")).toHaveCount(0);
+  await noMotion(page.locator(".journal-globe"));
+  await visit(page, "/@demo", theme);
+  const next = page.getByRole("button", { name: "Next page" });
+  await next.press("ArrowRight");
+  await noMotion(page.getByRole("group", { name: "Passport pages" }));
+});
+
+test("interactive globe and reveal respond to the keyboard", async ({ page }, info) => {
+  const theme = info.project.metadata.theme;
+  await visit(page, "/", theme);
+  const explore = page.getByRole("button", { name: /Explore globe/ });
+  if (info.project.use.viewport.width < 800) {
+    await tabTo(page, explore);
+    await page.keyboard.press("Enter");
+  }
+  const globe = page.getByLabel("Rotate globe");
+  await page.getByRole("button", { name: "Pause rotation" }).click();
+  await expect(page.getByRole("button", { name: "Resume rotation" })).toBeVisible();
+  await tabTo(page, globe);
+  const canvas = globe.locator("canvas");
+  const before = await canvas.screenshot();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => before.equals(await canvas.screenshot())).toBe(false);
+  await evidence(page, info, "live-globe");
+  await visit(page, "/@demo", theme);
+  await page.getByRole("button", { name: "Score & Class" }).click();
+  const reveal = page.getByRole("region", { name: "Traveller Class reveal" });
+  await tabTo(page, reveal);
+  await page.keyboard.press("ArrowRight");
+  await expect(reveal.getByText(/SLIDE 2 OF 6/)).toBeVisible();
+  await evidence(page, info, "class-reveal");
+});
+
+test("sign up and sign in pages: load, axe and visual evidence", async ({ page }, info) => {
+  const check = trackPage(page);
+  await visit(page, "/onboarding", info.project.metadata.theme);
+  await expect(page.getByRole("button", { name: "Create account", exact: true })).toBeVisible();
+  await evidence(page, info, "sign-up");
+  await page.getByRole("button", { name: "Already have an account? Sign in" }).click();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await evidence(page, info, "sign-in");
+  check();
+});
+
+const stampFixture = fileURLToPath(new URL("../public/assets/samples/brazil-original.png", import.meta.url));
+
+function account() {
+  const handle = `qa_${randomBytes(8).toString("hex")}`;
+  return {
+    handle,
+    displayName: `QA ${handle}`,
+    email: `${handle}@${process.env.QA_EMAIL_DOMAIN}`,
+    password: randomBytes(18).toString("hex"),
+  };
+}
+
+function requireIsolatedAuth() {
+  test.skip(!process.env.QA_EMAIL_DOMAIN || process.env.QA_ISOLATED_WRITE_ORIGIN !== new URL(process.env.BASE_URL).origin,
+    "Not run: signup writes require a positively identified isolated QA origin and synthetic mail domain.");
+}
+
+async function authForm(page, user, submit) {
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill(user.password);
+  await page.getByRole("button", { name: submit, exact: true }).click();
+}
+
+async function onboard(page, user, code) {
+  await page.getByLabel("Passport handle").fill(user.handle);
+  await page.getByLabel("Display name").fill(user.displayName);
+  await page.getByLabel("Home country").selectOption(code);
+  await page.getByRole("button", { name: "Start picking countries" }).click();
+  await expect(page.getByRole("heading", { name: /Where have you been/ })).toBeVisible();
+}
+
+async function pickCountries(page) {
+  for (const name of ["Japan", "Portugal"]) {
+    await page.getByRole("searchbox").fill(name);
+    const country = page.getByRole("button", { name: new RegExp(name + "$") });
+    await country.click();
+    await expect(country).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("img", { name: "Slammed stamp preview" })).toBeVisible();
+  }
+}
+
+async function uploadStamp(page, info) {
+  const opener = page.getByRole("button", { name: "Upload real stamp", exact: true });
+  await tabTo(page, opener);
+  await page.keyboard.press("Enter");
+  const modal = page.getByRole("dialog", { name: "Upload real immigration stamp" });
+  await expect(modal).toBeVisible();
+  await evidence(page, info, "upload");
+  await page.keyboard.press("Tab");
+  expect.soft(await modal.evaluate((el) => el.contains(document.activeElement)), "keyboard focus enters upload dialog").toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+  await opener.click();
+  await modal.locator('input[type="file"]').setInputFiles(stampFixture);
+  const editor = modal.getByRole("img", { name: "Stamp editor preview" });
+  await expect(editor).toBeVisible();
+  await editor.scrollIntoViewIfNeeded();
+  const box = await editor.boundingBox();
+  const startX = box.x + box.width * 0.2;
+  const startY = box.y + box.height * 0.72;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + box.width * 0.38, startY + box.height * 0.12, { steps: 5 });
+  await page.mouse.up();
+  await expect(modal.getByRole("button", { name: "Clear (1)" })).toBeEnabled();
+  await modal.getByRole("combobox").filter({ has: page.locator('option[value="BR"]') }).first().selectOption("BR");
+  await modal.getByLabel("Stamp Date (required)").fill("2012-07-24");
+  await modal.getByRole("button", { name: "Review safe copy" }).click();
+  const confirm = modal.getByRole("checkbox", { name: /I confirmed no passport number/ });
+  const slam = modal.getByRole("button", { name: "Slam real stamp into passport" });
+  await expect(slam).toBeDisabled();
+  await confirm.check();
+  await evidence(page, info, "upload-review");
+  await slam.click();
+  await expect(modal).toBeHidden();
+}
+
+async function assertStamp(page) {
+  await page.getByRole("button", { name: /^Grid/ }).click();
+  await expect(page.getByRole("img", { name: /Brazil real immigration .* stamp/ })).toBeVisible();
+}
+
+test("core: sign up, onboarding, stamp, sign out and sign in on a fresh browser", async ({ page, browser }, info) => {
+  requireIsolatedAuth();
+  const user = account();
+  const theme = info.project.metadata.theme;
+  const check = trackPage(page);
+  await visit(page, "/onboarding", theme);
+  await authForm(page, user, "Create account");
+  await expect(page.getByLabel("Passport handle"), "Signup must yield a session on the isolated QA backend").toBeVisible();
+  await evidence(page, info, "onboarding");
+  await onboard(page, user, "GB");
+  await pickCountries(page);
+  await evidence(page, info, "onboarding-countries");
+  await page.getByRole("button", { name: "Reveal my Traveller Class" }).click();
+  await expect(page).toHaveURL(/reveal=1/);
+  await visit(page, `/@${user.handle}`, theme);
+  await uploadStamp(page, info);
+  await assertStamp(page);
+  const menu = page.getByRole("button", { name: "Open menu" });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole("button", { name: "Create account", exact: true })).toBeVisible();
+  check();
+
+  const context = await browser.newContext({ baseURL: process.env.BASE_URL, viewport: info.project.use.viewport });
+  try {
+    await openPreview(context);
+    const fresh = await context.newPage();
+    const checkFresh = trackPage(fresh);
+    await setTheme(fresh, theme);
+    await visit(fresh, "/onboarding", theme);
+    await fresh.getByRole("button", { name: "Already have an account? Sign in" }).click();
+    await authForm(fresh, user, "Sign in");
+    await expect(fresh).toHaveURL(new RegExp(`/@${user.handle}$`));
+    await expect(fresh.getByText("🇬🇧 Based in United Kingdom", { exact: false })).toBeVisible();
+    await assertStamp(fresh);
+    checkFresh();
+  } finally {
+    await context.close();
+  }
+});
+
+test("reduced motion: no first stamp slam", async ({ page }, info) => {
+  requireIsolatedAuth();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const user = account();
+  await visit(page, "/onboarding", info.project.metadata.theme);
+  await authForm(page, user, "Create account");
+  await onboard(page, user, "GB");
+  await pickCountries(page);
+  await noMotion(page.getByRole("img", { name: "Slammed stamp preview" }));
+});
+
+test("home-country round-trip: every onboarding option", async ({ page, browser }, info) => {
+  requireIsolatedAuth();
+  test.setTimeout(90 * 60 * 1000);
+  const theme = info.project.metadata.theme;
+  const prepare = async (tab, user) => {
+    await visit(tab, "/onboarding", theme);
+    await authForm(tab, user, "Create account");
+    await expect(tab.getByLabel("Home country")).toBeVisible();
+  };
+  const first = account();
+  await prepare(page, first);
+  const options = await page.getByLabel("Home country").locator("option").evaluateAll((items) =>
+    items.filter((item) => item.value && !item.disabled).map(({ value, text }) => {
+      const [flag, ...name] = text.trim().split(/\s+/);
+      return { value, flag, name: name.join(" ") };
+    }));
+  expect(options.length).toBeGreaterThan(0);
+  const results = [];
+  for (const [index, { value, flag, name }] of options.entries()) {
+    const user = index === 0 ? first : account();
+    const context = index === 0 ? null : await browser.newContext({ baseURL: process.env.BASE_URL, viewport: info.project.use.viewport });
+    const tab = context ? await context.newPage() : page;
+    const failures = [];
+    async function assertVisible(label, locator) {
+      try {
+        await expect(locator).toBeVisible({ timeout: 1500 });
+      } catch {
+        failures.push(label);
+        const path = info.outputPath(`country-${value}-${label}.png`);
+        await tab.screenshot({ path, fullPage: true });
+        await info.attach(`country-${value}-${label}`, { path, contentType: "image/png" });
+      }
+    }
+    try {
+      if (context) {
+        await openPreview(context);
+        await setTheme(tab, theme);
+        await prepare(tab, user);
+      }
+      await onboard(tab, user, value);
+      await pickCountries(tab);
+      await visit(tab, `/@${user.handle}`, theme);
+      await assertVisible("profile", tab.getByText(`${flag} Based in ${name}`, { exact: false }));
+      await tab.getByRole("button", { name: "Share", exact: true }).click();
+      const imagePath = await tab.getByRole("link", { name: "Download PNG" }).getAttribute("href");
+      const image = await tab.request.get(imagePath);
+      expect(image.ok()).toBe(true);
+      const card = info.outputPath(`country-${value}-share.png`);
+      await writeFile(card, await image.body());
+      const text = await cardText(card, theme);
+      const expected = name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!new RegExp(`top\\s+\\d+\\s*%\\s+in\\s+${expected}`, "i").test(text)) {
+        failures.push("share");
+        await info.attach(`country-${value}-share`, { path: card, contentType: "image/png" });
+      }
+      await visit(tab, "/leaderboards", theme);
+      await tab.getByRole("button", { name: "Global", exact: true }).click();
+      const row = tab.getByTestId("leaderboard-list").getByRole("listitem").filter({ hasText: user.displayName });
+      await assertVisible("leaderboard", row.filter({ hasText: flag }).filter({ hasText: name }));
+    } catch (error) {
+      failures.push(error.message.split("\n")[0]);
+    } finally {
+      results.push({ code: value, failures });
+      await context?.close();
+    }
+  }
+  const passed = results.filter(({ failures }) => !failures.length).length;
+  await attachJSON(info, "country-round-trip", { passed, total: options.length, results });
+  expect(passed, `${passed}/${options.length} countries pass fully`).toBe(options.length);
+});

@@ -9,5 +9,6 @@ __pycache__/
 out/
 .vercel/
 coverage/
+qa-results/
 next-env.d.ts
 *.tsbuildinfo
