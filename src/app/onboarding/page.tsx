@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Search, Sparkles } from "lucide-react";
+import { PassportAccountForm } from "@/components/PassportAccountForm";
 import { ALL_CONTINENTS, COUNTRIES, getCountryByCode } from "@/lib/countries";
 import { DEMO_PROFILES } from "@/lib/demo-data";
 import { usePassports } from "@/lib/passport-store";
@@ -12,7 +13,10 @@ import type { Profile } from "@/lib/types";
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { createOrUpdateUserPassport, toggleVisitedCountry, getPassport } = usePassports();
+  const {
+    accountEnabled, accountLoadFailed, activeUsername, ready, signedIn,
+    createOrUpdateUserPassport, toggleVisitedCountry, getPassport,
+  } = usePassports();
 
   const [step, setStep] = useState<1 | 2>(1);
   const [username, setUsername] = useState("");
@@ -20,6 +24,10 @@ export default function OnboardingPage() {
   const [homeCountry, setHomeCountry] = useState("");
   const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
   const [formError, setFormError] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savedNewProfile, setSavedNewProfile] = useState(false);
+  const [savingCountry, setSavingCountry] = useState(false);
+  const wasSignedIn = useRef(false);
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("handle");
@@ -37,6 +45,20 @@ export default function OnboardingPage() {
   const cleanHandle = username.toLowerCase();
   const currentPassport = step === 2 ? getPassport(cleanHandle) : null;
 
+  useEffect(() => {
+    if (wasSignedIn.current && !signedIn) {
+      setStep(1);
+      setSavedNewProfile(false);
+      setUsername("");
+      setDisplayName("");
+      setHomeCountry("");
+      setCoverColor("navy");
+      setFormError("");
+      setLastStamp(null);
+    }
+    wasSignedIn.current = signedIn;
+  }, [signedIn]);
+
   const filteredCountries = useMemo(() => {
     const q = query.trim().toLowerCase();
     return COUNTRIES.filter((c) => {
@@ -47,24 +69,42 @@ export default function OnboardingPage() {
     });
   }, [query, continentFilter]);
 
-  const handleStart = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (accountEnabled && ready && activeUsername && !savingProfile && !savedNewProfile) {
+      router.replace(`/@${activeUsername}`);
+    }
+  }, [accountEnabled, activeUsername, ready, router, savedNewProfile, savingProfile]);
+
+  const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
+    if (accountEnabled && cleanHandle.length < 2) {
+      setFormError("Use at least two characters for your passport handle.");
+      return;
+    }
     if (Object.hasOwn(DEMO_PROFILES, cleanHandle)) {
       setFormError("That handle belongs to an example passport. Pick another one.");
       return;
     }
-    const created = createOrUpdateUserPassport({
-      username: cleanHandle,
-      displayName: displayName.trim() || cleanHandle,
-      homeCountryCode: homeCountry,
-      coverColor,
-    });
-    if (!created) return;
-    setStep(2);
-    window.scrollTo(0, 0);
+    setSavingProfile(true);
+    try {
+      const created = await createOrUpdateUserPassport({
+        username: cleanHandle,
+        displayName: displayName.trim() || cleanHandle,
+        homeCountryCode: homeCountry,
+        coverColor,
+      });
+      if (!created) return;
+      setSavedNewProfile(true);
+      setStep(2);
+      window.scrollTo(0, 0);
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
-  const handlePickCountry = (code: string) => {
+  const handlePickCountry = async (code: string) => {
+    if (savingCountry) return;
     const already = currentPassport?.visitedCountries.some(
       (c) => c.countryCode.toUpperCase() === code,
     );
@@ -73,7 +113,10 @@ export default function OnboardingPage() {
       setYearError(true);
       return;
     }
-    toggleVisitedCountry(cleanHandle, code, visitYear);
+    setSavingCountry(true);
+    const saved = await toggleVisitedCountry(cleanHandle, code, visitYear);
+    setSavingCountry(false);
+    if (!saved) return;
     if (!already) {
       setLastStamp({ code, year: visitYear });
     } else if (lastSlammedCode === code) {
@@ -95,6 +138,18 @@ export default function OnboardingPage() {
     (currentPassport?.visitedCountries ?? []).map((c) => c.countryCode.toUpperCase()),
   );
 
+  if (accountEnabled && (!ready || (activeUsername && !savedNewProfile && !savingProfile))) {
+    return <main aria-busy="true" className="mx-auto max-w-xl px-4 py-10">Loading passport…</main>;
+  }
+  if (accountLoadFailed) {
+    return <main role="alert" className="mx-auto max-w-xl px-4 py-10">
+      Your passport couldn’t be loaded. <button type="button" onClick={() => window.location.reload()} className="underline">Try again</button>
+    </main>;
+  }
+  if (accountEnabled && !signedIn) {
+    return <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10"><PassportAccountForm /></main>;
+  }
+
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
       {step === 1 ? (
@@ -106,7 +161,9 @@ export default function OnboardingPage() {
             Make your passport
           </h1>
           <p className="mt-2 text-sm text-[var(--ink-soft)]">
-            No account needed. Your passport stays on this device; you can share a Traveller Class card.
+            {accountEnabled
+              ? "Your passport details will be saved to your account."
+              : "No account needed. Your passport stays on this device; you can share a Traveller Class card."}
           </p>
 
           <form onSubmit={handleStart} className="mt-6 space-y-4">
@@ -122,6 +179,7 @@ export default function OnboardingPage() {
                   id="passport-handle"
                   type="text"
                   required
+                  minLength={accountEnabled ? 2 : undefined}
                   maxLength={24}
                   pattern={PASSPORT_HANDLE_PATTERN}
                   title="Use letters, numbers, or underscores."
@@ -213,9 +271,10 @@ export default function OnboardingPage() {
 
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] py-3.5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+              disabled={savingProfile}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] py-3.5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-45"
             >
-              Start picking countries <ArrowRight className="h-4 w-4" />
+              {savingProfile ? "Saving passport…" : "Start picking countries"} <ArrowRight className="h-4 w-4" />
             </button>
           </form>
         </section>
@@ -295,6 +354,7 @@ export default function OnboardingPage() {
                       key={c.code}
                       type="button"
                       aria-pressed={active}
+                      disabled={savingCountry}
                       onClick={() => handlePickCountry(c.code)}
                       className={`flex min-h-11 items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
                         active
@@ -314,6 +374,7 @@ export default function OnboardingPage() {
               <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
                 <button
                   type="button"
+                  disabled={savingCountry}
                   onClick={() => router.push(`/@${cleanHandle}?reveal=1`)}
                   className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--coral)] px-5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
                 >

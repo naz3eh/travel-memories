@@ -17,7 +17,8 @@ import type { Stamp } from "@/lib/types";
 
 interface StampUploadStudioProps {
   defaultCountryCode?: string;
-  onSave: (stamp: Omit<Stamp, "id">) => boolean;
+  accountEnabled?: boolean;
+  onSave: (stamp: Omit<Stamp, "id">) => boolean | Promise<boolean>;
   onClose: () => void;
 }
 
@@ -55,6 +56,7 @@ const rectStyle = ({ x, y, width, height }: StampRect) => ({
 
 export function StampUploadStudio({
   defaultCountryCode = "JP",
+  accountEnabled = false,
   onSave,
   onClose,
 }: StampUploadStudioProps) {
@@ -80,6 +82,7 @@ export function StampUploadStudio({
   const [loadingPhoto, setLoadingPhoto] = useState(false);
   const [intakeError, setIntakeError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
@@ -243,11 +246,11 @@ export function StampUploadStudio({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !saving) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, saving]);
 
   const handleReview = async () => {
     if (!stampedDate || loadingPhoto || !sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
@@ -269,11 +272,12 @@ export function StampUploadStudio({
     }
   };
 
-  const handleSave = () => {
-    if (!stampedDate || !review || !privacyConfirmed) return;
+  const handleSave = async () => {
+    if (!stampedDate || !review || !privacyConfirmed || saving) return;
     setSaveError(null);
+    setSaving(true);
     try {
-      const saved = onSave({
+      const saved = await onSave({
         countryCode,
         kind: "real",
         direction,
@@ -283,12 +287,16 @@ export function StampUploadStudio({
         redactedImageUrl: review.dataUrl,
       });
       if (!saved) {
-        setSaveError("This browser couldn't store the stamp. Free up browser storage and try again. Your edits are still here.");
+        setSaveError(accountEnabled
+          ? "We couldn't save this stamp to your account. Your edits are still here; try again."
+          : "This browser couldn't store the stamp. Free up browser storage and try again. Your edits are still here.");
         return;
       }
       onClose();
     } catch {
       setSaveError("We couldn't save this stamp. Your edits are still here; try again.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -325,6 +333,7 @@ export function StampUploadStudio({
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             aria-label="Close studio"
             className="rounded-full border border-[var(--line)] p-2 text-[var(--ink)] hover:bg-[var(--paper-warm)]"
           >
@@ -645,12 +654,12 @@ export function StampUploadStudio({
 
             <button
               type="button"
-              disabled={!stampedDate || loadingPhoto || (review ? !privacyConfirmed : Boolean(!editorPreview || preparingReview || draft))}
+              disabled={saving || !stampedDate || loadingPhoto || (review ? !privacyConfirmed : Boolean(!editorPreview || preparingReview || draft))}
               onClick={review ? handleSave : handleReview}
               className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)] disabled:opacity-45"
             >
               {review ? <Check className="h-4 w-4" /> : <ShieldAlert className="h-4 w-4" />}
-              {review ? "Slam real stamp into passport" : preparingReview ? "Preparing safe copy..." : "Review safe copy"}
+              {saving ? "Saving stamp…" : review ? "Slam real stamp into passport" : preparingReview ? "Preparing safe copy..." : "Review safe copy"}
             </button>
           </div>
         </div>

@@ -1,0 +1,152 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, VisitedCountry } from "@/lib/types";
+
+export const STAMP_BUCKET = "stamps-redacted";
+const SIGNED_URL_SECONDS = 3600;
+
+type Row = Record<string, unknown>;
+
+function columns<T>(fields: readonly (keyof T & string)[]) {
+  const mapped = fields.map((field) => [field, field.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase())] as const);
+  return {
+    read: (row: Row): T => Object.fromEntries(
+      mapped.filter(([, col]) => row[col] != null).map(([field, col]) => [field, row[col]]),
+    ) as T,
+    write: (data: T): Row => Object.fromEntries(mapped.map(([field, col]) => [col, data[field] ?? null])),
+  };
+}
+
+const profiles = columns<Profile>([
+  "id", "username", "displayName", "homeCountryCode", "bio", "coverColor", "visibility", "countTerritories",
+  "hideExactDates", "leaderboardOptIn", "preferredAlbumView", "themeMode",
+]);
+const countries = columns<VisitedCountry>(["countryCode", "visitYear", "status", "isHidden"]);
+const stamps = columns<Stamp>([
+  "id", "countryCode", "kind", "direction", "portOfEntry", "stampedDate", "yearOnly",
+  "templateId", "inkColor", "inkVerified", "isHidden", "notes",
+]);
+const memories = columns<Memory>([
+  "id", "serialNumber", "title", "placeName", "countryCode", "visitedDate", "note", "photoUrl", "isHidden",
+]);
+const legs = columns<JourneyLeg>([
+  "id", "journeyId", "mode", "originCode", "originName", "originCountryCode", "originLat", "originLng",
+  "destinationCode", "destinationName", "destinationCountryCode", "destinationLat", "destinationLng",
+  "divertedToCode", "carrierCode", "carrierName", "serviceNumber", "equipment", "registration", "distanceKm",
+  "durationMin", "departureDate", "departureTime", "arrivalTime", "seat", "seatType", "cabinClass",
+  "reason", "notes", "externalId", "source", "isHidden",
+]);
+const borders = columns<TravellerPassportData["landBorders"][number]>([
+  "id", "countryA", "countryB", "crossedDate", "crossingName", "isHidden",
+]);
+
+function check<T>(result: { data: T; error: unknown }): T {
+  if (result.error) throw result.error;
+  return result.data;
+}
+
+export async function loadOwnedPassport(client: SupabaseClient, userId: string): Promise<TravellerPassportData | null> {
+  const row = check(await client.from("profiles").select().eq("id", userId).maybeSingle());
+  if (!row) return null;
+  const [countryRows, stampRows, memoryRows, legRows, borderRows] = await Promise.all(
+    ["visited_countries", "stamps", "memories", "journey_legs", "land_borders"].map(async (table) =>
+      check(await client.from(table).select().eq("profile_id", userId).order("created_at", { ascending: false })) ?? [],
+    ),
+  );
+  const stampPaths = stampRows.flatMap((stamp) => {
+    const path = stamp.redacted_image_url;
+    return typeof path === "string" && path.startsWith(`${userId}/`) ? [path] : [];
+  });
+  const signedUrls = stampPaths.length
+    ? check(await client.storage.from(STAMP_BUCKET).createSignedUrls(stampPaths, SIGNED_URL_SECONDS))
+    : [];
+  const signedByPath = new Map(signedUrls?.map(({ path, signedUrl }) => [path, signedUrl]));
+  return {
+    profile: { ...profiles.read(row), bio: row.bio ?? "" },
+    visitedCountries: countryRows.map(countries.read),
+    stamps: stampRows.map((stamp) => ({
+      ...stamps.read(stamp),
+      portOfEntry: stamp.port_of_entry ?? "",
+      redactedImageUrl: signedByPath.get(stamp.redacted_image_url) ?? undefined,
+    })),
+    memories: memoryRows.map((memory) => ({ ...memories.read(memory), note: memory.note ?? "" })),
+    legs: legRows.map(legs.read),
+    landBorders: borderRows.map(borders.read),
+  };
+}
+
+const imageExtensions: Record<string, string> = { png: "png", webp: "webp", jpeg: "jpg" };
+
+async function insertReviewedStamp(client: SupabaseClient, userId: string, stamp: Stamp) {
+  const copy = /^data:image\/(png|webp|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(stamp.redactedImageUrl ?? "");
+  if (!copy) throw new Error("A reviewed stamp image is required.");
+  const [, format, encoded] = copy;
+  const mime = `image/${format}`;
+  const body = new Blob([Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0))], { type: mime });
+  const path = `${userId}/${stamp.id}.${imageExtensions[format]}`;
+  const bucket = client.storage.from(STAMP_BUCKET);
+  check(await bucket.upload(path, body, { contentType: mime, upsert: false }));
+  try {
+    check(await client.from("stamps").insert({
+      ...stamps.write(stamp), profile_id: userId, redacted_image_url: path,
+      is_hidden: stamp.isHidden ?? false, ink_verified: false,
+    }));
+  } catch (error) {
+    await bucket.remove([path]).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function saveRows<T>(
+  client: SupabaseClient,
+  table: string,
+  userId: string,
+  before: T[],
+  after: T[],
+  key: (item: T) => string,
+  row: (item: T) => Row,
+  keyColumn = "id",
+  onConflict = keyColumn,
+) {
+  const beforeByKey = new Map(before.map((item) => [key(item), item]));
+  const afterKeys = new Set(after.map(key));
+  const deleted = [...beforeByKey.keys()].filter((id) => !afterKeys.has(id));
+  const updated = after.filter((item) => beforeByKey.get(key(item)) !== item);
+  if (updated.length) {
+    check(await client.from(table).upsert(updated.map((item) => ({
+      ...row(item), profile_id: userId,
+    })), { onConflict }));
+  }
+  if (deleted.length) check(await client.from(table).delete().eq("profile_id", userId).in(keyColumn, deleted));
+}
+
+export async function savePassportChanges(
+  client: SupabaseClient,
+  userId: string,
+  previous: TravellerPassportData | undefined,
+  next: TravellerPassportData,
+) {
+  if (next.profile.id !== userId || (previous && previous.profile.id !== userId)) {
+    throw new Error("Only the owner can edit this passport.");
+  }
+  const profile = profiles.write(next.profile);
+  if (!previous) check(await client.from("profiles").insert(profile));
+  else if (next.profile !== previous.profile) {
+    const before = profiles.write(previous.profile);
+    const patch = Object.fromEntries(Object.entries(profile).filter(([key, value]) => key !== "id" && value !== before[key]));
+    if (Object.keys(patch).length) check(await client.from("profiles").update(patch).eq("id", userId));
+  }
+  const previousStamps = previous?.stamps ?? [];
+  const knownStampIds = new Set(previousStamps.map((stamp) => stamp.id));
+  const newReviewedStamps = next.stamps.filter((stamp) => stamp.kind === "real" && !knownStampIds.has(stamp.id));
+  const newReviewedIds = new Set(newReviewedStamps.map((stamp) => stamp.id));
+  await saveRows(client, "visited_countries", userId, previous?.visitedCountries ?? [], next.visitedCountries,
+    (item) => item.countryCode, (item) => ({ ...countries.write(item), is_hidden: item.isHidden ?? false }),
+    "country_code", "profile_id,country_code");
+  await saveRows(client, "stamps", userId, previousStamps, next.stamps.filter((stamp) => !newReviewedIds.has(stamp.id)),
+    (item) => item.id, (item) => ({ ...stamps.write(item), is_hidden: item.isHidden ?? false, ink_verified: item.inkVerified ?? false }));
+  for (const stamp of newReviewedStamps) await insertReviewedStamp(client, userId, stamp);
+  await saveRows(client, "memories", userId, previous?.memories ?? [], next.memories,
+    (item) => item.id, (item) => ({ ...memories.write(item), is_hidden: item.isHidden ?? false }));
+  await saveRows(client, "journey_legs", userId, previous?.legs ?? [], next.legs,
+    (item) => item.id, (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
+}
