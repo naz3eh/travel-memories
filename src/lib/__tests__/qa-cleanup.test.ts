@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { accountLabel, scope } from "../../../scripts/qa-accounts.mjs";
 import { recordedLabel, removeOwnedObjects, validateTargets } from "../../../scripts/qa-cleanup.mjs";
@@ -10,6 +15,22 @@ const object = { bucket: "stamps-redacted", name: `${id}/sample.png`, owner: id 
 const target = { ...label, id, objects: [object] };
 
 describe("live QA cleanup scope", () => {
+  it.each([["--dry-run", false], ["--apply", true]] as const)("fails %s before connecting when the manifest is missing or empty", (mode, empty) => {
+    const cwd = mkdtempSync(join(tmpdir(), "tm-qa-cleanup-"));
+    try {
+      if (empty) mkdirSync(join(cwd, round.directory), { recursive: true });
+      const script = fileURLToPath(new URL("../../../scripts/qa-cleanup.mjs", import.meta.url));
+      const result = spawnSync(process.execPath, [script, mode], {
+        cwd, encoding: "utf8", env: { NODE_ENV: "test", QA_ROUND: round.round, QA_EMAIL_DOMAIN: round.domain },
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('No QA account manifest for round "r2"');
+      expect(result.stdout).not.toContain("0 matching");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("accepts only an exact manifest label and uses valid profile handles", () => {
     expect(label.email).toBe("qa+r2-0123456789abcdef@testing.example");
     expect(label.handle).toMatch(/^[a-z0-9_]{2,30}$/);

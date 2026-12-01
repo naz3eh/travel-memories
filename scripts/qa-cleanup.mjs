@@ -139,15 +139,16 @@ async function cleanup(args) {
   if (args.length > 1 || (args.length && !["--dry-run", "--apply"].includes(args[0]))) {
     throw new Error("Usage: npm run qa:cleanup -- [--dry-run|--apply]");
   }
-  if (!process.env.SUPABASE_DB_PASSWORD) throw new Error("SUPABASE_DB_PASSWORD is required for the live session pooler.");
-  if (process.env.QA_SUPABASE_PROJECT_REF !== projectRef) throw new Error("Set QA_SUPABASE_PROJECT_REF to the approved live project.");
   const round = scope(process.env);
   const files = await readdir(round.directory).catch((error) => {
     if (error.code === "ENOENT") return [];
     throw error;
   });
+  if (!files.length) throw new Error(`No QA account manifest for round "${round.round}" at ${round.directory}. Check QA_ROUND and restore the original manifest; no cleanup was attempted.`);
   const labels = await Promise.all(files.map(async (file) =>
     recordedLabel(round, file, JSON.parse(await readFile(join(round.directory, file), "utf8")))));
+  if (!process.env.SUPABASE_DB_PASSWORD) throw new Error("SUPABASE_DB_PASSWORD is required for the live session pooler.");
+  if (process.env.QA_SUPABASE_PROJECT_REF !== projectRef) throw new Error("Set QA_SUPABASE_PROJECT_REF to the approved live project.");
   const rows = query(inventory, labels);
   validateTargets(rows, labels);
   console.log(`QA round ${round.round}: ${labels.length} recorded email(s), ${rows.length} matching auth user(s).`);
