@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "qa": "playwright test --config scripts/qa.config.mjs",
     "qa:lighthouse": "node scripts/qa-lighthouse.mjs",
-    "qa:summary": "node scripts/qa-summary.mjs"
+    "qa:summary": "node scripts/qa-summary.mjs",
+    "qa:cleanup": "node scripts/qa-cleanup.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

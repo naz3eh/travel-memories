@@ -2,10 +2,10 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { PNG } from "pngjs";
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { account, projectRef, scope } from "./qa-accounts.mjs";
 
 const formats = [
   ["Feed", 1600, 900],
@@ -262,22 +262,20 @@ test("sign up and sign in pages: load, axe and visual evidence", async ({ page }
 
 const stampFixture = fileURLToPath(new URL("../public/assets/samples/brazil-original.png", import.meta.url));
 
-function account() {
-  const handle = `qa_${randomBytes(8).toString("hex")}`;
-  return {
-    handle,
-    displayName: `QA ${handle}`,
-    email: `${handle}@${process.env.QA_EMAIL_DOMAIN}`,
-    password: randomBytes(18).toString("hex"),
-  };
-}
-
-function requireIsolatedAuth() {
-  test.skip(!process.env.QA_EMAIL_DOMAIN || process.env.QA_ISOLATED_WRITE_ORIGIN !== new URL(process.env.BASE_URL).origin,
-    "Not run: signup writes require a positively identified isolated QA origin and synthetic mail domain.");
+function requireApprovedAuth() {
+  test.skip(process.env.QA_LIVE_WRITE_ORIGIN !== new URL(process.env.BASE_URL).origin ||
+    process.env.QA_SUPABASE_PROJECT_REF !== projectRef || !process.env.QA_ROUND || !process.env.QA_EMAIL_DOMAIN,
+  "Not run: signup writes require the approved live QA preview, project ref, round ID and QA mail domain.");
+  scope(process.env);
 }
 
 async function authForm(page, user, submit) {
+  if (submit === "Create account") {
+    await page.route("**/auth/v1/signup**", (route) =>
+      new URL(route.request().url()).origin === `https://${projectRef}.supabase.co`
+        ? route.continue()
+        : route.abort("blockedbyclient"));
+  }
   await page.getByLabel("Email", { exact: true }).fill(user.email);
   await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: submit, exact: true }).click();
@@ -343,13 +341,13 @@ async function assertStamp(page) {
 }
 
 test("core: sign up, onboarding, stamp, sign out and sign in on a fresh browser", async ({ page, browser }, info) => {
-  requireIsolatedAuth();
+  requireApprovedAuth();
   const user = account();
   const theme = info.project.metadata.theme;
   const check = trackPage(page);
   await visit(page, "/onboarding", theme);
   await authForm(page, user, "Create account");
-  await expect(page.getByLabel("Passport handle"), "Signup must yield a session on the isolated QA backend").toBeVisible();
+  await expect(page.getByLabel("Passport handle"), "Signup must yield a session for the QA account").toBeVisible();
   await evidence(page, info, "onboarding");
   await onboard(page, user, "GB");
   await pickCountries(page);
@@ -384,7 +382,7 @@ test("core: sign up, onboarding, stamp, sign out and sign in on a fresh browser"
 });
 
 test("reduced motion: no first stamp slam", async ({ page }, info) => {
-  requireIsolatedAuth();
+  requireApprovedAuth();
   await page.emulateMedia({ reducedMotion: "reduce" });
   const user = account();
   await visit(page, "/onboarding", info.project.metadata.theme);
@@ -395,7 +393,7 @@ test("reduced motion: no first stamp slam", async ({ page }, info) => {
 });
 
 test("home-country round-trip: every onboarding option", async ({ page, browser }, info) => {
-  requireIsolatedAuth();
+  requireApprovedAuth();
   test.setTimeout(90 * 60 * 1000);
   const theme = info.project.metadata.theme;
   const prepare = async (tab, user) => {
