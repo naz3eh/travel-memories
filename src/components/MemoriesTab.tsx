@@ -10,7 +10,7 @@ interface MemoriesTabProps {
   profile: Profile;
   memories: Memory[];
   canEdit?: boolean;
-  onAddMemory?: (memory: Omit<Memory, "id" | "serialNumber">) => void;
+  onAddMemory?: (memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
 }
 
 export function MemoriesTab({
@@ -26,6 +26,7 @@ export function MemoriesTab({
   const [visitedDate, setVisitedDate] = useState(new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState("");
   const [photoUrl, setPhotoUrl] = useState("/assets/samples/kyoto.jpg");
+  const [saving, setSaving] = useState(false);
 
   const visibleMemories = memories.filter((m) => !m.isHidden);
 
@@ -54,10 +55,11 @@ export function MemoriesTab({
     img.src = objectUrl;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onAddMemory || !title.trim()) return;
-    onAddMemory({
+    if (!onAddMemory || !title.trim() || saving) return;
+    setSaving(true);
+    const saved = await onAddMemory({
       title: title.trim(),
       placeName: placeName.trim() || getCountryByCode(countryCode)?.name || countryCode,
       countryCode,
@@ -65,6 +67,8 @@ export function MemoriesTab({
       note: note.trim(),
       photoUrl,
     });
+    setSaving(false);
+    if (!saved) return;
     setTitle("");
     setPlaceName("");
     setNote("");
@@ -274,6 +278,7 @@ export function MemoriesTab({
 
             <button
               type="submit"
+              disabled={saving}
               className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
             >
               Mint memory

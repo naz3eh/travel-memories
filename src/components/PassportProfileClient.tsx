@@ -20,6 +20,8 @@ type TabId = "stamps" | "memories" | "flights" | "score";
 export function PassportProfileClient({ username, reveal = false }: { username: string; reveal?: boolean }) {
   const {
     ready,
+    accountEnabled,
+    accountLoadFailed,
     getPassport,
     activeUsername,
     addStamp,
@@ -68,7 +70,11 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
           No passport at @{username} yet
         </h1>
         <p className="mt-3 text-[var(--ink-soft)]">
-          This passport isn’t on this device. You can still create your own or explore an example.
+          {accountLoadFailed
+            ? "Your account passport couldn’t be loaded. Reload this page to try again."
+            : accountEnabled
+              ? "Sign in to open your own passport, or explore an example."
+              : "This passport isn’t on this device. You can still create your own or explore an example."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
@@ -88,7 +94,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
     );
   }
 
-  const isOwner = activeUsername === data.profile.username || data.profile.username === "demo";
+  const isOwner = activeUsername === data.profile.username || (!accountEnabled && data.profile.username === "demo");
   const homeCountry = getCountryByCode(data.profile.homeCountryCode);
   const compareTarget = data.profile.username === "maya" ? "demo" : "maya";
 
@@ -373,13 +379,14 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
       {showUpload ? (
         <StampUploadStudio
-          onSave={(stamp) => {
-            const saved = addStamp(data.profile.username, stamp);
+          onSave={async (stamp) => {
+            const saved = await addStamp(data.profile.username, stamp);
             if (!saved) return false;
             setLastSavedStampId(saved.id);
             setTab("stamps");
             return true;
           }}
+          accountEnabled={accountEnabled}
           onClose={() => setShowUpload(false)}
         />
       ) : null}

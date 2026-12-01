@@ -18,8 +18,8 @@ interface FlightsTabProps {
   legs: JourneyLeg[];
   visitedCountries: VisitedCountry[];
   canEdit?: boolean;
-  onAddLegs?: (legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => boolean;
-  onAddVisitedCountries?: (countries: { code: string; year: number }[]) => boolean;
+  onAddLegs?: (legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => boolean | Promise<boolean>;
+  onAddVisitedCountries?: (countries: { code: string; year: number }[]) => boolean | Promise<boolean>;
 }
 
 const SAMPLE_FLIGHTY_CSV = `Date,Airline,Flight,From,To,Canceled,Diverted To,PNR,Aircraft Type Name,Seat,Seat Type,Cabin Class,Flight Flighty ID
@@ -48,6 +48,7 @@ export function FlightsTab({
   const [countryReview, setCountryReview] = useState({ open: false, version: 0 });
   const [countryBanner, setCountryBanner] = useState<string | null>(null);
   const [showAllFlights, setShowAllFlights] = useState(false);
+  const [saving, setSaving] = useState(false);
   const importRequest = useRef(0);
 
   // Manual flight form state
@@ -102,10 +103,13 @@ export function FlightsTab({
     setPreview(parseFlightCsv(SAMPLE_FLIGHTY_CSV, "flighty"));
   };
 
-  const handleConfirmImport = () => {
-    if (!preview || !onAddLegs || (!unique.length && !updateCount)) return;
-    if (!onAddLegs(unique, updates)) {
-      setImportError("Could not save these flights to browser storage.");
+  const handleConfirmImport = async () => {
+    if (saving || !preview || !onAddLegs || (!unique.length && !updateCount)) return;
+    setSaving(true);
+    const saved = await onAddLegs(unique, updates);
+    setSaving(false);
+    if (!saved) {
+      setImportError("Could not save these flights. Please try again.");
       return;
     }
     setImportBanner(
@@ -132,9 +136,9 @@ export function FlightsTab({
     URL.revokeObjectURL(url);
   };
 
-  const handleManualSubmit = (e: React.FormEvent) => {
+  const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onAddLegs) return;
+    if (!onAddLegs || saving) return;
     const orig = origin.trim().toUpperCase();
     const dst = dest.trim().toUpperCase();
     const leg: JourneyLeg = {
@@ -149,7 +153,10 @@ export function FlightsTab({
       departureDate: date,
       source: "manual",
     };
-    if (onAddLegs([leg])) setManualModal(false);
+    setSaving(true);
+    const saved = await onAddLegs([leg]);
+    setSaving(false);
+    if (saved) setManualModal(false);
   };
 
   return (
@@ -231,9 +238,14 @@ export function FlightsTab({
         <LandedCountriesPanel
           key={countryReview.version}
           candidates={landedCountries}
+          saving={saving}
           onDismiss={closeCountryReview}
-          onConfirm={(countries) => {
-            if (!onAddVisitedCountries(countries)) return;
+          onConfirm={async (countries) => {
+            if (saving) return;
+            setSaving(true);
+            const saved = await onAddVisitedCountries(countries);
+            setSaving(false);
+            if (!saved) return;
             setCountryBanner(`Added ${countries.length} visited ${countries.length === 1 ? "country" : "countries"} to your passport.`);
             closeCountryReview();
           }}
@@ -394,7 +406,7 @@ export function FlightsTab({
 
                 <button
                   type="button"
-                  disabled={!unique.length && !updateCount}
+                  disabled={saving || (!unique.length && !updateCount)}
                   onClick={handleConfirmImport}
                   className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
                 >
@@ -513,6 +525,7 @@ export function FlightsTab({
 
             <button
               type="submit"
+              disabled={saving}
               className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2]"
             >
               Add to flight log
@@ -524,8 +537,9 @@ export function FlightsTab({
   );
 }
 
-function LandedCountriesPanel({ candidates, onConfirm, onDismiss }: {
+function LandedCountriesPanel({ candidates, saving, onConfirm, onDismiss }: {
   candidates: ReturnType<typeof getLandedCountries>;
+  saving: boolean;
   onConfirm: (countries: { code: string; year: number }[]) => void;
   onDismiss: () => void;
 }) {
@@ -571,7 +585,7 @@ function LandedCountriesPanel({ candidates, onConfirm, onDismiss }: {
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={!selected.length}
+          disabled={saving || !selected.length}
           onClick={() => onConfirm(selected.map(({ country, visitYear }) => ({ code: country.code, year: visitYear })))}
           className="rounded-full bg-[var(--coral)] px-4 py-2 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
         >
