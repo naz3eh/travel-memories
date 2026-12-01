@@ -24,6 +24,11 @@ toggle.addEventListener('click', () => {
   const time = root.dataset.time === 'day' ? 'night' : 'day';
   setTime(time);
   try { localStorage.setItem('tm-v4-time', time); } catch { /* works without storage */ }
+  // The shared review starts with ?time=day. Keep the URL in sync so reloading
+  // after a manual switch cannot let the stale query override that choice.
+  const url = new URL(location.href);
+  url.searchParams.set('time', time);
+  history.replaceState(null, '', url);
 });
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let queued = false;
