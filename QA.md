@@ -108,6 +108,26 @@ Confirmed issue count: **0 Blockers, 2 Majors, 1 Minor**. The Round 1 seam is no
 ### Round 2 supplementary retest — same pinned candidate
 
 - **Core console/network: 16/16 passed** in Chromium and WebKit at every width and theme. The test followed **Reveal my Traveller Class → View my passport** using the app's own navigation, then signed out and signed back in in a fresh context. It checked the saved home country, but did not open the upload dialog or assert a stamp. The previous cancellations did not reproduce on this path; that does not establish what would happen during upload.
-- **Country round-trip:** The full 16-cell run resumed with the same in-app navigation. It runs separately from the core retest; no country pass total is available until a cell reports its profile, consented leaderboard, and share checks.
+- **Country round-trip:** The retry was stopped on request before WebKit started. Playwright reported `6 failed`, `2 interrupted`, `8 did not run` (exit 130). The six completed Chromium cells verified **1,143/1,176** country/cell combinations end to end. The two interrupted cells did not emit final per-country results; a written PNG is not a pass.
 - **Aborted attempt cleanup (`r2supp`):** The initial dry-run correctly refused a handle mismatch caused by the 24-character onboarding field. With approval, the 20 local manifests were corrected to the deterministic truncated handles without changing the exact emails or full display names. The strict dry-run matched 20 auth users and 20 exact profiles, 58 visited-country rows, 38 stamps, and 0 Storage objects. Strict apply removed the 20 users. The final dry-run matched 0 auth users; a separate read-only check by the 20 inventoried IDs found **0 auth users, 0 app rows and 0 Storage objects**. The manifests remain, and 0 private password files remain for this attempt.
-- **Retry cleanup (`r2s`):** Pending country run completion.
+- **Retry cleanup (`r2s`):** After the workers exited, dry-run matched 1,337 exact auth users from 1,338 manifest emails, with 1,336 profiles, 3,972 visited-country rows, 2,650 stamps, and 0 Storage objects. One account had not onboarded. Apply removed all 1,337; the next dry-run matched 0. A separate read-only query by the inventoried IDs returned `{"auth_users":0,"app_rows":0,"storage_objects":0}`. All 1,338 manifests were retained; 0 private password files remain.
+
+| Browser | Width | Day | Night |
+| --- | ---: | --- | --- |
+| Chromium | 320 | 192/196; JP; share CI, ST, TR | 192/196; JP; share CI, ST, TR |
+| Chromium | 390 | 190/196; JP; share CI, IQ, IR, ST, TR | 190/196; JP; share CI, IE, ST, TR; global leaderboard BH |
+| Chromium | 768 | 191/196; JP; share CI, ST, TR; global leaderboard TD | 188/196; JP, SM; share CI, IE, IQ, IR, ST, TR |
+| Chromium | 1440 | Interrupted; 74/196 PNGs written; share TR | Interrupted; 68/196 PNGs written; share IE, TR |
+| WebKit | 320 | 0/196 attempted | 0/196 attempted |
+| WebKit | 390 | 0/196 attempted | 0/196 attempted |
+| WebKit | 768 | 0/196 attempted | 0/196 attempted |
+| WebKit | 1440 | 0/196 attempted | 0/196 attempted |
+
+Country codes: BH Bahrain, CI Côte d'Ivoire, IE Ireland, IQ Iraq, IR Iran, JP Japan, SM San Marino, ST São Tomé and Príncipe, TD Chad, TR Türkiye. For screenshots, use `qa-results/round2-supplement-country-retest/qa-home-country-round-trip-every-onboarding-option-<browser>-<width>-<theme>/` with:
+
+- **Japan — test fixture failure, not a confirmed product defect.** The six completed cells failed before producing a share card. The fixture asks for a new stamp preview after picking Japan even when onboarding has already added Japan as the home country. See `test-failed-17.png` in the six completed cells; the Day screenshots show “We added your home country” and the Japan search. Do not infer a profile name/flag mismatch.
+- **San Marino — unclassified assertion timeout.** Chromium 768 Night recorded a visibility timeout with no attached named check; see `test-failed-84.png`. The first error line does not distinguish the signup/onboarding steps, so this is not a confirmed country-display defect.
+- **Share percentile — OCR assertions failed; no confirmed product defect from these assertions alone.** See `country-<code>-share.png` and `country-<code>-share-ocr.png` in each listed cell. Re-reading the completed-cell evidence found accents lost for CI/ST/TR, and capital `I` confused with lower-case `l` for IR/IQ/IE; the line was present. The 1440 entries are explicit failure attachments, not complete results.
+- **Global leaderboard — potential Major, not yet reproduced.** The expected row/name/flag did not pass the visibility assertion for Bahrain (390 Night, `country-BH-leaderboard.png`) and Chad (768 Day, `country-TD-leaderboard.png`). The test had already observed both QA users in the consented leaderboard API. The separate home-country tab assertion did not report a failure for either. Retest whether the global lookup timed out or actually omitted/mislabeled the row before treating this as a confirmed product Major.
+
+Raw Playwright report: `scripts/qa-results/round2-supplement-country-retest.json`. These results do not clear the gate or change the **0 confirmed Blockers, 2 confirmed Majors, 1 Minor** tally.
