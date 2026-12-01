@@ -13,7 +13,7 @@ const snake = (value: unknown): unknown => {
 };
 const row = (username: string) => ({
   ...DEMO_PROFILES.demo,
-  profile: { ...DEMO_PROFILES.demo.profile, username, isDemo: false },
+  profile: { ...DEMO_PROFILES.demo.profile, username, isDemo: false, leaderboardConsentVersion: 1 },
 });
 // RPC container names are camelCase while its database rows use snake_case.
 const payload = (data: ReturnType<typeof row>) => Object.fromEntries(Object.entries(data).map(([key, value]) => [key, snake(value)]));
@@ -46,7 +46,8 @@ describe("anonymous public leaderboard reader", () => {
     const privateRow = row("private_person"); privateRow.profile.visibility = "private";
     const unlistedRow = row("unlisted_person"); unlistedRow.profile.visibility = "unlisted";
     const optedOutRow = row("opted_out"); optedOutRow.profile.leaderboardOptIn = false;
-    rpc.mockResolvedValue({ data: [row("public_person"), privateRow, unlistedRow, optedOutRow].map(payload), error: null });
+    const legacyRow = row("legacy"); legacyRow.profile.leaderboardConsentVersion = 0;
+    rpc.mockResolvedValue({ data: [row("public_person"), privateRow, unlistedRow, optedOutRow, legacyRow].map(payload), error: null });
     const { publicLeaderboardEntries } = await import("../public-leaderboard");
     expect((await publicLeaderboardEntries()).map(entry => entry.username)).toEqual(["public_person"]);
   });

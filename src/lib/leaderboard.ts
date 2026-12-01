@@ -59,13 +59,14 @@ export function rankLeaderboard(
 ): (LeaderboardEntry & { score: number })[] {
   const combined = new Map(entries.map(entry => [entry.username, entry]));
   for (const data of Object.values(profiles)) {
-    if (!data.profile.isDemo && data.profile.visibility === "public" && data.profile.leaderboardOptIn) {
+    if (!data.profile.isDemo && data.profile.visibility === "public" && data.profile.leaderboardOptIn && data.profile.leaderboardConsentVersion === 1) {
       combined.set(data.profile.username, passportLeaderboardEntry(data));
     }
   }
   return [...combined.values()]
     .filter((entry) => !profiles[entry.username] || (
-      profiles[entry.username].profile.visibility === "public" && profiles[entry.username].profile.leaderboardOptIn
+      profiles[entry.username].profile.visibility === "public" && profiles[entry.username].profile.leaderboardOptIn &&
+      (profiles[entry.username].profile.isDemo || profiles[entry.username].profile.leaderboardConsentVersion === 1)
     ))
     .map((entry) => {
       const data = profiles[entry.username];

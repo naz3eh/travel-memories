@@ -338,7 +338,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         visibility: patch.visibility ?? base?.profile.visibility ?? (userId ? "private" : "public"),
         countTerritories: patch.countTerritories ?? base?.profile.countTerritories ?? false,
         hideExactDates: patch.hideExactDates ?? base?.profile.hideExactDates ?? false,
-        leaderboardOptIn: patch.leaderboardOptIn ?? base?.profile.leaderboardOptIn ?? true,
+        leaderboardOptIn: patch.leaderboardOptIn ?? base?.profile.leaderboardOptIn ?? false,
+        leaderboardConsentVersion: patch.leaderboardConsentVersion ?? base?.profile.leaderboardConsentVersion,
         preferredAlbumView: patch.preferredAlbumView ?? base?.profile.preferredAlbumView ?? "passport",
         themeMode: patch.themeMode ?? base?.profile.themeMode ?? themeMode,
       };

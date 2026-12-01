@@ -19,7 +19,7 @@ function columns<T>(fields: readonly (keyof T & string)[]) {
 
 const profiles = columns<Profile>([
   "id", "username", "displayName", "homeCountryCode", "bio", "coverColor", "visibility", "countTerritories",
-  "hideExactDates", "leaderboardOptIn", "preferredAlbumView", "themeMode",
+  "hideExactDates", "leaderboardOptIn", "leaderboardConsentVersion", "preferredAlbumView", "themeMode",
 ]);
 const countries = columns<VisitedCountry>(["countryCode", "visitYear", "status", "isHidden"]);
 const stamps = columns<Stamp>([

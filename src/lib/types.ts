@@ -59,6 +59,7 @@ export interface Profile {
   countTerritories: boolean;
   hideExactDates: boolean;
   leaderboardOptIn: boolean;
+  leaderboardConsentVersion?: number;
   preferredAlbumView: AlbumViewMode;
   themeMode: ThemeMode;
   isDemo?: boolean;

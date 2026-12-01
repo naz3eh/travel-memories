@@ -257,6 +257,16 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               />
               Count territories (HK, PR, etc.)
             </label>
+            <label className="flex items-center gap-2 text-xs text-[var(--ink)]">
+              <input type="checkbox"
+                checked={data.profile.leaderboardOptIn && (Boolean(data.profile.isDemo) || data.profile.leaderboardConsentVersion === 1)}
+                onChange={event => updateProfileSettings(data.profile.username, {
+                  leaderboardOptIn: event.target.checked,
+                  leaderboardConsentVersion: event.target.checked ? 1 : undefined,
+                })}
+                className="accent-[var(--coral)]" />
+              Join public leaderboards (only while public)
+            </label>
           </div>
         ) : null}
 

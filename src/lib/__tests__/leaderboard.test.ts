@@ -29,7 +29,7 @@ describe("rankLeaderboard", () => {
 
   it.each(COUNTRIES)("keeps a real user's selected home country, flag and live score: $code", country => {
     const data = { ...DEMO_PROFILES.demo, profile: {
-      ...DEMO_PROFILES.demo.profile, isDemo: false, username: "qa_person", displayName: "QA Person", homeCountryCode: country.code,
+      ...DEMO_PROFILES.demo.profile, isDemo: false, leaderboardConsentVersion: 1, username: "qa_person", displayName: "QA Person", homeCountryCode: country.code,
     } };
     const entry = rankLeaderboard([], { qa_person: data }, "all", "qa_person")[0];
     expect(entry).toMatchObject({ username: "qa_person", displayName: "QA Person", homeCountryCode: country.code,
@@ -47,6 +47,13 @@ describe("rankLeaderboard", () => {
     const visible = { ...DEMO_PROFILES.demo, visitedCountries: [], stamps: [], memories: [], legs: [], landBorders: [] };
     const hidden = { ...visible, visitedCountries: [{ countryCode: "JP", status: "visited" as const, isHidden: true }] };
     expect(passportLeaderboardEntry(hidden)).toEqual(passportLeaderboardEntry(visible));
+  });
+
+  it("does not treat the legacy default-true flag as consent", () => {
+    const data = { ...DEMO_PROFILES.demo, profile: { ...DEMO_PROFILES.demo.profile, isDemo: false, username: "legacy", leaderboardOptIn: true } };
+    expect(rankLeaderboard([], { legacy: data }, "all")).toEqual([]);
+    const confirmed = { ...data, profile: { ...data.profile, leaderboardConsentVersion: 1 } };
+    expect(rankLeaderboard([], { legacy: confirmed }, "all")).toHaveLength(1);
   });
 
   it("uses a user's current metadata instead of stale backend country and name", () => {
