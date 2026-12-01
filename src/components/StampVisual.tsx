@@ -58,19 +58,18 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false, appear
           alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} ${direction} stamp`}
           className="h-full w-full object-contain"
         />
-        {stamp.kind === "real" ? (
-          stamp.inkVerified ? <span className="absolute right-2 top-2 text-[var(--ink)]" role="img" aria-label="Verified real ink" title="Verified real ink"><Check size={15} aria-hidden="true" /></span>
-            : <span className="font-mono-code absolute right-2 top-2 text-[9px] text-[var(--ink-soft)]">Real ink</span>
-        ) : (
+        {stamp.kind === "generated" ? (
           <span className="font-mono-code absolute right-1.5 top-1.5 rounded-full bg-[var(--paper-warm)] px-1.5 py-0.5 text-[9px] uppercase tracking-[0.08em] text-[var(--ink-soft)] border border-[var(--line)]">
             Illustrated
           </span>
-        )}
+        ) : null}
       </div>
       <div className="text-center">
-        <p className="text-sm font-semibold text-[var(--ink)]">
+        <p className="inline-flex items-center justify-center gap-1 text-sm font-semibold text-[var(--ink)]">
           {country ? `${country.flag} ${country.name}` : stamp.countryCode}
+          {stamp.kind === "real" && stamp.inkVerified ? <span role="img" aria-label="Verified real ink" title="Verified real ink"><Check size={14} aria-hidden="true" /></span> : null}
         </p>
+        {stamp.kind === "real" && !stamp.inkVerified ? <p className="font-mono-code text-[9px] text-[var(--ink-soft)]">Real ink</p> : null}
         <p className="font-mono-code text-[11px] uppercase tracking-[0.08em] text-[var(--ink-soft)]">
           {stamp.portOfEntry ? `${stamp.portOfEntry} · ` : ""}
           {hideExactDates
