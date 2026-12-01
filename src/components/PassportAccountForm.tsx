@@ -4,8 +4,6 @@ import React, { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
-const CONFIRMATION_URL = "https://travel-memories-green.vercel.app/auth/callback";
-
 export function PassportAccountForm() {
   const [mode, setMode] = useState<"signup" | "signin">("signup");
   const [email, setEmail] = useState("");
@@ -35,7 +33,7 @@ export function PassportAccountForm() {
       if (mode === "signup") {
         const { data, error: authError } = await client.auth.signUp({
           ...credentials,
-          options: { emailRedirectTo: CONFIRMATION_URL },
+          options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
         });
         if (authError) throw authError;
         if (!data.session) {
