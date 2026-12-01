@@ -67,7 +67,10 @@ export function PassportBooklet({
     if (page < 0) return;
     setViewMode("passport");
     setTurn({ cursor: page + 1, direction: 0 });
-    bookletRef.current?.scrollIntoView({ block: "start" });
+    // Select the saved page without scrolling a restored header opener offscreen.
+    if (bookletRef.current?.contains(document.activeElement)) {
+      bookletRef.current.scrollIntoView({ block: "start" });
+    }
     onStampFocused?.();
   }, [focusStampId, onStampFocused, pages]);
 
@@ -124,7 +127,7 @@ export function PassportBooklet({
           <button
             type="button"
             onClick={(event) => onOpenUpload(event.currentTarget)}
-            className={`${focusRing} inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)]`}
+            className={`${focusRing} inline-flex scroll-my-24 items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)]`}
           >
             <Plus className="h-3.5 w-3.5" /> Upload real stamp
           </button>

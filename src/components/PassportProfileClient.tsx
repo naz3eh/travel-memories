@@ -183,7 +183,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               <button
                 type="button"
                 onClick={(event) => openUpload(event.currentTarget)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+                className="inline-flex scroll-my-24 items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
               >
                 <Upload className="h-3.5 w-3.5" /> Upload real stamp
               </button>

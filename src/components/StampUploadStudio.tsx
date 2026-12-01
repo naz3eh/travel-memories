@@ -258,7 +258,17 @@ export function StampUploadStudio({
     closeRef.current?.focus();
     return () => {
       dialog?.close();
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+        opener.scrollIntoView({ block: "nearest", behavior: "instant" });
+        // Saving also changes the booklet page. Reveal the restored opener
+        // after that layout settles, but never move someone who already tabbed on.
+        requestAnimationFrame(() => {
+          if (opener.isConnected && document.activeElement === opener) {
+            opener.scrollIntoView({ block: "nearest", behavior: "instant" });
+          }
+        });
+      }
     };
   }, []);
 
