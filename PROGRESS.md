@@ -1,8 +1,10 @@
-## V4 — golden-hour mood frames (design approval pending)
+## V4 — direction approved, craft refinements
 
 The isolated `design/reviews/v4` review explores a paper-sky hero, original painted Natural Earth atlas, tactile passport showcase and current-live-site before/after in day/night, with desktop/mobile frames. Existing header branding/navigation, real ink and class/score semantics are kept. Teardown, source licences, original texture recipe and tradeoffs are in `DESIGN.md`, `ASSETS.md` and the V4 decisions file. No paid requests; total asset spend remains $0. V1–V3 and production `src/` are untouched.
 
-The atlas is intentionally a static material/fallback study, not the production three.js implementation. Figma stays on free Starter with no existing page edited. **Wait for Nazeeh’s mood-frame approval before production UI implementation; a later working-preview approval is separately required before shipping.** Production Lighthouse ≥90, a full two-theme AA audit and device/browser performance checks belong to that later preview, not this mood-frame handoff.
+Nazeeh approved the direction and requested refinements before building. The updated frames add clearly visible non-grid paper relief, three-tone torn clouds, embossed/desaturated globe land and moonlit pin glow, consistent labelled theme pills, frosted apricot/navy profile cards below the landmass, a flat route sheet instead of a second globe, demo-backed stats, a pinned Marrakesh postmark and no handwriting below 400px. The technical material note is removed from the page. Send updated desktop/mobile day/night hero and route-section screenshots first, then proceed to the preview build if they look right. **Production still requires a separate explicit OK.**
+
+The atlas remains a static material/fallback study, not production three.js. Figma stays on free Starter with no existing page edited. Lighthouse ≥90 mobile, a full two-theme AA audit and product/device regression checks belong to the later working preview, not this mood-frame handoff. All generation spend remains $0.
 
 ## Phase 2 — MVP engineering
 

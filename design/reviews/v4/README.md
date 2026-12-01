@@ -1,6 +1,6 @@
 # V4 — a passport in golden-hour light
 
-Isolated mood review, **not a production implementation**. V1–V3 and `src/` are unchanged. The production restyle must wait for Nazeeh’s mood-frame approval; deployment must separately wait for his approval of the eventual working preview.
+Isolated mood review, **not a production implementation**. V1–V3 and `src/` are unchanged. Nazeeh approved the V4 direction on 1 December and requested the craft refinements now shown here; updated screenshots precede the preview build. Deployment must separately wait for his approval of the eventual working preview.
 
 ## Open the review
 
@@ -12,7 +12,8 @@ The server resolves existing fonts, sample ink, photo and stamp assets from the 
 
 - Hero: current typography and memories/stamps message, softer paper sky, original cut-paper layers, painted atlas, coral CTA.
 - Feature: original passport journal spread with existing real ink samples and memory photo; soft paper and frosted sheet, no heavy outlines.
-- Globe: public-domain Natural Earth outlines, muted atlas colours, crinkle material, one lighting system, visible destination dots with three connected routes.
+- Globe: public-domain Natural Earth outlines, desaturated embossed pigment, warm day light versus dimmer cool moonlight and pin glow. Existing visible route endpoints are unchanged. No duplicate globe: the later section is a torn-edge flat route sheet.
+- Craft: seamless 1024px relief (no grid), three stacked torn-cloud tones with padded shadows, labelled icon pills in both themes, frosted apricot/navy tag tucked lower-left, handwriting hidden below 400px. Stats use Sam’s seeded demo; Marrakesh postmark matches a pin.
 - Before/after: screenshots of the actual current live homepage beside this proposed day/night direction. Source captured on 1 December 2026; not V3 passed off as the current site.
 
 The SVG globe is intentionally the static fallback/material study. It does not demonstrate three.js lighting, camera rotation or physical normal mapping. Those are build-stage work after approval. The slowly floating composition and drifting clouds communicate the motion direction; reduced motion disables both and scroll parallax. The night globe emits a soft halo but never becomes a bright game globe.

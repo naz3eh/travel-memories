@@ -35,12 +35,16 @@ if(process.argv.includes('--before')){
   for(const time of ['day','night']){
     await page.setViewportSize({width:1440,height:1000});
     await ready(base+'?time='+time);
+    await page.locator('.world').screenshot({path:root+`exports/v4-${time}-desktop-hero.png`});
     await page.locator('.feature').screenshot({path:root+`exports/v4-${time}-feature.png`});
-    await page.locator('.atlas').screenshot({path:root+`exports/v4-${time}-globe.png`});
+    await page.locator('.atlas').screenshot({path:root+`exports/v4-${time}-desktop-atlas.png`});
     await page.locator('.comparison').screenshot({path:root+`exports/v4-${time}-comparison.png`});
     await page.screenshot({path:root+`exports/v4-${time}-full-desktop.png`,fullPage:true});
     await page.setViewportSize({width:390,height:844});
     await ready(base+'?time='+time);
+    await page.locator('.world').screenshot({path:root+`exports/v4-${time}-mobile-hero.png`});
+    await page.locator('.feature').screenshot({path:root+`exports/v4-${time}-mobile-feature.png`});
+    await page.locator('.atlas').screenshot({path:root+`exports/v4-${time}-mobile-atlas.png`});
     await page.screenshot({path:root+`exports/v4-${time}-mobile.png`,fullPage:true});
   }
   console.log('Desktop/mobile day/night design frames exported.');

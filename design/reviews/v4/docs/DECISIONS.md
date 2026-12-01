@@ -9,6 +9,7 @@
 7. **Scope limit.** This round is hero + passport feature + atlas in two themes, with responsive layouts and before/after. Upload, class reveal, compare and share cards are subsequent section-by-section work after design approval. No rewritten production components or production theme state.
 8. **Two approvals.** Approval of these frames unlocks a preview implementation only. Shipping that implementation needs a second explicit OK after desktop/mobile before/after, both themes, Lighthouse ≥90 mobile, WCAG AA verification and reduced-motion checks.
 9. **Free review.** Use the authorized browser preview rather than a public deployment or a paid Figma upgrade. Figma stays untouched because the free Starter edit limit was already confirmed. No native editable Figma layer claim.
+10. **Approved refinement choices.** Replace the second globe with a flat Lisbon–Marrakesh–Istanbul–Mumbai route sheet. Use Sam’s actual seeded-demo country/stamp/continent counts rather than inventing a distance. Keep the full four-link navigation and a labelled icon pill in both themes; hide the handwritten annotation under 400px. Retain technical scope notes in these docs, not the product-facing atlas section.
 
 ## After approval: globe implementation recipe
 

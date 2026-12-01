@@ -2,7 +2,7 @@
 
 ## V4 refresh
 
-**Design gate, 1 December 2026:** the separate [V4 mood review](design/reviews/v4/README.md) proposes a golden-hour restyle, not a rebuild. It contains the landing hero, one passport showcase, a close-up painted atlas and actual-current-site before/after, in day and night with mobile layouts. No production code or V1–V3 review page is changed. Nazeeh must approve these frames before implementation and approve the later working preview before production deployment. Free Starter Figma limits remain: use the authorized review preview and screenshots, do not alter the existing Figma file or request an upgrade.
+**Direction approved, 1 December 2026:** Nazeeh approved V4’s pastel sky, painted globe, night theme and shorter copy, with craft refinements before building. The separate [V4 mood review](design/reviews/v4/README.md) now has visible grid-free crinkle, three-tone torn clouds, embossed day/moonlit night globe, matching icon-and-label controls, a lower-left theme-matched profile card, and a flat route sheet instead of a repeated globe. Stats match Sam’s seeded demo (26 countries, 18 countries stamped, 5 continents); the postmark is Marrakesh, a visible pin. The handwritten note is hidden below 400px. Send the revised desktop/mobile day/night frames before proceeding to the preview build; production still requires Nazeeh’s later explicit OK. No production code or V1–V3 review page is changed. Free Starter Figma limits remain: do not alter the existing Figma file or request an upgrade.
 
 ### Golden Hour visual teardown
 
@@ -11,7 +11,7 @@ Primary references: [App Store screenshots — Golden Hour: Catch the Light, Luk
 | Element | Observed in the reference | Travel Memories interpretation |
 |---|---|---|
 | Palette | Blue-teal sky through dusty lavender and apricot; deep blue type | Airy paper sky, existing cream/apricot/coral/navy roots; teal confined to atlas ocean |
-| Texture | Irregular paper creases visible across sky and globe | Original small 380px tiled crinkle WebP, repeated at low opacity; no full-screen photo |
+| Texture | Irregular paper creases visible across sky and globe | Original seamless 1024px relief tile, about 39KB, visible in day/night without a grid; no full-screen photo |
 | Type | Compact, confident serif statements above product screenshots | Keep Fraunces + Plex Mono + Manrope; one headline and one support sentence per section |
 | Layering | Soft cut-paper horizons and clouds; globe depth; translucent round sheets | New original cloud/hill geometry, a paper atlas, frosted keepsake tag and a tactile open passport |
 | Product staging | A single large product moment, rather than a grid of explanations | Passport spread as hero feature, actual approved ink/photo assets, no invented app-device chrome |

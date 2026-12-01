@@ -14,6 +14,8 @@ function setTime(time) {
   document.querySelector('#time-label').textContent = night ? 'Night' : 'Day';
   document.querySelector('.sun-icon').textContent = night ? '☾' : '☼';
   document.querySelectorAll('.painted-globe').forEach(img => { img.src = `assets/globe-${time}.svg`; });
+  document.querySelectorAll('.paper-cloud').forEach(img => { img.src = `assets/cloud-${time}.svg`; });
+  document.querySelectorAll('.painted-atlas').forEach(img => { img.src = `assets/atlas-${time}.svg`; });
   document.querySelectorAll('.theme-name').forEach(el => { el.textContent = time.toUpperCase(); });
   document.querySelector('#after-image').src = `assets/after-${time}.webp`;
   document.querySelector('#after-image').alt = `After: V4 ${time} mood with paper sky and painted globe`;
