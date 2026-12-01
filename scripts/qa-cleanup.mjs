@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { readdir, readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
-import { accountLabel, projectRef, scope } from "./qa-accounts.mjs";
+import { accountLabel, passwordPath, projectRef, scope } from "./qa-accounts.mjs";
 
 const url = `https://${projectRef}.supabase.co`;
 const buckets = new Set(["stamps-redacted", "memories-photos"]);
@@ -44,11 +45,13 @@ function query(sql, manifest, readOnly = true) {
     "-XqAtw", "-h", "aws-1-ap-southeast-2.pooler.supabase.com", "-p", "5432",
     "-d", "postgres", "-U", `postgres.${projectRef}`, "-v", "ON_ERROR_STOP=1",
   ], {
-    input: `\\set manifest ${Buffer.from(JSON.stringify(manifest)).toString("base64")}\n${sql}`,
+    input: `\\set manifest ${Buffer.from(JSON.stringify(manifest)).toString("base64")}\n`
+      + `begin ${readOnly ? "read only" : "read write"};\nset local statement_timeout = '30s';\n${sql}\ncommit;\n`,
     encoding: "utf8", maxBuffer: 32 * 1024 * 1024,
     env: { PATH: process.env.PATH, PGPASSWORD: process.env.SUPABASE_DB_PASSWORD,
-      PGSSLMODE: "verify-full", PGSSLROOTCERT: "/etc/ssl/certs/ca-certificates.crt",
-      PGCONNECT_TIMEOUT: "10", PGOPTIONS: `-c statement_timeout=30000 -c default_transaction_read_only=${readOnly ? "on" : "off"}` },
+      PGSSLMODE: "verify-full",
+      PGSSLROOTCERT: process.env.SUPABASE_DB_CA_FILE || "/etc/ssl/certs/ca-certificates.crt",
+      PGCONNECT_TIMEOUT: "10" },
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(result.stderr.trim() || `psql exited with status ${result.status}`);
@@ -86,7 +89,6 @@ const inventory = `
 `;
 
 const deleteUsers = `
-  begin;
   with targets as (
     select u.id from auth.users u
     join jsonb_to_recordset(${manifestJSON}) as m(id uuid, email text, handle text, "displayName" text)
@@ -102,8 +104,36 @@ const deleteUsers = `
     returning u.id
   )
   select coalesce(jsonb_agg(id), '[]'::jsonb) from removed;
-  commit;
 `;
+
+async function readPassword(path) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || (stat.mode & 0o077) !== 0 || stat.uid !== process.getuid()) {
+      throw new Error("QA password file must be private and owned by the current user.");
+    }
+    const password = await file.readFile("utf8");
+    if (!/^[0-9a-f]{36}$/.test(password)) throw new Error("Invalid QA password file.");
+    return password;
+  } finally {
+    await file.close();
+  }
+}
+
+export async function removeOwnedObjects(client, row, password) {
+  const { data, error } = await client.auth.signInWithPassword({ email: row.email, password });
+  if (error || !data.session || data.user?.id !== row.id || data.user.email !== row.email) {
+    throw new Error("Could not authenticate as the exact QA storage owner; refusing cleanup.");
+  }
+  for (const bucket of buckets) {
+    const names = row.objects.filter((item) => item.bucket === bucket).map(({ name }) => name);
+    for (let i = 0; i < names.length; i += 100) {
+      const { error: removalError } = await client.storage.from(bucket).remove(names.slice(i, i + 100));
+      if (removalError) throw new Error(`Owner Storage API removal failed for ${bucket} (status: ${removalError.statusCode ?? "unknown"}).`);
+    }
+  }
+}
 
 async function cleanup(args) {
   if (args.length > 1 || (args.length && !["--dry-run", "--apply"].includes(args[0]))) {
@@ -122,24 +152,27 @@ async function cleanup(args) {
   validateTargets(rows, labels);
   console.log(`QA round ${round.round}: ${labels.length} recorded email(s), ${rows.length} matching auth user(s).`);
   for (const row of rows) console.log(JSON.stringify(row));
-  if (args[0] !== "--apply" || !rows.length) return;
+  if (args[0] !== "--apply") return;
 
-  if (rows.some(({ objects }) => objects.length)) {
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
-    if (!key) throw new Error("A Supabase service-role or secret key is required to remove physical files through Storage API. No users or rows deleted.");
-    const { storage } = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
-    for (const bucket of buckets) {
-      const names = rows.flatMap(({ objects }) => objects.filter((item) => item.bucket === bucket).map(({ name }) => name));
-      for (let i = 0; i < names.length; i += 100) {
-        const { error } = await storage.from(bucket).remove(names.slice(i, i + 100));
-        if (error) throw new Error(`Storage API removal failed for ${bucket} (status: ${error.statusCode ?? "unknown"}).`);
-      }
+  const byEmail = new Map(labels.map((label) => [label.email, label]));
+  const owners = rows.filter(({ objects }) => objects.length);
+  if (owners.length) {
+    const key = process.env.SUPABASE_ANON_KEY;
+    if (!key || !process.env.SUPABASE_URL || new URL(process.env.SUPABASE_URL).origin !== url) {
+      throw new Error("Provide SUPABASE_ANON_KEY and use the approved Supabase URL for Storage owner sessions.");
+    }
+    const passwords = await Promise.all(owners.map((row) => readPassword(passwordPath(round, byEmail.get(row.email)))));
+    for (const [index, row] of owners.entries()) {
+      const client = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+      await removeOwnedObjects(client, row, passwords[index]);
     }
   }
-  const byEmail = new Map(labels.map((label) => [label.email, label]));
-  const removed = query(deleteUsers, rows.map(({ id, email }) => ({ id, ...byEmail.get(email) })), false);
+  const removed = rows.length
+    ? query(deleteUsers, rows.map(({ id, email }) => ({ id, ...byEmail.get(email) })), false)
+    : [];
   const remaining = query(inventory, labels);
   if (removed.length !== rows.length || remaining.length) throw new Error("Cleanup incomplete; rerun dry-run and investigate before releasing.");
+  await Promise.all(labels.map((label) => rm(passwordPath(round, label), { force: true })));
   console.log(`Removed ${removed.length} QA auth user(s) and their cascading rows; no recorded users remain.`);
 }
 

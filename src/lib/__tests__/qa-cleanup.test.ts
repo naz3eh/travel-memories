@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { accountLabel, scope } from "../../../scripts/qa-accounts.mjs";
-import { recordedLabel, validateTargets } from "../../../scripts/qa-cleanup.mjs";
+import { recordedLabel, removeOwnedObjects, validateTargets } from "../../../scripts/qa-cleanup.mjs";
 
 const round = scope({ QA_ROUND: "r2", QA_EMAIL_DOMAIN: "testing.example" });
 const nonce = "0123456789abcdef";
@@ -39,5 +39,30 @@ describe("live QA cleanup scope", () => {
 
   it("refuses a QA journey that would change another profile's leg", () => {
     expect(() => validateTargets([{ ...target, foreignJourneyLegs: true }], [label])).toThrow("Another profile");
+  });
+});
+
+describe("QA owner storage cleanup", () => {
+  function storageClient(accountId: string) {
+    const remove = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn().mockReturnValue({ remove });
+    const signInWithPassword = vi.fn().mockResolvedValue({
+      error: null, data: { session: {}, user: { id: accountId, email: label.email } },
+    });
+    return { auth: { signInWithPassword }, storage: { from }, remove };
+  }
+
+  it("signs in as the inventoried account and removes only its inventoried objects", async () => {
+    const client = storageClient(id);
+    await removeOwnedObjects(client, target, "qa-test-password");
+    expect(client.auth.signInWithPassword).toHaveBeenCalledWith({ email: label.email, password: "qa-test-password" });
+    expect(client.storage.from).toHaveBeenCalledExactlyOnceWith("stamps-redacted");
+    expect(client.remove).toHaveBeenCalledExactlyOnceWith([object.name]);
+  });
+
+  it("cannot remove anything when the authenticated account ID differs", async () => {
+    const client = storageClient("other-account");
+    await expect(removeOwnedObjects(client, target, "qa-test-password")).rejects.toThrow("exact QA storage owner");
+    expect(client.storage.from).not.toHaveBeenCalled();
   });
 });
