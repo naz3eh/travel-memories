@@ -135,13 +135,13 @@ export function TravelGlobe({
     // Original painted texture from public-domain Natural Earth coastlines.
     const sphereGeo = new THREE.SphereGeometry(1, 64, 44);
     const textureLoader = new THREE.TextureLoader();
-    const texturePath = `/assets/v4/world-${themeMode}.webp`;
+    const texturePath = `/assets/v4/cache-v1/world-${themeMode}.webp`;
     const earthTex = textureLoader.load(texturePath, () => {
       needsRender = true;
     });
     earthTex.colorSpace = THREE.SRGBColorSpace;
     earthTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    const paperBump = textureLoader.load("/assets/v4/crinkle.webp", () => { needsRender = true; });
+    const paperBump = textureLoader.load("/assets/v4/cache-v1/crinkle.webp", () => { needsRender = true; });
     paperBump.wrapS = paperBump.wrapT = THREE.RepeatWrapping;
     paperBump.repeat.set(3, 1.5);
     const sphereMat = new THREE.MeshStandardMaterial({
@@ -424,7 +424,7 @@ export function TravelGlobe({
         {fallback ? (
           <div className="flex h-full items-center justify-center">
             <img
-              src={`/assets/v4/globe-${variant === "hero" ? "" : "base-"}${themeMode}.webp`}
+              src={`/assets/v4/cache-v1/globe-${variant === "hero" ? "" : "base-"}${themeMode}.webp`}
               alt={variant === "hero" ? "Painted atlas globe with Lisbon, Marrakesh, Istanbul and Mumbai marked" : "Painted atlas globe; your countries are listed below"}
               className="h-full w-full object-contain"
             />

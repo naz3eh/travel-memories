@@ -128,7 +128,9 @@ export async function GET(request: Request) {
   let cohort: Awaited<ReturnType<typeof publicLeaderboardEntries>> = [];
   if (!isDemo && visitedCount > 0) {
     try { cohort = await publicLeaderboardEntries(); }
-    catch { return new Response("Public rankings are unavailable. Please try again.", { status: 503 }); }
+    catch { return new Response("Public rankings are unavailable. Please try again.", {
+      status: 503, headers: { "Cache-Control": "no-store" },
+    }); }
   }
   const home = getCountryByCode(searchParams.get("home") ?? (
     isDemo ? passport.profile.homeCountryCode : cohort.find(entry => entry.username === rawUser)?.homeCountryCode ?? ""
@@ -499,7 +501,12 @@ export async function GET(request: Request) {
     {
       width,
       height,
-      headers: isDemo ? undefined : { "cache-control": "no-store" },
+      // Share URLs contain a snapshot of the name, home country, score and theme.
+      // Cache that PNG at the browser/CDN, instead of rendering it on every fetch.
+      headers: {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=31536000, immutable",
+      },
       fonts: [
         { name: "FrauncesItalic", data: assets.frauncesItalic, style: "italic", weight: 500 },
         { name: "FrauncesBold", data: assets.frauncesBold, style: "normal", weight: 700 },

@@ -7,8 +7,8 @@ import { prefersStaticGlobe } from "@/lib/globe-preferences";
 
 function GlobePoster() {
   return <div className="journal-globe-poster">
-    <img className="theme-day" src="/assets/v4/globe-day.webp" width="680" height="680" alt="Painted globe joining Lisbon, Marrakesh, Istanbul and Mumbai" fetchPriority="high" />
-    <img className="theme-night" src="/assets/v4/globe-night.webp" width="680" height="680" alt="Moonlit painted globe joining Lisbon, Marrakesh, Istanbul and Mumbai" fetchPriority="high" />
+    <img className="theme-day" src="/assets/v4/cache-v1/globe-day.webp" width="680" height="680" alt="Painted globe joining Lisbon, Marrakesh, Istanbul and Mumbai" fetchPriority="high" />
+    <img className="theme-night" src="/assets/v4/cache-v1/globe-night.webp" width="680" height="680" alt="Moonlit painted globe joining Lisbon, Marrakesh, Istanbul and Mumbai" fetchPriority="high" />
   </div>;
 }
 const Globe = dynamic(() => import("./TravelGlobe").then(module => module.TravelGlobe), { ssr: false, loading: GlobePoster });

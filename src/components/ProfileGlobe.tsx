@@ -8,12 +8,12 @@ import type { JourneyLeg, VisitedCountry } from "@/lib/types";
 
 function GlobePoster() {
   return <section aria-label="Travel globe" className="travel-globe">
-    <link rel="preload" as="image" href="/assets/v4/globe-base-day.webp" fetchPriority="high" />
-    <link rel="preload" as="image" href="/assets/v4/globe-base-night.webp" fetchPriority="high" />
+    <link rel="preload" as="image" href="/assets/v4/cache-v1/globe-base-day.webp" fetchPriority="high" />
+    <link rel="preload" as="image" href="/assets/v4/cache-v1/globe-base-night.webp" fetchPriority="high" />
     <div className="h-[380px]">
-      <img src="/assets/v4/globe-base-day.webp" width="680" height="680" fetchPriority="high"
+      <img src="/assets/v4/cache-v1/globe-base-day.webp" width="680" height="680" fetchPriority="high"
         alt="Painted atlas globe; your countries are listed below" className="theme-day h-full w-full object-contain" />
-      <img src="/assets/v4/globe-base-night.webp" width="680" height="680" fetchPriority="high"
+      <img src="/assets/v4/cache-v1/globe-base-night.webp" width="680" height="680" fetchPriority="high"
         alt="Moonlit atlas globe; your countries are listed below" className="theme-night h-full w-full object-contain" />
     </div>
   </section>;

@@ -103,7 +103,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-body::after { content:""; pointer-events:none; position:fixed; inset:0; z-index:60; background:url('/assets/v4/crinkle.webp') repeat; background-size:900px; mix-blend-mode:soft-light; opacity:.52; }
+body::after { content:""; pointer-events:none; position:fixed; inset:0; z-index:60; background:url('/assets/v4/cache-v1/crinkle.webp') repeat; background-size:900px; mix-blend-mode:soft-light; opacity:.52; }
 [data-theme="night"] body::after { opacity:.37; }
 .site-header { background:color-mix(in srgb,var(--paper) 92%,transparent); }
 .site-header .wordmark { white-space:nowrap; flex-shrink:0; }
@@ -129,7 +129,7 @@ button, a, input, select { -webkit-tap-highlight-color:transparent; }
 .rounded-3xl.border { box-shadow:0 14px 38px #283a4b0b; }
 [data-theme="night"] .text-\[var\(--coral\)\] { color:#f6ba9c; }
 .paper-cutout { filter:drop-shadow(2px 5px 3px #14263820); }
-.paper-cover { background-image:url('/assets/v4/crinkle.webp'); background-blend-mode:soft-light; background-size:500px; }
+.paper-cover { background-image:url('/assets/v4/cache-v1/crinkle.webp'); background-blend-mode:soft-light; background-size:500px; }
 
 /* A physical leaf of paper in either light, not a grid of photo cards. */
 .passport-visa-page {

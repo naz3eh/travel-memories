@@ -6,6 +6,8 @@ import { LandingClassReveal } from "@/components/LandingClassReveal";
 import { DEMO_SAM_DATA, DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
 
+export const dynamic = "force-static";
+
 export default function HomePage() {
   const sam = calculateTravellerScore(DEMO_SAM_DATA);
   const maya = calculateTravellerScore(DEMO_MAYA_DATA);
@@ -40,7 +42,7 @@ export default function HomePage() {
     </section>
     <section className="journal-atlas" aria-labelledby="atlas-title">
       <div><p className="journal-eyebrow">Every dot has a story</p><h2 id="atlas-title">A few stops.<br /><em>A thousand stories.</em></h2><p className="journal-support">Keep the little journeys between the places you love.</p></div>
-      <figure className="journal-route-sheet"><img className="theme-day" src="/assets/v4/atlas-day.webp" alt="Paper map tracing Lisbon, Marrakesh, Istanbul and Mumbai" width="900" height="400" loading="lazy" /><img className="theme-night" src="/assets/v4/atlas-night.webp" alt="Moonlit paper map tracing Lisbon, Marrakesh, Istanbul and Mumbai" width="900" height="400" loading="lazy" /><figcaption>LISBON → MARRAKESH → ISTANBUL → MUMBAI</figcaption></figure>
+      <figure className="journal-route-sheet"><img className="theme-day" src="/assets/v4/cache-v1/atlas-day.webp" alt="Paper map tracing Lisbon, Marrakesh, Istanbul and Mumbai" width="900" height="400" loading="lazy" /><img className="theme-night" src="/assets/v4/cache-v1/atlas-night.webp" alt="Moonlit paper map tracing Lisbon, Marrakesh, Istanbul and Mumbai" width="900" height="400" loading="lazy" /><figcaption>LISBON → MARRAKESH → ISTANBUL → MUMBAI</figcaption></figure>
     </section>
     <div className="journal-showcases">
       <section className="journal-upload" aria-labelledby="upload-title"><p className="journal-eyebrow">The ink is the keepsake</p><h2 id="upload-title">Every border,<br /><em>beautifully kept.</em></h2><p className="journal-support">A little crop. A little care. Your stamp, without the private bits.</p>

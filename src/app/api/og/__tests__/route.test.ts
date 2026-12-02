@@ -1,12 +1,25 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GET } from "../route";
+import * as rankings from "@/lib/public-leaderboard";
 
 const pngSize = (buf: Buffer) => ({ width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) });
 
 describe("/api/og share cards", () => {
-  it("does not retain real-user percentile cards as immutable snapshots", async () => {
+  it("does not cache a temporary rankings outage as a share snapshot", async () => {
+    const lookup = vi.spyOn(rankings, "publicLeaderboardEntries").mockRejectedValueOnce(new Error("offline"));
+    try {
+      const response = await GET(new Request("http://localhost/api/og?username=qa_real_person&countries=3"));
+      expect(response.status).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("vercel-cdn-cache-control")).toBeNull();
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+  it("caches real-user card snapshots in the browser and CDN instead of regenerating each request", async () => {
     const response = await GET(new Request("http://localhost/api/og?username=qa_real_person&countries=0"));
-    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(response.headers.get("vercel-cdn-cache-control")).toBe("public, s-maxage=31536000, immutable");
     expect(pngSize(Buffer.from(await response.arrayBuffer()))).toEqual({ width: 1600, height: 900 });
   }, 30000);
   it.each([
@@ -17,6 +30,7 @@ describe("/api/og share cards", () => {
     const res = await GET(new Request(`http://localhost/api/og?username=demo&format=${format}`));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     const buf = Buffer.from(await res.arrayBuffer());
     expect(pngSize(buf)).toEqual({ width, height });
   }, 30000);
