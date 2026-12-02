@@ -1,5 +1,5 @@
--- Install only after shared-project compatibility approval. Private passports
--- must not regain public origin files from uploads that outlive withdrawal.
+-- STAGED: do not install on the shared preview project. Older production card
+-- writers omit the required version; this needs a coordinated compatible rollout.
 create or replace function public.guard_current_share_card_upload()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -35,12 +35,9 @@ begin
   if not found or v_visibility not in ('public', 'unlisted') then
     raise exception 'Private passports cannot publish card files.' using errcode = '42501';
   end if;
-  -- New clients supply this version on every PNG/manifest. Legacy production
-  -- clients do not: preserve their public uploads until a compatible rollout.
-  -- Their pre-existing stale-public-image race is NOT fixed by this exemption;
-  -- the private-visibility lock above remains mandatory for every client.
-  if new.user_metadata ? 'passportDataVersion'
-    and new.user_metadata->>'passportDataVersion' is distinct from v_data_version::text then
+  -- Never exempt legacy uploads: that would let a late older PNG recreate
+  -- withdrawn facts after a still-public profile hides or removes information.
+  if new.user_metadata->>'passportDataVersion' is distinct from v_data_version::text then
     raise exception 'Passport changed or is private; prepare the current card.' using errcode = '42501';
   end if;
   return new;
