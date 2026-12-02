@@ -24,8 +24,10 @@ export default function ComparePassportsClient() {
   const leftHandle = decodeURIComponent(params.left || "").replace(/^@/, "");
   const rightHandle = decodeURIComponent(params.right || "").replace(/^@/, "");
 
-  const leftRaw = allProfiles[leftHandle.toLowerCase()] ?? null;
-  const rightRaw = allProfiles[rightHandle.toLowerCase()] ?? null;
+  const leftKey = leftHandle.toLowerCase();
+  const rightKey = rightHandle.toLowerCase();
+  const leftRaw = Object.hasOwn(allProfiles, leftKey) ? allProfiles[leftKey] : null;
+  const rightRaw = Object.hasOwn(allProfiles, rightKey) ? allProfiles[rightKey] : null;
 
   const leftBlocked =
     leftRaw?.profile.visibility === "private" && activeUsername !== leftRaw.profile.username;
