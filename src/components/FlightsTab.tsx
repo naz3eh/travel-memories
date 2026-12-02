@@ -34,7 +34,8 @@ function formatFlightDistance(leg: JourneyLeg) {
 
 function labelForFlight(leg: JourneyLeg) {
   const route = `${leg.originCode} to ${leg.divertedToCode || leg.destinationCode}`;
-  return leg.serviceNumber ? `${leg.serviceNumber} (${route})` : route;
+  const flight = leg.serviceNumber ? `${leg.serviceNumber} (${route})` : route;
+  return `${flight} on ${leg.departureDate}`;
 }
 
 export function FlightsTab({
