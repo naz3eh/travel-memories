@@ -6,13 +6,12 @@ import { ArrowRight, Search } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { usePassports } from "@/lib/passport-store";
 import type { CompareCandidate } from "@/lib/public-compare";
-
-const usernamePattern = /^[a-z0-9_]{2,30}$/;
+import { isPassportHandle } from "@/lib/passport-handle";
 
 export function CompareFriendSearch({ initialLeftUsername }: { initialLeftUsername?: string | null }) {
   const { allProfiles, activeUsername, accountEnabled } = usePassports();
   const normalizedLeft = initialLeftUsername?.toLowerCase().replace(/^@/, "") ?? "";
-  const currentUsername = usernamePattern.test(normalizedLeft)
+  const currentUsername = isPassportHandle(normalizedLeft)
     ? normalizedLeft
     : activeUsername ?? "demo";
   const [query, setQuery] = useState("");
@@ -32,7 +31,7 @@ export function CompareFriendSearch({ initialLeftUsername }: { initialLeftUserna
     })), [allProfiles, currentUsername]);
 
   useEffect(() => {
-    if (!accountEnabled || searchQuery.length < 2 || !usernamePattern.test(searchQuery)) return;
+    if (!accountEnabled || !isPassportHandle(searchQuery)) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       setRemoteSearch({ query: searchQuery, status: "loading", candidates: [] });

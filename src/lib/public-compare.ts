@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { calculateTravellerScore } from "@/lib/scoring";
+import { getSupabaseConfiguration } from "@/lib/supabase/environment";
 import type { ScoreBreakdown, TravellerPassportData } from "@/lib/types";
 
 export type CompareScore = Pick<
@@ -20,10 +21,9 @@ export interface CompareCandidate {
 }
 
 export function createPublicCompareClient(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key, {
+  const configuration = getSupabaseConfiguration();
+  if (!configuration) return null;
+  return createClient(configuration.url, configuration.anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
   });

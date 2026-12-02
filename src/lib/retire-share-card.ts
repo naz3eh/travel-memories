@@ -1,5 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CARD_DIMENSIONS, SHARE_CARD_BUCKET } from "./share-card";
+import { removeOwnedStorageFiles } from "./delete-account";
+
+/** Privacy withdrawal must include older palettes and incomplete publications. */
+export async function retireAllStoredCards(client: SupabaseClient, ownerId: string) {
+  await removeOwnedStorageFiles(client, ownerId, SHARE_CARD_BUCKET);
+}
 
 /** Withdraw the prior origin files as well as its canonical publication pointer.
  * Already downloaded/browser-cached copies cannot be recalled.

@@ -1,12 +1,12 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { getSupabaseConfiguration } from "./supabase/environment";
 
 export async function authenticatedCacheClient(request: Request): Promise<{ client: SupabaseClient; userId: string } | null> {
   const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!token || !url || !key) return null;
-  const client = createClient(url, key, {
+  const configuration = getSupabaseConfiguration();
+  if (!token || !configuration) return null;
+  const client = createClient(configuration.url, configuration.anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });

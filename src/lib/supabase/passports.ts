@@ -1,6 +1,7 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { retireStoredCard } from "@/lib/retire-share-card";
+import { createClient as createSupabaseClient, type SupabaseClient, type SupabaseClientOptions } from "@supabase/supabase-js";
+import { retireAllStoredCards, retireStoredCard } from "@/lib/retire-share-card";
 import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, VisitedCountry } from "@/lib/types";
+import { getSupabaseConfiguration } from "./environment";
 
 export const STAMP_BUCKET = "stamps-redacted";
 const MEMORY_BUCKET = "memories-photos";
@@ -8,6 +9,34 @@ const SIGNED_URL_SECONDS = 3600;
 const PAGE_SIZE = 1000;
 
 type Row = Record<string, unknown>;
+const unusedRealtimeTransport = class {} as unknown as NonNullable<
+  NonNullable<SupabaseClientOptions<"public">["realtime"]>["transport"]
+>;
+
+function createOwnerBoundClient(accessToken: string): SupabaseClient {
+  const configuration = getSupabaseConfiguration();
+  if (!configuration) throw new Error("Supabase is not configured.");
+  return createSupabaseClient(configuration.url, configuration.anonKey, {
+    accessToken: async () => accessToken,
+    realtime: { transport: unusedRealtimeTransport },
+  });
+}
+
+async function runOwnerPrivacyCleanup(ownerId: string, accessToken: string) {
+  const client = createOwnerBoundClient(accessToken);
+  const [purge, revalidation] = await Promise.allSettled([
+    retireAllStoredCards(client, ownerId),
+    (async () => {
+      const response = await fetch("/api/cache/revalidate", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!response.ok) throw new Error("Public pages could not be refreshed.");
+    })(),
+  ]);
+  if (purge.status === "rejected") throw purge.reason;
+  if (revalidation.status === "rejected") throw revalidation.reason;
+}
 
 function columns<T>(fields: readonly (keyof T & string)[]) {
   const mapped = fields.map((field) => [field, field.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase())] as const);
@@ -20,7 +49,7 @@ function columns<T>(fields: readonly (keyof T & string)[]) {
 }
 
 const profiles = columns<Profile>([
-  "id", "username", "displayName", "homeCountryCode", "bio", "coverColor", "visibility", "countTerritories",
+  "id", "username", "usernameSource", "displayName", "homeCountryCode", "bio", "coverColor", "visibility", "countTerritories",
   "hideExactDates", "leaderboardOptIn", "leaderboardConsentVersion", "preferredAlbumView", "themeMode",
 ]);
 const countries = columns<VisitedCountry>(["countryCode", "visitYear", "status", "isHidden"]);
@@ -110,7 +139,7 @@ export async function loadOwnedPassport(client: SupabaseClient, userId: string):
 
 const imageExtensions: Record<string, string> = { png: "png", webp: "webp", jpeg: "jpg" };
 
-async function insertReviewedStamp(client: SupabaseClient, userId: string, stamp: Stamp) {
+async function uploadReviewedStamp(client: SupabaseClient, userId: string, stamp: Stamp) {
   const copy = /^data:image\/(png|webp|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(stamp.redactedImageUrl ?? "");
   if (!copy) throw new Error("A reviewed stamp image is required.");
   const [, format, encoded] = copy;
@@ -118,39 +147,47 @@ async function insertReviewedStamp(client: SupabaseClient, userId: string, stamp
   const body = new Blob([Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0))], { type: mime });
   const path = `${userId}/${stamp.id}.${imageExtensions[format]}`;
   const bucket = client.storage.from(STAMP_BUCKET);
-  check(await bucket.upload(path, body, { contentType: mime, upsert: false }));
-  try {
-    check(await client.from("stamps").insert({
-      ...stamps.write(stamp), profile_id: userId, redacted_image_url: path,
-      is_hidden: stamp.isHidden ?? false, ink_verified: false,
-    }));
-  } catch (error) {
-    await bucket.remove([path]).catch(() => undefined);
-    throw error;
-  }
+  check(await bucket.upload(path, body, { contentType: mime, upsert: true }));
+  return path;
 }
 
-async function saveRows<T>(
-  client: SupabaseClient,
-  table: string,
-  userId: string,
+function changedRows<T>(
   before: T[],
   after: T[],
   key: (item: T) => string,
   row: (item: T) => Row,
-  keyColumn = "id",
-  onConflict = keyColumn,
 ) {
   const beforeByKey = new Map(before.map((item) => [key(item), item]));
   const afterKeys = new Set(after.map(key));
-  const deleted = [...beforeByKey.keys()].filter((id) => !afterKeys.has(id));
-  const updated = after.filter((item) => beforeByKey.get(key(item)) !== item);
-  if (updated.length) {
-    check(await client.from(table).upsert(updated.map((item) => ({
-      ...row(item), profile_id: userId,
-    })), { onConflict }));
-  }
-  if (deleted.length) check(await client.from(table).delete().eq("profile_id", userId).in(keyColumn, deleted));
+  return {
+    upserts: after.filter((item) => beforeByKey.get(key(item)) !== item).map(row),
+    deletes: [...beforeByKey.keys()].filter((id) => !afterKeys.has(id)),
+  };
+}
+
+function removesPublicRows<T extends { isHidden?: boolean }>(
+  before: T[],
+  after: T[],
+  key: (item: T) => string,
+) {
+  const afterByKey = new Map(after.map((item) => [key(item), item]));
+  return before.some((item) => {
+    const next = afterByKey.get(key(item));
+    return !next || (item.isHidden !== true && next.isHidden === true);
+  });
+}
+
+function requiresStoredCardPurge(previous: TravellerPassportData | undefined, next: TravellerPassportData) {
+  if (!previous) return false;
+  const nextProfile = next.profile;
+  return nextProfile.visibility !== "public"
+    || nextProfile.leaderboardOptIn === false
+    || nextProfile.hideExactDates === true
+    || removesPublicRows(previous.visitedCountries, next.visitedCountries, (item) => item.countryCode)
+    || removesPublicRows(previous.stamps, next.stamps, (item) => item.id)
+    || removesPublicRows(previous.memories, next.memories, (item) => item.id)
+    || removesPublicRows(previous.legs, next.legs, (item) => item.id)
+    || removesPublicRows(previous.landBorders, next.landBorders, (item) => item.id);
 }
 
 function isOwnedStoragePath(path: unknown, userId: string): path is string {
@@ -158,23 +195,6 @@ function isOwnedStoragePath(path: unknown, userId: string): path is string {
   return path.split("/").slice(1).every((segment) =>
     segment.length > 0 && segment !== "." && segment !== ".." && !segment.includes("\\") && !/%2f|%5c|%2e/i.test(segment),
   );
-}
-
-function removedIds<T>(before: T[], after: T[], key: (item: T) => string) {
-  const afterIds = new Set(after.map(key));
-  return before.filter((item) => !afterIds.has(key(item))).map(key);
-}
-
-async function getDeletedPhotoPaths(
-  client: SupabaseClient,
-  userId: string,
-  table: "stamps" | "memories",
-  column: "redacted_image_url" | "photo_url",
-  ids: string[],
-) {
-  if (!ids.length) return [];
-  const rows = check(await client.from(table).select(column).eq("profile_id", userId).in("id", ids)) as Row[];
-  return rows.flatMap((row) => isOwnedStoragePath(row[column], userId) ? [row[column] as string] : []);
 }
 
 async function removeUnreferencedPhotos(
@@ -202,7 +222,9 @@ async function removeUnreferencedPhotos(
 
 export interface PassportSaveResult {
   shareCardDataVersion?: string;
-  mediaCleanupFailed: boolean;
+  mediaCleanup: Promise<boolean>;
+  retryMediaCleanup: () => Promise<boolean>;
+  privacyPurge?: (accessToken?: string) => Promise<void>;
 }
 
 export async function savePassportChanges(
@@ -215,72 +237,105 @@ export async function savePassportChanges(
     throw new Error("Only the owner can edit this passport.");
   }
   const previousStamps = previous?.stamps ?? [];
-  const previousMemories = previous?.memories ?? [];
-  let mediaCleanupFailed = false;
-  const [stampPhotoPaths, memoryPhotoPaths] = await Promise.all([
-    getDeletedPhotoPaths(client, userId, "stamps", "redacted_image_url",
-      removedIds(previousStamps, next.stamps, (item) => item.id)).catch(() => {
-      mediaCleanupFailed = true;
-      return [];
-    }),
-    getDeletedPhotoPaths(client, userId, "memories", "photo_url",
-      removedIds(previousMemories, next.memories, (item) => item.id)).catch(() => {
-      mediaCleanupFailed = true;
-      return [];
-    }),
-  ]);
-  const published = previous
-    ? check(await client.from("profiles").select("share_card_revision").eq("id", userId).maybeSingle())
-    : null;
-  const profile = profiles.write(next.profile);
-  if (!previous) check(await client.from("profiles").insert(profile));
-  else if (next.profile !== previous.profile) {
-    const before = profiles.write(previous.profile);
+  const profileRow = (profile: Profile) => {
+    const row = profiles.write(profile);
+    if (profile.usernameSource == null) delete row.username_source;
+    if (profile.visibility == null) delete row.visibility;
+    if (profile.leaderboardOptIn == null) delete row.leaderboard_opt_in;
+    if (profile.leaderboardConsentVersion == null) delete row.leaderboard_consent_version;
+    if (profile.hideExactDates == null) delete row.hide_exact_dates;
+    return row;
+  };
+  const profile = profileRow(next.profile);
+  const privacyPurgeRequired = requiresStoredCardPurge(previous, next);
+  let profilePatch: Row | null = null;
+  if (!previous) profilePatch = Object.fromEntries(Object.entries(profile).filter(([key]) => key !== "id"));
+  else {
+    const before = profileRow(previous.profile);
     const patch = Object.fromEntries(Object.entries(profile).filter(([key, value]) => key !== "id" && value !== before[key]));
-    const privacy = Object.fromEntries(Object.entries(patch).filter(([key]) =>
-      ["visibility", "leaderboard_opt_in", "leaderboard_consent_version", "hide_exact_dates"].includes(key)));
-    if (Object.keys(privacy).length) {
-      const { data: { session } } = await client.auth.getSession();
-      if (!session || session.user.id !== userId) throw new Error("Sign in to the passport owner's account to change privacy settings.");
-      const response = await fetch("/api/profile/privacy", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json",
-          "X-Passport-Owner": userId },
-        body: JSON.stringify(privacy),
-      });
-      if (!response.ok) {
-        const body = (await response.text()).slice(0, 500);
-        console.error("Privacy save failed", { status: response.status, body,
-          requestId: response.headers.get("x-request-id"), countryCode: next.profile.homeCountryCode });
-        throw new Error("Privacy settings could not be saved. Please try again.");
-      }
-      for (const key of Object.keys(privacy)) delete patch[key];
-    }
-    if (Object.keys(patch).length) check(await client.from("profiles").update(patch).eq("id", userId));
+    if (Object.keys(patch).length) profilePatch = patch;
   }
   const knownStampIds = new Set(previousStamps.map((stamp) => stamp.id));
   const newReviewedStamps = next.stamps.filter((stamp) => stamp.kind === "real" && !knownStampIds.has(stamp.id));
-  const newReviewedIds = new Set(newReviewedStamps.map((stamp) => stamp.id));
-  await saveRows(client, "journey_legs", userId, previous?.legs ?? [], next.legs,
-    (item) => item.id, (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
-  await saveRows(client, "visited_countries", userId, previous?.visitedCountries ?? [], next.visitedCountries,
-    (item) => item.countryCode, (item) => ({ ...countries.write(item), is_hidden: item.isHidden ?? false }),
-    "country_code", "profile_id,country_code");
-  await saveRows(client, "stamps", userId, previousStamps, next.stamps.filter((stamp) => !newReviewedIds.has(stamp.id)),
-    (item) => item.id, (item) => ({ ...stamps.write(item), is_hidden: item.isHidden ?? false, ink_verified: item.inkVerified ?? false }));
-  for (const stamp of newReviewedStamps) await insertReviewedStamp(client, userId, stamp);
-  await saveRows(client, "memories", userId, previousMemories, next.memories,
-    (item) => item.id, (item) => ({ ...memories.write(item), is_hidden: item.isHidden ?? false }));
-  await saveRows(client, "land_borders", userId, previous?.landBorders ?? [], next.landBorders,
-    (item) => item.id, (item) => ({ ...borders.write(item), is_hidden: item.isHidden ?? false }));
-  mediaCleanupFailed = await removeUnreferencedPhotos(client, userId, STAMP_BUCKET,
-    "stamps", "redacted_image_url", stampPhotoPaths) || mediaCleanupFailed;
-  mediaCleanupFailed = await removeUnreferencedPhotos(client, userId, MEMORY_BUCKET,
-    "memories", "photo_url", memoryPhotoPaths) || mediaCleanupFailed;
-  // Data is already committed and its old publication pointer invalidated.
-  // Origin cleanup must not turn a successful insert into a retry/duplicate.
-  await retireStoredCard(client, userId, published?.share_card_revision).catch(error =>
-    console.error("Passport saved; previous share-card cleanup failed", error));
-  const saved = check(await client.from("profiles").select("share_card_data_version").eq("id", userId).maybeSingle());
-  return { shareCardDataVersion: saved?.share_card_data_version as string | undefined, mediaCleanupFailed };
+  const uploadedPaths: string[] = [];
+  let committed = false;
+  let cleanupClient = client;
+  let ownerAccessToken: string | undefined;
+  try {
+    if (privacyPurgeRequired) {
+      const { data: { session }, error } = await client.auth.getSession();
+      if (error) throw error;
+      if (!session || session.user.id !== userId) throw new Error("Only the owner can edit this passport.");
+      ownerAccessToken = session.access_token;
+      cleanupClient = createOwnerBoundClient(ownerAccessToken);
+    }
+    const uploads = await Promise.allSettled(newReviewedStamps.map((stamp) => uploadReviewedStamp(client, userId, stamp)));
+    const uploadFailure = uploads.find((result) => result.status === "rejected");
+    uploadedPaths.push(...uploads.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
+    if (uploadFailure?.status === "rejected") throw uploadFailure.reason;
+
+    const uploadedByStampId = new Map(newReviewedStamps.map((stamp, index) => [stamp.id, uploadedPaths[index]]));
+    const legsChanged = changedRows(previous?.legs ?? [], next.legs, (item) => item.id,
+      (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
+    const countriesChanged = changedRows(previous?.visitedCountries ?? [], next.visitedCountries,
+      (item) => item.countryCode, (item) => ({ ...countries.write(item), is_hidden: item.isHidden ?? false }));
+    const stampsChanged = changedRows(previousStamps, next.stamps, (item) => item.id, (item) => ({
+      ...stamps.write(item), is_hidden: item.isHidden ?? false,
+      ...(uploadedByStampId.has(item.id) ? { redacted_image_url: uploadedByStampId.get(item.id) } : {}),
+    }));
+    const memoriesChanged = changedRows(previous?.memories ?? [], next.memories, (item) => item.id,
+      (item) => ({ ...memories.write(item), is_hidden: item.isHidden ?? false }));
+    const bordersChanged = changedRows(previous?.landBorders ?? [], next.landBorders, (item) => item.id,
+      (item) => ({ ...borders.write(item), is_hidden: item.isHidden ?? false }));
+
+    const response = check(await client.rpc("save_passport_changes", {
+      p_user_id: userId,
+      p_profile: profilePatch,
+      p_upserts: {
+        journey_legs: legsChanged.upserts,
+        visited_countries: countriesChanged.upserts,
+        stamps: stampsChanged.upserts,
+        memories: memoriesChanged.upserts,
+        land_borders: bordersChanged.upserts,
+      },
+      p_deletes: {
+        journey_legs: legsChanged.deletes,
+        visited_countries: countriesChanged.deletes,
+        stamps: stampsChanged.deletes,
+        memories: memoriesChanged.deletes,
+        land_borders: bordersChanged.deletes,
+      },
+    })) as Row;
+    committed = true;
+    const deletedStampPhotos = Array.isArray(response.deleted_stamp_photos)
+      ? response.deleted_stamp_photos.filter((path): path is string => isOwnedStoragePath(path, userId)) : [];
+    const deletedMemoryPhotos = Array.isArray(response.deleted_memory_photos)
+      ? response.deleted_memory_photos.filter((path): path is string => isOwnedStoragePath(path, userId)) : [];
+    const retryMediaCleanup = () => Promise.all([
+      removeUnreferencedPhotos(cleanupClient, userId, STAMP_BUCKET, "stamps", "redacted_image_url", deletedStampPhotos),
+      removeUnreferencedPhotos(cleanupClient, userId, MEMORY_BUCKET, "memories", "photo_url", deletedMemoryPhotos),
+      (privacyPurgeRequired ? Promise.resolve() : retireStoredCard(cleanupClient, userId,
+        typeof response.previous_share_card_revision === "string" ? response.previous_share_card_revision : undefined))
+        .then(() => false).catch((error) => {
+          console.error("Passport saved; previous share-card cleanup failed", error);
+          return true;
+        }),
+    ]).then((results) => results.some(Boolean)).catch((error) => {
+      console.error("Passport saved; media cleanup failed", error);
+      return true;
+    });
+    return {
+      shareCardDataVersion: typeof response.share_card_data_version === "string" ? response.share_card_data_version : undefined,
+      mediaCleanup: retryMediaCleanup(),
+      retryMediaCleanup,
+      privacyPurge: privacyPurgeRequired
+        ? (accessToken = ownerAccessToken!) => runOwnerPrivacyCleanup(userId, accessToken)
+        : undefined,
+    };
+  } catch (error) {
+    if (!committed && uploadedPaths.length) {
+      await cleanupClient.storage.from(STAMP_BUCKET).remove(uploadedPaths).catch(() => undefined);
+    }
+    throw error;
+  }
 }

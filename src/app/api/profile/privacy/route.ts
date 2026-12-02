@@ -1,5 +1,8 @@
-import { authenticatedCacheClient, invalidateChangedPublicPassport } from "@/lib/public-cache-revalidation";
-import { retireStoredCard } from "@/lib/retire-share-card";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { authenticatedCacheClient } from "@/lib/public-cache-revalidation";
+import { retireAllStoredCards } from "@/lib/retire-share-card";
+
+export const maxDuration = 60;
 
 async function privacyRequest(request: Request, write: boolean) {
   const requestId = crypto.randomUUID();
@@ -32,8 +35,12 @@ async function privacyRequest(request: Request, write: boolean) {
   // RLS and the verified Bearer token limit the update to the authenticated owner.
   const { error } = await client.from("profiles").update(values).eq("id", userId);
   if (error) throw error;
-  await invalidateChangedPublicPassport(client);
-  await retireStoredCard(client, userId, current.share_card_revision);
+  // Never put a privacy restriction behind cache claims or background timers.
+  // Withdraw cached readers before cleanup, even if Storage needs a retry.
+  revalidateTag("public-leaderboards");
+  revalidateTag("public-cards");
+  revalidatePath("/api/leaderboard");
+  await retireAllStoredCards(client, userId);
   return new Response(null, { status: 204, headers });
   } catch (error) {
     const cause = error as { code?: string; message?: string; details?: string; hint?: string; status?: number };

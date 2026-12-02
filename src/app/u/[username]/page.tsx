@@ -5,24 +5,29 @@ import { shareCardMetadata } from "@/lib/share-card-metadata";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { cardImagePath, makeCardSnapshot } from "@/lib/share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
+import { resolveAnonymousPassportHandle } from "@/lib/anonymous-passport-handle";
+import { resolvePublicPassportHandle } from "@/lib/public-passport-handle";
+import { isSharedDatabasePreview } from "@/lib/shared-preview";
+import { permanentRedirect } from "next/navigation";
 
-export const dynamic = "force-static";
 export const revalidate = 600;
 export function generateStaticParams() { return Object.keys(DEMO_PROFILES).map(username => ({ username })); }
 
 type UserPageProps = {
   params: Promise<{ username: string }>;
-  searchParams: Promise<{ reveal?: string | string[] }>;
+  searchParams?: Promise<{ reveal?: string | string[] }>;
 };
 
 export async function generateMetadata({ params }: UserPageProps) {
   const username = (await params).username.toLowerCase();
   if (!Object.hasOwn(DEMO_PROFILES, username)) {
     const card = await publicProfileCard(username);
-    return card ? shareCardMetadata(
+    if (!card) return {};
+    const imagePath = isSharedDatabasePreview() && card.storageOwner ? undefined : cardImagePath(card);
+    return shareCardMetadata(
       `${card.name} | Travel Memories`, "Explore this travel passport, then create your own.",
-      `/@${username}`, cardImagePath(card),
-    ) : {};
+      `/@${card.username}`, imagePath,
+    );
   }
   const data = DEMO_PROFILES[username];
   const score = calculateTravellerScore(data);
@@ -35,5 +40,10 @@ export async function generateMetadata({ params }: UserPageProps) {
 }
 
 export default async function UserPassportPage({ params }: UserPageProps) {
-  return <PassportProfileClient username={(await params).username} />;
+  const username = (await params).username;
+  const canonical = await (isSharedDatabasePreview()
+    ? resolveAnonymousPassportHandle(username)
+    : resolvePublicPassportHandle(username));
+  if (canonical !== username.toLowerCase()) permanentRedirect(`/@${canonical}`);
+  return <PassportProfileClient username={canonical} />;
 }

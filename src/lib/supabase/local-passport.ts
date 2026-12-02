@@ -3,14 +3,14 @@ import { isMemoryIdVersion7 } from "@/lib/memory-identity";
 import demoProfiles from "@/lib/demo-passports.json";
 import type { TravellerPassportData } from "@/lib/types";
 import { loadOwnedPassport } from "./passports";
+import { isPassportHandle } from "@/lib/passport-handle";
 
 export const STORAGE_KEY = "tm_user_passports_v1";
 export const ACTIVE_USER_KEY = "tm_active_username_v1";
-export const ACCOUNT_HANDLE_PATTERN = "[a-z0-9_]{2,30}";
-const accountHandle = new RegExp(`^${ACCOUNT_HANDLE_PATTERN}$`);
+export { ACCOUNT_HANDLE_PATTERN } from "@/lib/passport-handle";
 
 export function isAccountPassportHandle(handle: string): boolean {
-  return accountHandle.test(handle) && !Object.hasOwn(demoProfiles, handle);
+  return isPassportHandle(handle) && !Object.hasOwn(demoProfiles, handle);
 }
 
 function readLocalPassport(openStorage: () => Pick<Storage, "getItem">): TravellerPassportData | null {

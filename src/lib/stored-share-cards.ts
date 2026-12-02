@@ -2,8 +2,10 @@ import { createClient } from "./supabase/client";
 import { loadCanonicalShareCard } from "./canonical-share-card";
 import { fetchLeaderboard } from "./leaderboard-fetch";
 import { leaderboardPercentiles } from "./leaderboard";
-import { CARD_ART_VERSION, CARD_DIMENSIONS, cardRevision, cardStorageDirectory, hasCurrentShareCardManifest, storedCardUrl,
+import { getPreviewPalette, type PaletteId } from "./palettes";
+import { CARD_ART_VERSION, CARD_DIMENSIONS, cardRevision, cardStorageDirectory, hasCurrentShareCardManifest, isCardOwner, storedCardUrl,
   SHARE_CARD_BUCKET, type CardFormat, type CardSnapshot, type ShareCardPercentiles } from "./share-card";
+import { isSharedDatabasePreview } from "./shared-preview";
 import type { TravellerPassportData } from "./types";
 
 export type StoredCard = {
@@ -43,7 +45,7 @@ async function readStoredCardManifest(response: Response): Promise<StoredCardMan
   return manifest;
 }
 
-async function prepare(username: string, expectedVersion?: string): Promise<StoredCard> {
+async function prepare(username: string, expectedVersion: string | undefined, paletteId: PaletteId): Promise<StoredCard> {
   const generation = sessionGeneration;
   const assertCurrent = () => {
     if (generation !== sessionGeneration) throw new Error("Account changed. Open Share again.");
@@ -51,7 +53,9 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
   const source = await loadCanonicalShareCard(username);
   assertCurrent();
   if (!source) throw new Error("This passport is not publicly shareable.");
-  const { card, dataVersion } = source;
+  const card = { ...source.card, paletteId };
+  const { dataVersion } = source;
+  if (isSharedDatabasePreview() && card.storageOwner) return { card, percentiles: null, dataVersion };
   if (!card.storageOwner) return { card, percentiles: null };
   if (!dataVersion || (expectedVersion && dataVersion !== expectedVersion)) {
     throw new Error("Your passport changed. Please prepare the latest card.");
@@ -81,6 +85,7 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
         assertCurrent();
         const { error } = await bucket.upload(`${directory}/${file}`, body, {
           contentType: body.type, cacheControl: "31536000", upsert: false,
+          metadata: { passportDataVersion: dataVersion },
         });
         if (error) {
           const { data: objects, error: checkError } = await bucket.list(directory, { limit: 100 });
@@ -99,6 +104,7 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
       assertCurrent();
       const { error: manifestError } = await bucket.upload(manifestFile, snapshot, {
         contentType: snapshot.type, cacheControl: "31536000", upsert: false,
+        metadata: { passportDataVersion: dataVersion },
       });
       if (manifestError) {
         stored = await readStoredCardManifest(await fetch(manifest, { cache: "no-store" }));
@@ -120,9 +126,10 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
 }
 
 export function ensureStoredCard(username: string, expectedVersion?: string): Promise<StoredCard> {
-  const key = `${sessionGeneration}/${username}/${expectedVersion ?? ""}`;
+  const paletteId = getPreviewPalette();
+  const key = `${sessionGeneration}/${username}/${expectedVersion ?? ""}/${paletteId}`;
   if (!pending.has(key)) {
-    const job = prepare(username, expectedVersion).finally(() => pending.delete(key));
+    const job = prepare(username, expectedVersion, paletteId).finally(() => pending.delete(key));
     pending.set(key, job);
   }
   return pending.get(key)!;
@@ -130,10 +137,11 @@ export function ensureStoredCard(username: string, expectedVersion?: string): Pr
 
 export function scheduleStoredCard(passport: TravellerPassportData) {
   clearTimeout(latestChange);
-  if (passport.profile.visibility === "private") return;
+  if (passport.profile.visibility === "private" ||
+    (isSharedDatabasePreview() && isCardOwner(passport.profile.id))) return;
   latestChange = setTimeout(() => {
     void ensureStoredCard(passport.profile.username, passport.profile.shareCardDataVersion).catch(error =>
       console.error("Share card preparation failed", { countryCode: passport.profile.homeCountryCode,
         message: error instanceof Error ? error.message : "Storage or database error" }));
-  }, 800);
+  }, 10_000);
 }

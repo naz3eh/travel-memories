@@ -6,6 +6,10 @@
 - Validation: local typecheck and dummy-only optimized build pass. Seven focused assertions cover AA text/button/foil contrast in all six palette/theme pairs and the URL bootstrap/storage fallback; near-threshold B/C day inks were darkened. UI mascot ink and synthetic fallback postmarks are warm; real photos and flags are unchanged.
 - Budget scope: no browser QA round, independent preview deployment or production change. Final combined preview belongs to the integration owner.
 
+## Section 7 leaderboard follow-up — PR #18 integration baseline
+
+The leaderboard now opens on Global, replaces outdated opt-in copy with neutral wording about eligible public entries, and shows plain-language Traveller Class qualifications. Existing privacy and eligibility filters remain unchanged. This branch starts at `5b4f797e309721c94f5fc7a2019e74391e829fa9`, the latest fetched PR #18 head; the supplied preview reported a cancelled deployment, so its source SHA could not be verified.
+
 ## Flight-entry and CSV import handoff (based on deployed 91cda9b)
 
 `src/components/FlightsTab.tsx` uses blank manual-flight values, puts flight number/date first, keeps local airport selection as the explicit route-entry path, makes airline/aircraft optional, supports dated return legs and “Save & add another,” and delegates imports to `FlightImportPanel`. Flight actions appear before statistics; zero/unknown stats and empty table headers are omitted in favor of a friendly empty state and first-flight action. The manual form labels controls by ID, rejects return dates before outbound dates in both UI and builder, and resets on a fresh open/close while retaining “Save & add another.” Owners also have a per-flight delete action with native confirmation; the store removes that leg through the existing owner-scoped passport save path.
@@ -134,3 +138,9 @@ Validation: dependency install/build, JS/Python syntax, asset/action resolution,
 No backend, production app, paid top-up, domain purchase or public social post has been made.
 
 [Chaptered interaction recording](https://app.devin.ai/sessions/4e5bb9040e8746999a6c0db6d3a1c758?testRecording=638e2c7a-2393-484b-b348-c00e2725b987). Devin Review skipped the full source/asset diff for size; the owner explicitly accepted that limitation for this design-only PR. The design CI passes. Mobile Skip goes straight to sharing without the final-slide Compare CTA; this is a nonblocking UX suggestion for design review.
+
+## Sections 4–5 — X sharing and public cards
+
+Implemented canonical `/@handle/card` pages with stored-PNG OG metadata, X drafts/image sharing, and readable palette-token artwork across OG, square, and story formats in day/night themes. Stored-card regeneration is debounced after durable saves; persistence and onboarding wait remain owner-owned, and historical-handle redirects use the integrator resolver contract. Focused regressions are added; tests, build, typecheck, and QA were not run.
+
+Shared-database previews now disable real-account card renders, publication, repair, and stored-image references; public summaries use fresh authorized data, while demo assets remain available.

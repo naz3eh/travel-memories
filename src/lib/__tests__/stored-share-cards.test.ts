@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { CARD_ART_VERSION, cardStorageDirectory, makeCardSnapshot } from "@/lib/share-card";
+import { PRODUCTION_SUPABASE_PROJECT_REF } from "@/lib/supabase/environment";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock("../leaderboard-fetch", () => ({ fetchLeaderboard: mocks.fetchLeaderboar
 vi.mock("../leaderboard", () => ({ leaderboardPercentiles: mocks.leaderboardPercentiles }));
 vi.mock("../share-card-browser", () => ({ renderCardPng: mocks.renderCardPng }));
 
-import { ensureStoredCard, resetStoredCardSession } from "../stored-share-cards";
+import { ensureStoredCard, resetStoredCardSession, scheduleStoredCard } from "../stored-share-cards";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const dataVersion = "00000000-0000-4000-8000-000000000002";
@@ -40,6 +41,8 @@ describe("stored share-card recovery", () => {
   beforeEach(() => {
     resetStoredCardSession();
     vi.clearAllMocks();
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_PREVIEW_SUPABASE_PROJECT_REF", PRODUCTION_SUPABASE_PROJECT_REF);
     bucket = {
       list: vi.fn().mockResolvedValue({ data: [], error: null }),
       remove: vi.fn().mockResolvedValue({ data: null, error: null }),
@@ -62,7 +65,65 @@ describe("stored share-card recovery", () => {
     vi.stubGlobal("fetch", fetchMock);
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    resetStoredCardSession();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("waits ten seconds after the latest save before preparing a card", async () => {
+    vi.useFakeTimers();
+    const passport = {
+      ...DEMO_MAYA_DATA,
+      profile: {
+        ...DEMO_MAYA_DATA.profile,
+        username: "alex_a",
+        visibility: "public" as const,
+        shareCardDataVersion: dataVersion,
+      },
+    };
+    scheduleStoredCard(passport);
+    await vi.advanceTimersByTimeAsync(9_000);
+    scheduleStoredCard(passport);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(mocks.loadCanonicalShareCard).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.loadCanonicalShareCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not read manifests, render, or upload real cards in the shared preview", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "preview");
+    await ensureStoredCard(card.username, dataVersion);
+
+    expect(mocks.loadCanonicalShareCard).toHaveBeenCalledOnce();
+    expect(mocks.createClient).not.toHaveBeenCalled();
+    expect(bucket.list).not.toHaveBeenCalled();
+    expect(bucket.upload).not.toHaveBeenCalled();
+    expect(mocks.fetchLeaderboard).not.toHaveBeenCalled();
+    expect(mocks.renderCardPng).not.toHaveBeenCalled();
+  });
+
+  it("does not schedule real-account generation on a shared-preview save", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "preview");
+    vi.useFakeTimers();
+    const passport = {
+      ...DEMO_MAYA_DATA,
+      profile: {
+        ...DEMO_MAYA_DATA.profile,
+        id: owner,
+        username: "alex_a",
+        visibility: "public" as const,
+        shareCardDataVersion: dataVersion,
+      },
+    };
+
+    scheduleStoredCard(passport);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(mocks.loadCanonicalShareCard).not.toHaveBeenCalled();
+    expect(mocks.renderCardPng).not.toHaveBeenCalled();
+  });
 
   it("reuses immutable PNGs after an interrupted upload and inserts only missing files", async () => {
     bucket.list.mockResolvedValueOnce({ data: [{ name: "day-og.png" }], error: null });

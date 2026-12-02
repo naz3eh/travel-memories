@@ -25,7 +25,7 @@ export interface FlightImportPanelProps {
 export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported }: FlightImportPanelProps) {
   const [preview, setPreview] = useState<FlightImportResult | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const confirming = useRef(false);
   const importRequest = useRef(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -69,34 +69,41 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
   };
 
   const handleClose = () => {
-    if (saving) return;
     importRequest.current += 1;
     setPreview(null);
     setImportError(null);
     onClose();
   };
 
-  const handleConfirm = async () => {
-    if (saving || !preview || (!unique.length && !updateCount)) return;
-    setSaving(true);
-    let saved: boolean | void;
-    try {
-      saved = await onConfirm(unique, updates);
-    } catch {
-      saved = false;
-    }
-    setSaving(false);
-    if (saved === false) {
-      setImportError("Could not save these flights. Please try again.");
-      return;
-    }
-    onImported?.({
+  const handleConfirm = () => {
+    if (confirming.current || !preview || (!unique.length && !updateCount)) return;
+    confirming.current = true;
+    const summary = {
       format: preview.format,
       importedCount: unique.length,
       duplicateCount,
       updateCount,
       pnrStrippedCount: preview.pnrStrippedCount,
-    });
+    };
+    let result: boolean | void | Promise<boolean | void>;
+    try {
+      result = onConfirm(unique, updates);
+    } catch {
+      result = false;
+    }
+    if (result && typeof result === "object" && "then" in result) {
+      handleClose();
+      void Promise.resolve(result).then((saved) => {
+        if (saved !== false) onImported?.(summary);
+      }).catch(() => undefined).finally(() => { confirming.current = false; });
+      return;
+    }
+    confirming.current = false;
+    if (result === false) {
+      setImportError("Could not save these flights. Please try again.");
+      return;
+    }
+    onImported?.(summary);
     handleClose();
   };
 
@@ -106,8 +113,8 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
       className="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 text-[var(--ink)] shadow-2xl backdrop:bg-[var(--scrim)]/65 backdrop:backdrop-blur-sm"
       aria-modal="true"
       aria-label="Import flights CSV"
-      onCancel={(event) => { event.preventDefault(); if (!saving) handleClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget && !saving) handleClose(); }}
+      onCancel={(event) => { event.preventDefault(); handleClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) handleClose(); }}
     >
       <div>
         <div className="flex items-start justify-between">
@@ -121,7 +128,6 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
             ref={closeRef}
             type="button"
             onClick={handleClose}
-            disabled={saving}
             aria-label="Close flight import"
             className="rounded-full border border-[var(--line)] p-2 text-[var(--ink)] disabled:opacity-50"
           >
@@ -218,7 +224,7 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
 
             <button
               type="button"
-              disabled={saving || (!unique.length && !updateCount)}
+              disabled={!unique.length && !updateCount}
               onClick={handleConfirm}
               className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
             >
