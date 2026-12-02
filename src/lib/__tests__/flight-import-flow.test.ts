@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { findAirport } from "../airports";
 import { DEMO_SAM_DATA } from "../demo-data";
 import { collectFlightArcs, latLonToUnitVec3 } from "../flight-arcs";
+import { databaseSafeLegId } from "../flight-leg-id";
 import { summarizeFlights } from "../flight-stats";
 import { deduplicateFlightLegs, exportToOpenFlightsCsv, parseFlightCsv, prepareFlightImport } from "../importers";
 import type { FlightImportResult } from "../importers";
@@ -156,6 +157,19 @@ describe("Supplied frequent-flyer QA exports", () => {
   const first = prepareFlightImport(flightyCsv, []);
   const second = prepareFlightImport(openFlightsCsv, first.unique);
   const all = [...second.unique, ...first.unique];
+
+  it("keeps same-position OpenFlights rows for different airlines distinct", () => {
+    const header = "Date,From,To,Flight_Number,Airline\n";
+    const airlineA = parseFlightCsv(`${header}2024-05-01,JFK,LHR,123,Airline A\n`);
+    const airlineB = parseFlightCsv(`${header}2024-05-01,JFK,LHR,123,Airline B\n`);
+    const [firstLeg] = legsFor(airlineA);
+    const [secondLeg] = legsFor(airlineB);
+    const prepared = prepareFlightImport({ ...airlineA, rows: [...airlineA.rows, ...airlineB.rows] }, []);
+
+    expect(firstLeg.id).toBe(secondLeg.id);
+    expect(prepared.unique).toEqual([firstLeg, secondLeg]);
+    expect(databaseSafeLegId("profile-a", firstLeg)).not.toBe(databaseSafeLegId("profile-a", secondLeg));
+  });
 
   it("preserves the computed Flighty durations on an OpenFlights CSV round trip", () => {
     const reimported = parseFlightCsv(exportToOpenFlightsCsv(first.unique));
