@@ -100,7 +100,10 @@ export const PALETTE_STYLES = (Object.keys(PALETTES) as PaletteId[]).flatMap(id 
     const selector = `:root[data-palette="${id}"]${theme === "night" ? '[data-theme="night"]' : ':not([data-theme="night"])'}`;
     const fallback = id === "a" ? `,:root${theme === "night" ? '[data-theme="night"]' : ':not([data-theme="night"])'}` : "";
     const tokens = getPalette(id, theme);
+    // Ink impressions need light paper in either viewing mode. Reuse this
+    // palette's AA-tested day inks, not Night UI ink on a light stamp leaf.
+    const leaf = getPalette(id, "day");
     const asset = (kind: string) => `url("/assets/palettes/v1/${id}-${theme}-${kind}.webp")`;
-    return `${selector}${fallback}{${(Object.keys(cssNames) as (keyof PaletteTokens)[]).map(key => `--${cssNames[key]}:${tokens[key]}`).join(";")};--globe-poster:${asset("globe")};--globe-base-poster:${asset("globe-base")};--atlas-image:${asset("atlas")};--cloud-image:${asset("cloud")}}`;
+    return `${selector}${fallback}{${(Object.keys(cssNames) as (keyof PaletteTokens)[]).map(key => `--${cssNames[key]}:${tokens[key]}`).join(";")};--visa-paper:${leaf.paper};--visa-ink:${leaf.ink};--visa-muted:${leaf.muted};--visa-rule:${leaf.rule};--globe-poster:${asset("globe")};--globe-base-poster:${asset("globe-base")};--atlas-image:${asset("atlas")};--cloud-image:${asset("cloud")}}`;
   }),
 ).join("\n");
