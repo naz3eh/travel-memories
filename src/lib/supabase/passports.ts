@@ -1,6 +1,7 @@
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import { retireAllStoredCards, retireStoredCard } from "@/lib/retire-share-card";
 import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, VisitedCountry } from "@/lib/types";
+import { getSupabaseConfiguration } from "./environment";
 
 export const STAMP_BUCKET = "stamps-redacted";
 const MEMORY_BUCKET = "memories-photos";
@@ -10,10 +11,9 @@ const PAGE_SIZE = 1000;
 type Row = Record<string, unknown>;
 
 function createOwnerBoundClient(accessToken: string): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("Supabase is not configured.");
-  return createSupabaseClient(url, key, { accessToken: async () => accessToken });
+  const configuration = getSupabaseConfiguration();
+  if (!configuration) throw new Error("Supabase is not configured.");
+  return createSupabaseClient(configuration.url, configuration.anonKey, { accessToken: async () => accessToken });
 }
 
 async function runOwnerPrivacyCleanup(ownerId: string, accessToken: string) {
