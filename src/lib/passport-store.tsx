@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import demoSeed from "@/lib/demo-passports.json";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { createMemoryId } from "@/lib/memory-identity";
+import { databaseGeneratedStampId, databaseSafeLegId } from "@/lib/flight-leg-id";
 import {
   ACTIVE_USER_KEY, isAccountPassportHandle, loadPassportSetup, prepareLocalPassport, STORAGE_KEY,
 } from "@/lib/supabase/local-passport";
@@ -460,7 +461,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       visitedCountries.push({ countryCode: code, status: "visited", visitYear: country.year });
       if (!stamped.has(code)) {
         stamps.push({
-          id: userId ? crypto.randomUUID() : `st-${code.toLowerCase()}-${Date.now()}`,
+          id: userId ? databaseGeneratedStampId(userId, code) : `st-${code.toLowerCase()}-${Date.now()}`,
           countryCode: code,
           kind: "generated",
           direction: "entry",
@@ -560,7 +561,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     const key = username.toLowerCase().replace(/^@/, "");
     return Boolean(await mutatePassport(key, (previous, userId) => {
       const target = previous!;
-      const added = userId ? legs.map((leg) => ({ ...leg, id: crypto.randomUUID() })) : legs;
+      const added = userId ? legs.map((leg) => ({ ...leg, id: databaseSafeLegId(userId, leg) })) : legs;
       const withFlights = { ...target, legs: [...added, ...target.legs.map((leg) => updates?.get(leg) ?? leg)] };
       const homeCountryCode = withFlights.profile.homeCountryCode.toUpperCase();
       const landedCountries = (options?.landedCountries ?? [])
