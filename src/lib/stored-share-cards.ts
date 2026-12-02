@@ -2,13 +2,13 @@ import { createClient } from "./supabase/client";
 import { loadCanonicalShareCard } from "./canonical-share-card";
 import { fetchLeaderboard } from "./leaderboard-fetch";
 import { leaderboardPercentiles } from "./leaderboard";
-import { CARD_DIMENSIONS, cardRevision, cardStorageDirectory, demoCardPercentiles, storedCardUrl,
-  SHARE_CARD_BUCKET, type CardFormat, type CardSnapshot } from "./share-card";
+import { CARD_ART_VERSION, CARD_DIMENSIONS, cardRevision, cardStorageDirectory, hasCurrentShareCardManifest, storedCardUrl,
+  SHARE_CARD_BUCKET, type CardFormat, type CardSnapshot, type ShareCardPercentiles } from "./share-card";
 import type { TravellerPassportData } from "./types";
 
 export type StoredCard = {
   card: CardSnapshot;
-  percentiles: { homePct: number; worldPct: number } | null;
+  percentiles: ShareCardPercentiles | null;
   dataVersion?: string;
 };
 const pending = new Map<string, Promise<StoredCard>>();
@@ -38,7 +38,7 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
   assertCurrent();
   if (!source) throw new Error("This passport is not publicly shareable.");
   const { card, dataVersion } = source;
-  if (!card.storageOwner) return { card, percentiles: demoCardPercentiles(card.points) }; // Demo PNGs were built once.
+  if (!card.storageOwner) return { card, percentiles: null };
   if (!dataVersion || (expectedVersion && dataVersion !== expectedVersion)) {
     throw new Error("Your passport changed. Please prepare the latest card.");
   }
@@ -49,10 +49,13 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
   const directory = cardStorageDirectory(card);
   const manifest = storedCardUrl(directory, "snapshot.json");
   const saved = await fetch(manifest, { cache: "no-store" });
+  const stored: { renderVersion?: string; percentiles?: StoredCard["percentiles"] } | null = saved.ok
+    ? await saved.json().catch(() => null)
+    : null;
+  const hasCurrentManifest = hasCurrentShareCardManifest(stored);
   let percentiles: StoredCard["percentiles"];
-  if (saved.ok) {
-    const stored = await saved.json() as { percentiles?: StoredCard["percentiles"] };
-    percentiles = stored.percentiles ?? null;
+  if (hasCurrentManifest) {
+    percentiles = stored?.percentiles ?? null;
   } else {
     percentiles = leaderboardPercentiles(await fetchLeaderboard(undefined, card.homeCountryCode), card.username, card.homeCountryCode ?? "", card.points);
     const { renderCardPng } = await import("./share-card-browser");
@@ -60,18 +63,17 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
     const upload = async (file: string, body: Blob) => {
       assertCurrent();
       const { error } = await bucket.upload(`${directory}/${file}`, body, {
-        contentType: body.type, cacheControl: "31536000", upsert: false,
+        contentType: body.type, cacheControl: "31536000", upsert: true,
       });
-      if (error && !("statusCode" in error && String(error.statusCode) === "409")) throw error;
+      if (error) throw error;
     };
     for (const theme of ["day", "night"] as const) {
       for (const format of Object.keys(CARD_DIMENSIONS) as CardFormat[]) {
         const file = `${theme}-${format}.png`;
-        if ((await fetch(storedCardUrl(directory, file), { method: "HEAD", cache: "no-store" })).ok) continue;
         await upload(file, await renderCardPng({ ...card, theme }, format, percentiles));
       }
     }
-    await upload("snapshot.json", new Blob([JSON.stringify({ ...card, percentiles })], { type: "application/json" }));
+    await upload("snapshot.json", new Blob([JSON.stringify({ ...card, percentiles, renderVersion: CARD_ART_VERSION })], { type: "application/json" }));
   }
   assertCurrent();
   const { error, data } = await client.from("profiles")

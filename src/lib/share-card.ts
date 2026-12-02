@@ -11,6 +11,13 @@ export const CARD_DIMENSIONS = {
 
 export type CardFormat = keyof typeof CARD_DIMENSIONS;
 
+export type ShareCardPercentiles = {
+  homePct: number;
+  worldPct: number;
+  homeCohortSize: number;
+  worldCohortSize: number;
+};
+
 export type CardSnapshot = {
   username: string;
   name: string;
@@ -28,13 +35,10 @@ export type CardSnapshot = {
 };
 
 export const SHARE_CARD_BUCKET = "share-cards";
-export const CARD_ART_VERSION = "v2";
-export function demoCardPercentiles(points: number) {
-  return points >= 4000 ? { homePct: 1, worldPct: 1 }
-    : points >= 1500 ? { homePct: 2, worldPct: 5 }
-    : points >= 1000 ? { homePct: 4, worldPct: 9 }
-    : points >= 500 ? { homePct: 11, worldPct: 19 }
-    : points >= 200 ? { homePct: 24, worldPct: 36 } : { homePct: 48, worldPct: 62 };
+export const CARD_ART_VERSION = "v4";
+export function hasCurrentShareCardManifest(value: unknown): boolean {
+  return value !== null && typeof value === "object" && !Array.isArray(value) &&
+    "renderVersion" in value && value.renderVersion === CARD_ART_VERSION;
 }
 const ownerPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const isCardOwner = (owner: string) => ownerPattern.test(owner);
