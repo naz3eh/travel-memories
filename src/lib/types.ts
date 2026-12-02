@@ -51,6 +51,8 @@ export type LegSource = "manual" | "flighty" | "openflights" | "myfr24";
 export interface Profile {
   id: string;
   username: string;
+  /** Legacy names stay unchanged without explicit generated provenance. */
+  usernameSource?: "email_alias" | "chosen" | "auto_v1" | "legacy_unknown";
   displayName: string;
   /** Owner-only Google display photo; not persisted or returned publicly. */
   avatarUrl?: string;

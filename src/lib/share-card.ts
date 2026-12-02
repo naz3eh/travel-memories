@@ -62,8 +62,8 @@ export function storedCardUrl(directory: string, file: string): string {
   return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${SHARE_CARD_BUCKET}/${directory}/${file}`;
 }
 
-// Local-only passports allow one character; account onboarding adds minLength=2.
-export const PASSPORT_HANDLE_PATTERN = "[a-zA-Z0-9_]{1,30}";
+// Legacy browser passports may contain capitals; new account handles are lowercase.
+export const PASSPORT_HANDLE_PATTERN = "[a-zA-Z0-9_]([a-zA-Z0-9._]{0,28}[a-zA-Z0-9_])?";
 const passportHandle = new RegExp(`^${PASSPORT_HANDLE_PATTERN}$`);
 
 export const isPassportHandle = (value: string) => passportHandle.test(value);
