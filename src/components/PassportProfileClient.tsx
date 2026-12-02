@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeftRight, Lock, Settings2, Share2, Upload } from "lucide-react";
@@ -19,6 +20,10 @@ const ShareCardModal = dynamic(() => import("./ShareCardModal").then(module => m
 type TabId = "stamps" | "memories" | "flights" | "score";
 
 export function PassportProfileClient({ username, reveal = false }: { username: string; reveal?: boolean }) {
+  const [queryReveal, setQueryReveal] = useState(false);
+  useEffect(() => {
+    setQueryReveal(new URLSearchParams(window.location.search).get("reveal") === "1");
+  }, [username]);
   const {
     ready,
     accountEnabled,
@@ -83,14 +88,12 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               : "This passport isn’t on this device. You can still create your own or explore an example."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
-            href="/onboarding"
+          <Link prefetch={false} href="/onboarding"
             className="rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[#FCF8F2]"
           >
             Create my passport
           </Link>
-          <Link
-            href="/@demo"
+          <Link prefetch={false} href="/@demo"
             className="font-mono-code rounded-full border border-[var(--line)] px-5 py-3 text-xs uppercase tracking-[0.12em] text-[var(--ink)]"
           >
             Explore @demo
@@ -126,10 +129,10 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
     />
   ) : null;
 
-  if (reveal && isOwner) {
+  if ((reveal || queryReveal) && isOwner) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
-        <Link href={`/@${data.profile.username}`} className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--ink)] underline underline-offset-4">
+        <Link prefetch={false} href={`/@${data.profile.username}`} onClick={() => setQueryReveal(false)} className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--ink)] underline underline-offset-4">
           View my passport
         </Link>
         <TravellerClassReveal
@@ -165,7 +168,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                 </span>
               </div>
               <p className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                @{data.profile.username} · {homeCountry ? `${homeCountry.flag} Based in ${homeCountry.name}` : data.profile.homeCountryCode} · {score.travellerClass.name}
+                @{data.profile.username} · {homeCountry ? <><CountryFlag code={homeCountry.code} /> Based in {homeCountry.name}</> : data.profile.homeCountryCode} · {score.travellerClass.name}
               </p>
               {data.profile.bio ? (
                 <p className="max-w-xl pt-1 text-sm text-[var(--ink-soft)]">{data.profile.bio}</p>
@@ -195,8 +198,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             >
               <Share2 className="h-3.5 w-3.5" /> Share
             </button>
-            <Link
-              prefetch={false}
+            <Link prefetch={false}
               href={`/@${data.profile.username}/vs/@${compareTarget}`}
               className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
             >

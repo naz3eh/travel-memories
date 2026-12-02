@@ -26,11 +26,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe("anonymous public leaderboard reader", () => {
+describe("anonymous leaderboard source (reloaded when ISR is invalidated)", () => {
   it("paginates beyond the first database page and never reads an owner's session", async () => {
     rpc.mockResolvedValueOnce({ data: Array.from({ length: 250 }, (_, index) => payload(row(`person${index}`))), error: null })
       .mockResolvedValueOnce({ data: [payload(row("last_person"))], error: null });
-    const { publicLeaderboardEntries } = await import("../public-leaderboard");
+    const { loadPublicLeaderboardEntries: publicLeaderboardEntries } = await import("../public-leaderboard");
     const entries = await publicLeaderboardEntries();
     expect(entries).toHaveLength(251);
     expect(entries.at(-1)).toMatchObject({ username: "last_person", homeCountryCode: "IN", flag: "🇮🇳" });
@@ -45,7 +45,7 @@ describe("anonymous public leaderboard reader", () => {
   it("rechecks visibility on every call after a public owner withdraws", async () => {
     rpc.mockResolvedValueOnce({ data: [payload(row("withdrawn"))], error: null })
       .mockResolvedValueOnce({ data: [], error: null });
-    const { publicLeaderboardEntries } = await import("../public-leaderboard");
+    const { loadPublicLeaderboardEntries: publicLeaderboardEntries } = await import("../public-leaderboard");
     expect((await publicLeaderboardEntries()).map(entry => entry.username)).toEqual(["withdrawn"]);
     expect(await publicLeaderboardEntries()).toEqual([]);
     expect(rpc).toHaveBeenCalledTimes(2);
@@ -57,14 +57,14 @@ describe("anonymous public leaderboard reader", () => {
     const optedOutRow = row("opted_out"); optedOutRow.profile.leaderboardOptIn = false;
     const legacyRow = row("legacy"); legacyRow.profile.leaderboardConsentVersion = 0;
     rpc.mockResolvedValue({ data: [row("public_person"), privateRow, unlistedRow, optedOutRow, legacyRow].map(payload), error: null });
-    const { publicLeaderboardEntries } = await import("../public-leaderboard");
+    const { loadPublicLeaderboardEntries: publicLeaderboardEntries } = await import("../public-leaderboard");
     expect((await publicLeaderboardEntries()).map(entry => entry.username)).toEqual(["public_person"]);
   });
 
   it("does not cache a failed cohort as an empty successful ranking", async () => {
     rpc.mockResolvedValueOnce({ data: null, error: new Error("temporary outage") })
       .mockResolvedValueOnce({ data: [payload(row("recovered"))], error: null });
-    const { publicLeaderboardEntries } = await import("../public-leaderboard");
+    const { loadPublicLeaderboardEntries: publicLeaderboardEntries } = await import("../public-leaderboard");
     await expect(publicLeaderboardEntries()).rejects.toThrow("temporary outage");
     expect((await publicLeaderboardEntries())[0].username).toBe("recovered");
   });

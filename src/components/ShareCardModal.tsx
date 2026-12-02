@@ -2,7 +2,9 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Copy, Download, ExternalLink, X } from "lucide-react";
-import { CARD_DIMENSIONS, cardImagePath, cardSharePath, makeCardSnapshot, xShareIntent, type CardFormat } from "@/lib/share-card";
+import { CARD_DIMENSIONS, cardImagePath, cardSharePath, cardRevision, getCardClass, makeCardSnapshot, xShareIntent, type CardFormat } from "@/lib/share-card";
+import { ensureStoredCard, type StoredCard } from "@/lib/stored-share-cards";
+import { getCountryByCode } from "@/lib/countries";
 import type { Profile, ScoreBreakdown } from "@/lib/types";
 import { usePassports } from "@/lib/passport-store";
 
@@ -22,7 +24,7 @@ function CardPreview({ src, format, alt }: { src: string; format: CardFormat; al
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   const { width, height } = CARD_DIMENSIONS[format];
-  const imageUrl = attempt === 0 ? src : `${src}&previewAttempt=${attempt}`;
+  const imageUrl = attempt === 0 ? src : `${src}?previewAttempt=${attempt}`;
 
   return (
     <div className="mt-4 flex justify-center rounded-2xl bg-[#EDE7DE] p-3 sm:p-5">
@@ -65,12 +67,32 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
   const { themeMode } = usePassports();
   const [format, setFormat] = useState<CardFormat>("og");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "manual">("idle");
+  const [cardStatus, setCardStatus] = useState<"preparing" | "ready" | "error">("preparing");
+  const [retry, setRetry] = useState(0);
+  const [prepared, setPrepared] = useState<StoredCard | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const card = profile.visibility === "private" ? null : makeCardSnapshot(profile, score, themeMode);
+  const shareable = profile.visibility !== "private";
+  const revision = shareable ? cardRevision(makeCardSnapshot(profile, score)) : "";
+  const card = shareable && prepared?.dataVersion === profile.shareCardDataVersion && prepared
+    ? { ...prepared.card, theme: themeMode } : null;
   const shareUrl = typeof window === "undefined" || !card
     ? ""
     : new URL(cardSharePath(card), window.location.origin).href;
   const imagePath = card ? cardImagePath(card, format) : "";
+  const home = card?.homeCountryCode ? getCountryByCode(card.homeCountryCode) : undefined;
+  const percentileText = card && home && card.countries > 0 && prepared?.percentiles
+    ? `Top ${prepared.percentiles.homePct}% in ${home.name} · Top ${prepared.percentiles.worldPct}% worldwide` : "";
+  useEffect(() => {
+    if (!shareable) return;
+    let active = true;
+    setCardStatus("preparing");
+    void ensureStoredCard(profile.username, profile.shareCardDataVersion).then(stored => {
+      if (active) { setPrepared(stored); setCardStatus("ready"); }
+    }).catch(() => { if (active) setCardStatus("error"); });
+    return () => { active = false; };
+    // Theme/format changes reuse the six already-stored PNGs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revision, profile.shareCardDataVersion, profile.username, retry, shareable]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -104,7 +126,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         <div className="min-w-0">
           <h2 id="share-card-title" className="font-display text-2xl">Share Traveller Class</h2>
           <p className="mt-1 text-sm text-[var(--ink-soft)]">
-            {!card
+            {!shareable
               ? "Sharing is off while your passport is private."
               : "Anyone with the link can see this card, not your passport."}
           </p>
@@ -119,7 +141,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         </button>
       </div>
 
-      {card ? <>
+      {shareable ? <>
       <div className="mt-4 inline-flex flex-wrap rounded-full border border-[var(--line)] bg-[var(--paper-warm)] p-1" role="group" aria-label="Image format">
         {formats.map(([value, label]) => (
           <button
@@ -136,13 +158,19 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         ))}
       </div>
 
-      <CardPreview
+      {cardStatus === "ready" && card ? <CardPreview
         key={imagePath}
         src={imagePath}
         format={format}
-        alt={`${card.name}'s Traveller Class card: ${score.travellerClass.name}, ${card.countries} countries`}
-      />
+        alt={`${card.name}'s Traveller Class card: ${getCardClass(card).name}, ${card.countries} countries, ${card.points} points. ${percentileText}`}
+      /> : <p role="status" className="mt-5 text-sm text-[var(--ink-soft)]">
+        {cardStatus === "preparing" ? "Preparing your share card…" : <>
+          Your card couldn’t be saved. <button type="button" onClick={() => setRetry(value => value + 1)} className="min-h-11 underline">Try again</button>
+        </>}
+      </p>}
 
+      {cardStatus === "ready" && card ? <>
+      {percentileText ? <p className="mt-3 text-sm font-semibold text-[var(--ink)]">{percentileText}</p> : null}
       <div className="mt-4 flex flex-wrap gap-2">
             <a
               href={xShareIntent(shareUrl)}
@@ -162,12 +190,23 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
             </button>
         <a
           href={imagePath}
+          onClick={async event => {
+            event.preventDefault();
+            const response = await fetch(imagePath);
+            if (!response.ok) { setCardStatus("error"); return; }
+            const url = URL.createObjectURL(await response.blob());
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `travel-memories-${profile.username}-${format}.png`;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}
           download={`travel-memories-${profile.username}-${format}.png`}
           className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--line)] px-4 text-xs font-semibold"
         >
           <Download className="h-3.5 w-3.5" /> Download PNG
         </a>
-      </div>
+      </div></> : null}
       {copyStatus === "manual" ? (
         <label className="mt-4 block text-sm">
           Copy this card link

@@ -9,6 +9,12 @@ const nextConfig: NextConfig = {
       // Bump the directory version whenever these pre-compressed assets change.
       source: "/assets/v4/cache-v1/:path*",
       headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    }, {
+      source: "/assets/share-cards/:path*",
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    }, {
+      source: "/assets/flags/:path*",
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
     }];
   },
   async rewrites() {

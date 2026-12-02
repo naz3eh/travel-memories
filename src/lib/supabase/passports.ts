@@ -84,7 +84,8 @@ export async function loadOwnedPassport(client: SupabaseClient, userId: string):
     signedUrls?.flatMap(({ path, signedUrl }) => path && signedUrl ? [[path, signedUrl]] : []),
   );
   return {
-    profile: { ...profiles.read(row), bio: row.bio ?? "" },
+    profile: { ...profiles.read(row), bio: row.bio ?? "",
+      shareCardRevision: row.share_card_revision, shareCardDataVersion: row.share_card_data_version },
     visitedCountries: countryRows.map(countries.read),
     stamps: stampRows.map((stamp) => ({
       ...stamps.read(stamp),
@@ -174,4 +175,6 @@ export async function savePassportChanges(
     (item) => item.id, (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
   await saveRows(client, "land_borders", userId, previous?.landBorders ?? [], next.landBorders,
     (item) => item.id, (item) => ({ ...borders.write(item), is_hidden: item.isHidden ?? false }));
+  const saved = check(await client.from("profiles").select("share_card_data_version").eq("id", userId).maybeSingle());
+  return saved?.share_card_data_version as string | undefined;
 }

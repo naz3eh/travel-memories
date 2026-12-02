@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { unstable_cache } from "next/cache";
 import { passportLeaderboardEntry } from "./leaderboard";
 import type { LeaderboardEntry } from "./demo-data";
 import type { TravellerPassportData } from "./types";
@@ -13,7 +14,7 @@ function camelize(value: unknown): unknown {
 
 // Server-only callers use an anonymous client, not cookies or a service-role key.
 // Thus the public-reader RPC cannot include owner-only hidden travel records.
-export async function publicLeaderboardEntries(): Promise<LeaderboardEntry[]> {
+export async function loadPublicLeaderboardEntries(): Promise<LeaderboardEntry[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return [];
@@ -35,3 +36,6 @@ export async function publicLeaderboardEntries(): Promise<LeaderboardEntry[]> {
       if (page.length < 250) return entries;
     }
 }
+
+export const publicLeaderboardEntries = unstable_cache(loadPublicLeaderboardEntries,
+  ["public-leaderboards-v1"], { revalidate: 600, tags: ["public-leaderboards"] });

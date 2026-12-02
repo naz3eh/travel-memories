@@ -19,13 +19,13 @@ export default function HomePage() {
           <p className="journal-eyebrow">A little world of your own</p>
           <h1 id="hero-title"><span>Create memories.</span><br /><em>Collect stamps.</em></h1>
           <p className="journal-support">The places you go, the ink you keep. A passport that’s yours forever.</p>
-          <div className="journal-actions"><Link className="journal-button" href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link><Link className="journal-text-link" href="/@demo">Take a little look <span aria-hidden="true">↓</span></Link></div>
+          <div className="journal-actions"><Link prefetch={false} className="journal-button" href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link><Link prefetch={false} className="journal-text-link" href="/@demo">Take a little look <span aria-hidden="true">↓</span></Link></div>
           <p className="journal-aside">No queues. Not even the fun airport kind.</p>
         </div>
         <div className="journal-hero-art">
           <p className="journal-hand-note" aria-hidden="true">a whole world<br />worth keeping ↘</p>
           <JournalGlobe />
-          <Link href="/@demo" className="journal-passport-peek"><Globe2 size={30} aria-hidden="true" /><div><span className="wordmark">Travel Memories</span><p>@demo · {sam.travellerClass.name}</p></div><ArrowUpRight size={17} aria-hidden="true" /></Link>
+          <Link prefetch={false} href="/@demo" className="journal-passport-peek"><Globe2 size={30} aria-hidden="true" /><div><span className="wordmark">Travel Memories</span><p>@demo · {sam.travellerClass.name}</p></div><ArrowUpRight size={17} aria-hidden="true" /></Link>
           <div className="journal-postmark" aria-hidden="true"><span>31°38′N 07°59′W</span><b>MARRAKESH</b><span>ONE FOR THE BOOKS</span></div>
         </div>
         <div className="journal-cloud journal-cloud-one" aria-hidden="true" /><div className="journal-cloud journal-cloud-two" aria-hidden="true" />
@@ -38,7 +38,7 @@ export default function HomePage() {
     <section className="journal-feature" aria-labelledby="passport-title">
       <div className="journal-section-heading"><p className="journal-eyebrow">A keepsake, not a camera roll</p><h2 id="passport-title">Keep the stamps<br /><em>you can’t get back.</em></h2><p className="journal-support">Real ink. Little stories. All the places that stayed with you.</p></div>
       <div className="journal-passport-stage"><LandingPassport /></div>
-      <Link className="journal-text-link" href="/@demo">Explore Sam’s passport <ArrowUpRight size={16} /></Link>
+      <Link prefetch={false} className="journal-text-link" href="/@demo">Explore Sam’s passport <ArrowUpRight size={16} /></Link>
     </section>
     <section className="journal-atlas" aria-labelledby="atlas-title">
       <div><p className="journal-eyebrow">Every dot has a story</p><h2 id="atlas-title">A few stops.<br /><em>A thousand stories.</em></h2><p className="journal-support">Keep the little journeys between the places you love.</p></div>
@@ -47,13 +47,13 @@ export default function HomePage() {
     <div className="journal-showcases">
       <section className="journal-upload" aria-labelledby="upload-title"><p className="journal-eyebrow">The ink is the keepsake</p><h2 id="upload-title">Every border,<br /><em>beautifully kept.</em></h2><p className="journal-support">A little crop. A little care. Your stamp, without the private bits.</p>
         <div className="journal-phone"><div className="journal-phone-bar"><span className="wordmark">Travel Memories</span><span aria-hidden="true">● ● ●</span></div><div className="journal-stamp-photo"><img src="/assets/samples/japan-entry-real.webp" alt="Cropped real Japanese immigration stamp" width="420" height="270" loading="lazy" /></div><div className="journal-saved"><span aria-hidden="true">✓</span> Real ink · Japan</div><img className="journal-loose-stamp" src="/assets/stamps/05-iceland.svg" alt="Illustrated Iceland travel stamp" width="130" height="115" loading="lazy" /></div>
-        <Link className="journal-text-link" href="/onboarding">Keep your first stamp <ArrowUpRight size={16} /></Link>
+        <Link prefetch={false} className="journal-text-link" href="/onboarding">Keep your first stamp <ArrowUpRight size={16} /></Link>
       </section>
-      <section className="journal-class" aria-labelledby="class-title"><p className="journal-eyebrow">A passport with personality</p><h2 id="class-title">Your kind<br /><em>of going places.</em></h2><p className="journal-support">Meet your traveller type, then share a little of your world.</p><div className="journal-reveal"><LandingClassReveal profile={DEMO_SAM_DATA.profile} score={sam} /></div><Link className="journal-text-link" href="/classes">Meet all 12 traveller types <ArrowUpRight size={16} /></Link></section>
+      <section className="journal-class" aria-labelledby="class-title"><p className="journal-eyebrow">A passport with personality</p><h2 id="class-title">Your kind<br /><em>of going places.</em></h2><p className="journal-support">Meet your traveller type, then share a little of your world.</p><div className="journal-reveal"><LandingClassReveal profile={DEMO_SAM_DATA.profile} score={sam} /></div><Link prefetch={false} className="journal-text-link" href="/classes">Meet all 12 traveller types <ArrowUpRight size={16} /></Link></section>
     </div>
-    <section className="journal-compare" aria-labelledby="compare-title"><div><p className="journal-eyebrow">Better with a travel friend</p><h2 id="compare-title">Different journeys.<br /><em>Same wide world.</em></h2><p className="journal-support">Find the places you share, and the ones still on your list.</p><Link className="journal-button" href="/@demo/vs/@maya">Compare passports <ArrowUpRight size={17} /></Link></div>
-      <div className="journal-compare-cards">{[{ data: DEMO_SAM_DATA, score: sam }, { data: DEMO_MAYA_DATA, score: maya }].map(({ data, score }) => <Link href={`/@${data.profile.username}`} key={data.profile.username} className="journal-friend-card"><img className="paper-cutout" src={score.travellerClass.mascotAsset} alt="" width="105" height="105" loading="lazy" /><h3>{data.profile.displayName.split(" ")[0]}</h3><p>{score.travellerClass.name}</p><b className="lining-tabular">{score.visitedCount}<small> countries</small></b><span className="font-mono-code">{score.total.toLocaleString("en-US")} PTS</span></Link>)}</div>
+    <section className="journal-compare" aria-labelledby="compare-title"><div><p className="journal-eyebrow">Better with a travel friend</p><h2 id="compare-title">Different journeys.<br /><em>Same wide world.</em></h2><p className="journal-support">Find the places you share, and the ones still on your list.</p><Link prefetch={false} className="journal-button" href="/@demo/vs/@maya">Compare passports <ArrowUpRight size={17} /></Link></div>
+      <div className="journal-compare-cards">{[{ data: DEMO_SAM_DATA, score: sam }, { data: DEMO_MAYA_DATA, score: maya }].map(({ data, score }) => <Link prefetch={false} href={`/@${data.profile.username}`} key={data.profile.username} className="journal-friend-card"><img className="paper-cutout" src={score.travellerClass.mascotAsset} alt="" width="105" height="105" loading="lazy" /><h3>{data.profile.displayName.split(" ")[0]}</h3><p>{score.travellerClass.name}</p><b className="lining-tabular">{score.visitedCount}<small> countries</small></b><span className="font-mono-code">{score.total.toLocaleString("en-US")} PTS</span></Link>)}</div>
     </section>
-    <section className="journal-finale" aria-labelledby="finale-title"><p className="journal-eyebrow">Your next chapter</p><h2 id="finale-title">The world leaves a mark.<br /><em>Keep yours.</em></h2><p className="journal-support">Start with one stamp. See where it takes you.</p><Link className="journal-button" href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link></section>
+    <section className="journal-finale" aria-labelledby="finale-title"><p className="journal-eyebrow">Your next chapter</p><h2 id="finale-title">The world leaves a mark.<br /><em>Keep yours.</em></h2><p className="journal-support">Start with one stamp. See where it takes you.</p><Link prefetch={false} className="journal-button" href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link></section>
   </main>;
 }

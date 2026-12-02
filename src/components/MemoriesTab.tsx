@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
 import Link from "next/link";
 import { Calendar, MapPin, Plus, Share2, X } from "lucide-react";
 import { COUNTRIES, getCountryByCode } from "@/lib/countries";
@@ -131,7 +132,7 @@ export function MemoriesTab({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ink-soft)]">
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="h-3.5 w-3.5 text-[var(--coral)]" />
-                        {country?.flag} {mem.placeName}
+                        <CountryFlag code={country?.code} /> {mem.placeName}
                       </span>
                       <span className="font-mono-code inline-flex items-center gap-1 text-[11px]">
                         <Calendar className="h-3 w-3" />
@@ -151,8 +152,7 @@ export function MemoriesTab({
                     <span className="font-mono-code text-[10.5px] uppercase tracking-[0.1em] text-[var(--ink-soft)]">
                       @{profile.username}
                     </span>
-                    <Link
-                      href={`/@${profile.username}/memory/${mem.serialNumber}`}
+                    <Link prefetch={false} href={`/@${profile.username}/memory/${mem.serialNumber}`}
                       className="font-mono-code inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.1em] text-[var(--coral)] hover:underline"
                     >
                       <Share2 className="h-3 w-3" /> Open card
@@ -219,7 +219,7 @@ export function MemoriesTab({
                 >
                   {COUNTRIES.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.flag} {c.name}
+                      {c.name}
                     </option>
                   ))}
                 </select>

@@ -607,7 +607,7 @@ export function StampUploadStudio({
               >
                 {COUNTRIES.map((c) => (
                   <option key={c.code} value={c.code}>
-                    {c.flag} {c.name}
+                    {c.name}
                   </option>
                 ))}
               </select>

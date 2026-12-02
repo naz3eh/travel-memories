@@ -63,6 +63,8 @@ export interface Profile {
   preferredAlbumView: AlbumViewMode;
   themeMode: ThemeMode;
   isDemo?: boolean;
+  shareCardRevision?: string;
+  shareCardDataVersion?: string;
 }
 
 export interface VisitedCountry {

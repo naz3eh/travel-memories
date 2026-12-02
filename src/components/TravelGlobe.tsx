@@ -190,7 +190,7 @@ export function TravelGlobe({
         mesh: pin,
         normal,
         code: info.code,
-        name: `${info.flag} ${info.name}`,
+        name: info.name,
       });
     }
 
