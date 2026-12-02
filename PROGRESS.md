@@ -1,4 +1,16 @@
-## V4 — working preview build
+## V4 — single-pass CPU/product fixes (preview pending)
+
+Share images now render in the owner's browser after saved data changes and persist to Supabase Storage. Both themes use only Feed 1600×900, Square 1600×1600 and Story 1080×1920; public URLs have one-year cache headers. Content revisions include home country and score, while database generation tokens prevent an older render replacing newer metadata. A manifest is published only after all six files exist. Demo PNGs are prebuilt static files; the legacy OG GET cannot render a PNG.
+
+Marketing/cabin pages remain static. Public profile metadata and leaderboard JSON use ten-minute ISR with authenticated mutation invalidation; comparison/passport/detail shells are static and private data still loads in the browser. Theme changes no longer save a server-side profile setting. The production middleware manifest is empty, so no middleware runs on assets or public routes.
+
+The landing passport now scrubs page curls with native scroll, with controls, mobile stamps-first mode and a reduced-motion stack. Default profile globes show country pins and ten recent routes (including lazily resolved manual airport entries). Visible flags use local SVGs; share cards expose percentile text in alt and dialog copy. Transient leaderboard reads get one bounded retry and status/body diagnostics; the failed country was Sudan, but its original response was not retained.
+
+Migrations 0006–0008 are applied. Privacy writes withdraw cached listings in the same server request; other invalidations are deduplicated against the owner's database/card revision. Old query-stat links resolve canonical data rather than trusting supplied stats. Immutable shared PNGs can remain accessible after privacy changes, as can previously downloaded copies; username links follow the current passport. Browser-only prototype sharing remains an explicit review decision because no canonical database record exists.
+
+Local typecheck and production build pass for this fix list. Per Nazeeh: no browser QA, Playwright, Lighthouse, axe, screenshots or recordings for this pass. Automatic non-production deployment stays disabled; only one manual preview is requested, with production untouched and the hosted 825f67f candidate frozen. Function-level CPU queries return 402 (paid Observability Plus required), so no top-function attribution or measured CPU savings are claimed.
+
+## V4 — working preview build (historical)
 
 Round-one QA remediation corrects Feed/Square exports to 1600×900/1600×1600 (Story remains1080×1920), uses theme ink in the Compare header, and restores focus after native Share dismissal. Public rankings now derive scores, home countries and percentiles from anonymous, opted-in public passports; Following uses actual follow records. The paginated public-reader migration is committed but must be applied only to the selected QA backend. Failed leaderboard reads are not cached.
 
