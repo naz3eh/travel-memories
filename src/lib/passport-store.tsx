@@ -51,6 +51,7 @@ interface PassportContextValue {
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Promise<Stamp | null>;
   addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
   addFlightLegs: (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => Promise<boolean>;
+  deleteFlightLeg: (username: string, legId: string) => Promise<boolean>;
   updateProfileSettings: (username: string, patch: Partial<Profile>) => Promise<boolean>;
   toggleItemHidden: (username: string, kind: "stamp" | "memory" | "leg", id: string) => Promise<boolean>;
 }
@@ -496,6 +497,20 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const deleteFlightLeg: PassportContextValue["deleteFlightLeg"] = async (username, legId) => {
+    const key = username.toLowerCase().replace(/^@/, "");
+    return Boolean(await mutatePassport(key, (previous) => {
+      const target = previous!;
+      if (!target.legs.some((leg) => leg.id === legId && leg.mode === "flight")) {
+        return { next: target, value: false };
+      }
+      return {
+        next: { ...target, legs: target.legs.filter((leg) => leg.id !== legId) },
+        value: true,
+      };
+    }));
+  };
+
   const updateProfileSettings = async (username: string, patch: Partial<Profile>) => {
     const key = username.toLowerCase().replace(/^@/, "");
     return Boolean(await mutatePassport(key, (previous) => ({
@@ -546,6 +561,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         addStamp,
         addMemory,
         addFlightLegs,
+        deleteFlightLeg,
         updateProfileSettings,
         toggleItemHidden,
       }}
