@@ -51,8 +51,8 @@ export default function OnboardingPage() {
   useEffect(() => {
     if (!ready || initialized.current || (accountEnabled && !signedIn)) return;
     let current = true;
-    initialized.current = true;
     if (activePassport) {
+      initialized.current = true;
       const { username, displayName, avatarUrl } = activePassport.profile;
       setIdentity({ username, displayName, avatarUrl });
       setHome(activePassport.profile.homeCountryCode);
@@ -65,12 +65,14 @@ export default function OnboardingPage() {
     setHome(localeHomeCountry(navigator.language));
     const client = createClient();
     if (!client) {
+      initialized.current = true;
       setIdentity({ username: `traveller_${crypto.randomUUID().slice(0, 8)}`, displayName: "Traveller" });
       return;
     }
     void client.auth.getUser().then(({ data, error: authError }) => {
       if (!current) return;
       if (authError || !data.user) { setError("Your sign-in expired. Please sign in again."); return; }
+      initialized.current = true;
       setIdentity(googleProfileDefaults(data.user));
     }).catch(() => { if (current) setError("Your account couldn’t be loaded. Please try again."); });
     return () => { current = false; };
@@ -174,7 +176,13 @@ export default function OnboardingPage() {
       <p>A passport is saved in this browser. Bring it into your account only if it belongs to you.</p>
       <div className="mt-3 flex flex-wrap gap-4"><button type="button" disabled={saving} className="min-h-11 underline" onClick={async () => {
         setSaving(true);
-        try { const imported = await importBrowserPassport(localPassportHandle); if (imported) router.push(`/@${imported.profile.username}`); }
+        try {
+          const handle = isAccountPassportHandle(localPassportHandle) ? localPassportHandle : identity.username;
+          const imported = await importBrowserPassport(handle);
+          if (!mounted.current) return;
+          if (imported) router.push(`/@${imported.profile.username}`);
+          else setError("Your browser passport couldn’t be brought over. Try another handle in profile details below.");
+        }
         finally { setSaving(false); }
       }}>Keep my browser passport</button><button type="button" disabled={saving} className="min-h-11 underline" onClick={dismissLocalPassport}>Start fresh instead</button></div>
     </aside> : null}
