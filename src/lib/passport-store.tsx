@@ -289,7 +289,10 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
           saved = { ...next, profile: { ...next.profile, shareCardDataVersion } };
           const { scheduleStoredCard, revalidatePublicPages } = await import("./stored-share-cards");
           if (!current()) return null;
-          await revalidatePublicPages();
+          // The write has committed. A cache outage must not invite an upload
+          // retry with a new stamp ID. Publication also retries this refresh.
+          await revalidatePublicPages().catch(error =>
+            console.error("Passport saved; public cache refresh failed", error));
           if (!current()) return null;
           scheduleStoredCard(saved);
         }

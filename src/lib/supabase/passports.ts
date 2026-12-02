@@ -206,7 +206,10 @@ export async function savePassportChanges(
     (item) => item.id, (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
   await saveRows(client, "land_borders", userId, previous?.landBorders ?? [], next.landBorders,
     (item) => item.id, (item) => ({ ...borders.write(item), is_hidden: item.isHidden ?? false }));
-  await retireStoredCard(client, userId, published?.share_card_revision);
+  // Data is already committed and its old publication pointer invalidated.
+  // Origin cleanup must not turn a successful insert into a retry/duplicate.
+  await retireStoredCard(client, userId, published?.share_card_revision).catch(error =>
+    console.error("Passport saved; previous share-card cleanup failed", error));
   const saved = check(await client.from("profiles").select("share_card_data_version").eq("id", userId).maybeSingle());
   return saved?.share_card_data_version as string | undefined;
 }
