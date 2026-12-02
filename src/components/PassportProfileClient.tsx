@@ -12,6 +12,7 @@ import { usePassports } from "@/lib/passport-store";
 import { ProfileGlobe } from "@/components/ProfileGlobe";
 import { ProfileStat } from "@/components/ProfileStat";
 import { PassportBooklet } from "@/components/PassportBooklet";
+import { OwnerShareCardRepair } from "@/components/OwnerShareCardRepair";
 const MemoriesTab = dynamic(() => import("./MemoriesTab").then(module => module.MemoriesTab));
 const FlightsTab = dynamic(() => import("./FlightsTab").then(module => module.FlightsTab));
 const TravellerClassReveal = dynamic(() => import("./TravellerClassReveal").then(module => module.TravellerClassReveal));
@@ -139,10 +140,12 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
       onClose={() => setShowShare(false)}
     />
   ) : null;
+  const shareCardRepair = isOwner ? <OwnerShareCardRepair key={data.profile.username} profile={data.profile} isOwner={isOwner} /> : null;
 
   if ((reveal || queryReveal) && isOwner) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
+        {shareCardRepair}
         <Link prefetch={false} href={`/@${data.profile.username}`} onClick={() => setQueryReveal(false)} className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--ink)] underline underline-offset-4">
           View my passport
         </Link>
@@ -158,6 +161,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
   return (
     <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
+      {shareCardRepair}
       {/* Boarding-Pass Header */}
       <section className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-6">
