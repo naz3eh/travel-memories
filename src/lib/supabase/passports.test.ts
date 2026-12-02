@@ -269,6 +269,33 @@ describe("Supabase passports", () => {
     expect(loaded?.legs[0]).toMatchObject(leg);
   });
 
+  it("rejects a duplicate flight before writing its imported country and generated stamp", async () => {
+    const previous = passport();
+    const leg: JourneyLeg = {
+      id: "0aaa0000-0000-4000-8000-000000000003", mode: "flight", originCode: "MIA", destinationCode: "SJU",
+      departureDate: "2025-10-02", source: "flighty", externalId: "same-flight",
+    };
+    const generatedStamp: Stamp = {
+      id: "generated-pr", countryCode: "PR", kind: "generated", direction: "entry",
+      portOfEntry: "PR", yearOnly: 2025,
+    };
+    const mock = mockSupabase();
+    mock.upsert.mockImplementation(async (table) => ({
+      data: null,
+      error: table === "journey_legs" ? new Error("duplicate flight") : null,
+    }));
+
+    await expect(savePassportChanges(mock.client, userId, previous, {
+      ...previous,
+      legs: [leg],
+      visitedCountries: [{ countryCode: "PR", status: "visited", visitYear: 2025 }],
+      stamps: [generatedStamp],
+    })).rejects.toThrow("duplicate flight");
+
+    expect(mock.upsert).toHaveBeenCalledOnce();
+    expect(mock.upsert).toHaveBeenCalledWith("journey_legs", expect.any(Array), { onConflict: "id" });
+  });
+
   it("deletes removed flight legs only from the owning profile", async () => {
     const leg: JourneyLeg = {
       id: stampId, mode: "flight", originCode: "SFO", destinationCode: "NRT", distanceKm: 8222,
