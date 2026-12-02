@@ -29,7 +29,7 @@ const stamp: Stamp = {
 function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
   const success = { data: null, error: null };
   const insert = vi.fn(async (_table: string, _body: unknown) => success as { data: null; error: unknown });
-  const upsert = vi.fn(async (_table: string, _body: unknown, _options: unknown) => success);
+  const upsert = vi.fn(async (_table: string, _body: unknown, _options: unknown): Promise<{ data: null; error: Error | null }> => success);
   const update = vi.fn(async (_table: string, _body: unknown, _key: string, _value: string) => success);
   const deleteRows = vi.fn(async (table: string, ownerKey: string, ownerId: string, keyColumn: string, ids: string[]) => {
     rows[table] = (rows[table] ?? []).filter((row) => {
@@ -273,7 +273,7 @@ describe("Supabase passports", () => {
     const previous = passport();
     const leg: JourneyLeg = {
       id: "0aaa0000-0000-4000-8000-000000000003", mode: "flight", originCode: "MIA", destinationCode: "SJU",
-      departureDate: "2025-10-02", source: "flighty", externalId: "same-flight",
+      departureDate: "2025-10-02", distanceKm: 0, source: "flighty", externalId: "same-flight",
     };
     const generatedStamp: Stamp = {
       id: "generated-pr", countryCode: "PR", kind: "generated", direction: "entry",
