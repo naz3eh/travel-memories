@@ -1,5 +1,6 @@
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex } from "@noble/hashes/utils";
+import { airlineKey } from "./airlines";
 import type { JourneyLeg } from "./types";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,7 +17,12 @@ export function databaseSafeLegId(userId: string, leg: JourneyLeg): string {
   if (UUID_PATTERN.test(leg.id)) return leg.id;
 
   const identity = leg.externalId ? `external:${leg.externalId}` : `id:${leg.id}`;
-  return stableDatabaseUuid(["travel-memories-leg", userId, leg.source, leg.mode, identity]);
+  const scopedIdentity = ["travel-memories-leg", userId, leg.source, leg.mode, identity];
+  if (!leg.externalId && leg.source === "openflights" && leg.mode === "flight") {
+    const carrier = airlineKey(leg.carrierCode, leg.carrierName);
+    if (carrier) scopedIdentity.push(`carrier:${carrier}`);
+  }
+  return stableDatabaseUuid(scopedIdentity);
 }
 
 export function databaseGeneratedStampId(userId: string, countryCode: string): string {
