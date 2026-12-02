@@ -110,6 +110,8 @@ button, a, input, select { -webkit-tap-highlight-color:transparent; }
 .rounded-3xl.border { box-shadow:0 14px 38px color-mix(in srgb,var(--shadow) 5%,transparent); }
 .paper-cutout { filter:drop-shadow(2px 5px 3px color-mix(in srgb,var(--shadow) 12%,transparent)); }
 .paper-cover { background-image:url('/assets/v4/cache-v1/crinkle.webp'); background-blend-mode:soft-light; background-size:500px; }
+/* Warm the illustrated mascot ink without changing real stamps or flags. */
+img[src^="/assets/mascots/"] { filter:sepia(1); }
 
 /* A physical leaf of paper in either light, not a grid of photo cards. */
 .passport-visa-page {

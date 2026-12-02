@@ -247,7 +247,7 @@ export function PassportBooklet({
                     </p>
                   </div>
 
-                  <p className="font-mono-code text-[10px] uppercase tracking-[0.18em] opacity-65">
+                  <p className="font-mono-code text-[10px] uppercase tracking-[0.18em]">
                     ORIGINAL TRAVEL JOURNAL · NOT A TRAVEL DOCUMENT
                   </p>
                 </div>
