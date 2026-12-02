@@ -1,506 +1,249 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CountryFlag } from "@/components/CountryFlag";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Search, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Pencil, Search, X } from "lucide-react";
+import { CountryFlag } from "@/components/CountryFlag";
+import { FlightImportPanel } from "@/components/FlightImportPanel";
 import { PassportAccountForm } from "@/components/PassportAccountForm";
+import { SearchableCombobox } from "@/components/SearchableCombobox";
 import { ALL_CONTINENTS, COUNTRIES, getCountryByCode } from "@/lib/countries";
-import { DEMO_PROFILES } from "@/lib/demo-data";
+import { countryMatchesSearch, countryOptions } from "@/lib/country-search";
+import { googleProfileDefaults, localeHomeCountry } from "@/lib/onboarding-defaults";
 import { usePassports } from "@/lib/passport-store";
-import { generateOriginalStampSvg } from "@/lib/generated-stamps";
-import { isPassportHandle, PASSPORT_HANDLE_PATTERN } from "@/lib/share-card";
-import { ACCOUNT_HANDLE_PATTERN, isAccountPassportHandle } from "@/lib/supabase/local-passport";
-import type { Profile } from "@/lib/types";
+import { ensureStoredCard } from "@/lib/stored-share-cards";
+import { createClient } from "@/lib/supabase/client";
+import { isAccountPassportHandle } from "@/lib/supabase/local-passport";
+import type { JourneyLeg, Profile, VisitedCountry } from "@/lib/types";
+
+const TravelGlobe = dynamic(() => import("@/components/TravelGlobe").then(module => module.TravelGlobe), { ssr: false });
+type Identity = { username: string; displayName: string; avatarUrl?: string };
+const continentOptions = [{ value: "All", label: "All continents" }, ...ALL_CONTINENTS.map(value => ({ value, label: value }))];
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const {
-    accountEnabled, accountLoadFailed, activeUsername, ready, signedIn,
-    createOrUpdateUserPassport, toggleVisitedCountry, getPassport,
-    localPassportHandle, importBrowserPassport, dismissLocalPassport,
-  } = usePassports();
-
-  const [step, setStep] = useState<1 | 2>(1);
-  const [username, setUsername] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [homeCountry, setHomeCountry] = useState("");
+  const { accountEnabled, accountLoadFailed, activePassport, ready, signedIn, storageError,
+    createOrUpdateUserPassport, localPassportHandle, importBrowserPassport, dismissLocalPassport } = usePassports();
+  const [identity, setIdentity] = useState<Identity | null>(null);
+  const [selected, setSelected] = useState<Map<string, VisitedCountry>>(() => new Map());
+  const [stagedLegs, setStagedLegs] = useState<JourneyLeg[]>([]);
+  const [home, setHome] = useState("");
+  const [bio, setBio] = useState("");
   const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
-  const [formError, setFormError] = useState("");
-  const [importHandle, setImportHandle] = useState<string | null>(null);
-  const [importHandleError, setImportHandleError] = useState("");
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [savedNewProfile, setSavedNewProfile] = useState(false);
-  const [savingCountry, setSavingCountry] = useState(false);
-  const wasSignedIn = useRef(false);
+  const [editDetails, setEditDetails] = useState(false);
+  const [editHome, setEditHome] = useState(false);
+  const [query, setQuery] = useState("");
+  const [continent, setContinent] = useState("All");
+  const [removed, setRemoved] = useState<VisitedCountry | null>(null);
+  const [slammed, setSlammed] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveStage, setSaveStage] = useState("");
+  const [error, setError] = useState("");
+  const initialized = useRef(false);
+  const mounted = useRef(true);
 
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("handle");
-    if (requested && isPassportHandle(requested)) setUsername(requested.toLowerCase());
+    mounted.current = true;
+    return () => { mounted.current = false; };
   }, []);
 
-  const [query, setQuery] = useState("");
-  const [continentFilter, setContinentFilter] = useState<string>("All");
-  const currentYear = new Date().getFullYear();
-  const [yearInput, setYearInput] = useState("");
-  const [yearError, setYearError] = useState(false);
-  const [lastStamp, setLastStamp] = useState<{ code: string; year: number } | null>(null);
-  const lastSlammedCode = lastStamp?.code;
-
-  const cleanHandle = username.toLowerCase();
-  const currentPassport = step === 2 ? getPassport(cleanHandle) : null;
+  useEffect(() => {
+    if (!ready || initialized.current || (accountEnabled && !signedIn)) return;
+    let current = true;
+    initialized.current = true;
+    if (activePassport) {
+      const { username, displayName, avatarUrl } = activePassport.profile;
+      setIdentity({ username, displayName, avatarUrl });
+      setHome(activePassport.profile.homeCountryCode);
+      setBio(activePassport.profile.bio);
+      setCoverColor(activePassport.profile.coverColor);
+      setSelected(new Map(activePassport.visitedCountries.filter(country => country.status === "visited")
+        .map(country => [country.countryCode.toUpperCase(), country])));
+      return;
+    }
+    setHome(localeHomeCountry(navigator.language));
+    const client = createClient();
+    if (!client) {
+      setIdentity({ username: `traveller_${crypto.randomUUID().slice(0, 8)}`, displayName: "Traveller" });
+      return;
+    }
+    void client.auth.getUser().then(({ data, error: authError }) => {
+      if (!current) return;
+      if (authError || !data.user) { setError("Your sign-in expired. Please sign in again."); return; }
+      setIdentity(googleProfileDefaults(data.user));
+    }).catch(() => { if (current) setError("Your account couldn’t be loaded. Please try again."); });
+    return () => { current = false; };
+  }, [ready, signedIn, accountEnabled, activePassport]);
 
   useEffect(() => {
-    if (wasSignedIn.current && !signedIn) {
-      setStep(1);
-      setSavedNewProfile(false);
-      setUsername("");
-      setDisplayName("");
-      setHomeCountry("");
-      setCoverColor("navy");
-      setFormError("");
-      setImportHandle(null);
-      setImportHandleError("");
-      setLastStamp(null);
-    }
-    wasSignedIn.current = signedIn;
-  }, [signedIn]);
+    if (!removed) return;
+    const timeout = window.setTimeout(() => setRemoved(null), 7000);
+    return () => window.clearTimeout(timeout);
+  }, [removed]);
 
-  const filteredCountries = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return COUNTRIES.filter((c) => {
-      if (c.isTerritory) return false;
-      if (continentFilter !== "All" && c.continent !== continentFilter) return false;
-      if (!q) return true;
-      return c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q);
+  const toggleCountry = useCallback((code: string) => {
+    if (saving || !getCountryByCode(code)) return;
+    const existing = selected.get(code);
+    setSelected(previous => {
+      const next = new Map(previous);
+      if (next.has(code)) next.delete(code);
+      else next.set(code, { countryCode: code, status: "visited" });
+      return next;
     });
-  }, [query, continentFilter]);
+    setRemoved(existing ?? null);
+    setSlammed(existing ? "" : code);
+  }, [selected, saving]);
 
-  useEffect(() => {
-    if (accountEnabled && ready && activeUsername && !savingProfile && !savedNewProfile) {
-      router.replace(`/@${activeUsername}`);
-    }
-  }, [accountEnabled, activeUsername, ready, router, savedNewProfile, savingProfile]);
+  const countTerritories = activePassport?.profile.countTerritories ?? false;
+  const choices = useMemo(() => COUNTRIES.filter(country => (!country.isTerritory || countTerritories) &&
+    (continent === "All" || country.continent === continent) && countryMatchesSearch(country, query)), [query, continent, countTerritories]);
+  const visits = useMemo(() => [...selected.values()], [selected]);
+  const countedVisits = useMemo(() => visits.filter(country => {
+    const info = getCountryByCode(country.countryCode);
+    return info && (!info.isTerritory || countTerritories);
+  }), [visits, countTerritories]);
+  const continents = useMemo(() => new Set(countedVisits.map(country => getCountryByCode(country.countryCode)!.continent)).size, [countedVisits]);
+  const allLegs = useMemo(() => [...(activePassport?.legs ?? []), ...stagedLegs], [activePassport?.legs, stagedLegs]);
 
-  const handleStart = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (savingProfile) return;
-    if (accountEnabled && cleanHandle.length < 2) {
-      setFormError("Use at least two characters for your passport handle.");
-      return;
+  const importFlights = (legs: JourneyLeg[]) => {
+    if (saving) return;
+    setStagedLegs(previous => [...previous, ...legs]);
+    setSelected(previous => {
+      const next = new Map(previous);
+      for (const leg of legs) for (const code of [leg.originCountryCode, leg.destinationCountryCode]) {
+        if (!code || !getCountryByCode(code) || next.has(code.toUpperCase())) continue;
+        const year = Number(leg.departureDate.slice(0, 4));
+        next.set(code.toUpperCase(), { countryCode: code.toUpperCase(), status: "visited",
+          ...(Number.isInteger(year) && year >= 1900 && year <= 2100 ? { visitYear: year } : {}) });
+      }
+      return next;
+    });
+  };
+
+  const finish = async () => {
+    if (saving || !identity) return;
+    if (!home) { setEditHome(true); setError("Choose your home country to continue."); return; }
+    if (!identity.displayName.trim() || !isAccountPassportHandle(identity.username)) {
+      setEditDetails(true); setError("Add a name and a handle with 2–30 lowercase letters, numbers or underscores."); return;
     }
-    if (Object.hasOwn(DEMO_PROFILES, cleanHandle)) {
-      setFormError("That handle belongs to an example passport. Pick another one.");
-      return;
-    }
-    setSavingProfile(true);
+    if (!selected.size && !activePassport) { setError("Pick a country you’ve visited, or import your flights."); return; }
+    setSaving(true);
+    setError("");
+    setSaveStage("Saving your passport…");
     try {
-      const created = await createOrUpdateUserPassport({
-        username: cleanHandle,
-        displayName: displayName.trim() || cleanHandle,
-        homeCountryCode: homeCountry,
-        coverColor,
+      // No visibility patch: new passports default public; linked legacy
+      // accounts retain their existing private/link-only visibility.
+      const saved = await createOrUpdateUserPassport({ ...identity, bio, coverColor, homeCountryCode: home }, {
+        visitedCountries: visits, legs: stagedLegs, originalUsername: activePassport?.profile.username,
       });
-      if (!created) return;
-      setSavedNewProfile(true);
-      setStep(2);
-      window.scrollTo(0, 0);
-    } finally {
-      setSavingProfile(false);
-    }
+      if (!mounted.current) return;
+      if (!saved) { setEditDetails(true); setError("Your passport couldn’t be saved. Check the details below and try again."); return; }
+      if (saved.profile.visibility !== "private" && accountEnabled) {
+        setSaveStage("Putting the finishing ink on your share card…");
+        await ensureStoredCard(saved.profile.username, saved.profile.shareCardDataVersion).catch(cause => {
+          console.warn("Passport saved; share card will retry when opened", { username: saved.profile.username,
+            message: cause instanceof Error ? cause.message : "Card generation unavailable" });
+        });
+      }
+      if (mounted.current) router.push(`/@${saved.profile.username}${activePassport ? "" : "?reveal=1"}`);
+    } catch { setError("Your passport couldn’t be saved. Please try again."); }
+    finally { setSaving(false); setSaveStage(""); }
   };
 
-  const handleImport = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (savingProfile || !localPassportHandle) return;
-    const handle = importHandle ?? localPassportHandle;
-    if (!isAccountPassportHandle(handle)) {
-      setImportHandle("");
-      setImportHandleError("Choose a handle with 2–30 lowercase letters, numbers, or underscores that isn’t used by an example passport.");
-      return;
-    }
-    setImportHandleError("");
-    setSavingProfile(true);
-    try {
-      const imported = await importBrowserPassport(handle);
-      if (!imported) setImportHandle(handle);
-    } finally {
-      setSavingProfile(false);
-    }
-  };
+  if (accountEnabled && !signedIn && ready) return <main className="onboarding-stage"><PassportAccountForm /></main>;
+  if (accountLoadFailed) return <main className="onboarding-stage"><div role="alert" className="mx-auto max-w-xl">
+    Your passport couldn’t be loaded. <button type="button" className="underline" onClick={() => window.location.reload()}>Try again</button>
+  </div></main>;
+  if (!ready || (!identity && !error)) return <main className="onboarding-stage" aria-busy="true"><p className="mx-auto max-w-5xl">Opening your passport…</p></main>;
+  if (!identity) return <main className="onboarding-stage"><div role="alert" className="mx-auto max-w-xl"><p>{error}</p>
+    <button type="button" className="journal-button mt-4" onClick={() => window.location.reload()}>Try again</button></div></main>;
 
-  const handlePickCountry = async (code: string) => {
-    if (savingCountry) return;
-    const already = currentPassport?.visitedCountries.some(
-      (c) => c.countryCode.toUpperCase() === code,
-    );
-    const visitYear = yearInput === "" ? currentYear : Number(yearInput);
-    if (!already && yearInput && (!/^\d{4}$/.test(yearInput) || visitYear < 1950 || visitYear > currentYear)) {
-      setYearError(true);
-      return;
-    }
-    setSavingCountry(true);
-    const saved = await toggleVisitedCountry(cleanHandle, code, visitYear);
-    setSavingCountry(false);
-    if (!saved) return;
-    if (!already) {
-      setLastStamp({ code, year: visitYear });
-    } else if (lastSlammedCode === code) {
-      setLastStamp(null);
-    }
-  };
+  return <main className="onboarding-stage"><div className="mx-auto max-w-6xl">
+    <header className="mb-7">
+      <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--ink-soft)]">{activePassport ? "Your passport, still collecting" : "Step 2 of 3 · Make it yours"}</p>
+      <div className="mt-2 flex items-center gap-4">
+        {identity.avatarUrl ? <img src={identity.avatarUrl} alt="" width="52" height="52" referrerPolicy="no-referrer" className="rounded-full" />
+          : <span aria-hidden="true" className="flex size-13 shrink-0 items-center justify-center rounded-full bg-[var(--paper-warm)] font-display text-xl">{identity.displayName.trim().slice(0, 1).toUpperCase()}</span>}
+        <h1 className="font-display text-4xl sm:text-5xl">{activePassport ? "Add a few places. Remove a few." : `Where have you been, ${identity.displayName.split(" ")[0]}?`}</h1>
+      </div>
+      <p className="mt-3 text-sm leading-relaxed text-[var(--ink-soft)]">Tap the places you’ve visited, or let your flights do the remembering.</p>
+    </header>
 
-  const slammedSvgUri = useMemo(() => {
-    if (!lastStamp) return null;
-    const svg = generateOriginalStampSvg({
-      countryCode: lastStamp.code,
-      yearOnly: lastStamp.year,
-      direction: "entry",
-    });
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [lastStamp]);
+    {localPassportHandle && !activePassport ? <aside className="mb-6 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-4 text-sm">
+      <p>A passport is saved in this browser. Bring it into your account only if it belongs to you.</p>
+      <div className="mt-3 flex flex-wrap gap-4"><button type="button" disabled={saving} className="min-h-11 underline" onClick={async () => {
+        setSaving(true);
+        try { const imported = await importBrowserPassport(localPassportHandle); if (imported) router.push(`/@${imported.profile.username}`); }
+        finally { setSaving(false); }
+      }}>Keep my browser passport</button><button type="button" disabled={saving} className="min-h-11 underline" onClick={dismissLocalPassport}>Start fresh instead</button></div>
+    </aside> : null}
 
-  const visitedSet = new Set(
-    (currentPassport?.visitedCountries ?? []).map((c) => c.countryCode.toUpperCase()),
-  );
-
-  if (accountEnabled && (!ready || (activeUsername && !savedNewProfile && !savingProfile))) {
-    return <main aria-busy="true" className="mx-auto max-w-xl px-4 py-10">Loading passport…</main>;
-  }
-  if (accountLoadFailed) {
-    return <main role="alert" className="mx-auto max-w-xl px-4 py-10">
-      Your passport couldn’t be loaded. <button type="button" onClick={() => window.location.reload()} className="underline">Try again</button>
-    </main>;
-  }
-  if (accountEnabled && !signedIn) {
-    return <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10"><PassportAccountForm /></main>;
-  }
-  if (localPassportHandle && !activeUsername) {
-    const needsHandle = importHandle !== null || !isAccountPassportHandle(localPassportHandle);
-    return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
-        <section className="mx-auto max-w-xl rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
-          <h1 className="font-display text-3xl text-[var(--ink)]">A passport is saved in this browser</h1>
-          <p className="mt-2 text-sm text-[var(--ink-soft)]">Only bring it into your account if it belongs to you.</p>
-          <form onSubmit={handleImport} className="mt-6 space-y-4">
-            {needsHandle ? (
-              <div>
-                <label htmlFor="import-passport-handle" className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                  Choose a passport handle
-                </label>
-                <input
-                  id="import-passport-handle"
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={30}
-                  pattern={ACCOUNT_HANDLE_PATTERN}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  disabled={savingProfile}
-                  value={importHandle ?? ""}
-                  onChange={(event) => {
-                    setImportHandle(event.target.value);
-                    setImportHandleError("");
-                  }}
-                  aria-describedby="import-passport-handle-hint"
-                  aria-invalid={Boolean(importHandleError)}
-                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2.5 text-base text-[var(--ink)]"
-                />
-                <p id="import-passport-handle-hint" className="mt-1 text-sm text-[var(--ink-soft)]">
-                  Use 2–30 lowercase letters, numbers, or underscores.
-                </p>
-                {importHandleError ? <p role="alert" className="mt-1 text-sm text-[var(--coral-deep)]">{importHandleError}</p> : null}
-              </div>
-            ) : null}
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-45"
-              >
-                {savingProfile ? "Importing passport…" : "Bring this browser's passport into your account"}
-              </button>
-              <button
-                type="button"
-                disabled={savingProfile}
-                onClick={dismissLocalPassport}
-                className="rounded-full border border-[var(--line)] px-5 py-3 text-sm font-semibold text-[var(--ink)] disabled:opacity-45"
-              >
-                Start fresh
-              </button>
-            </div>
-          </form>
-        </section>
-      </main>
-    );
-  }
-
-  return (
-    <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
-      {step === 1 ? (
-        <section className="mx-auto max-w-xl rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
-          <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
-            STEP 1 OF 2 · ISSUE YOUR PASSPORT
-          </p>
-          <h1 className="font-display mt-1 text-3xl text-[var(--ink)] sm:text-4xl">
-            Make your passport
-          </h1>
-          <p className="mt-2 text-sm text-[var(--ink-soft)]">
-            {accountEnabled
-              ? "Your passport details will be saved to your account."
-              : "No account needed. Your passport stays on this device; you can share a Traveller Class card."}
-          </p>
-
-          <form onSubmit={handleStart} className="mt-6 space-y-4">
-            <div>
-              <label htmlFor="passport-handle" className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                Passport handle
-              </label>
-              <div className="mt-1 flex items-center rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5">
-                <span className="font-mono-code text-xs text-[var(--ink-soft)]">
-                  @
-                </span>
-                <input
-                  id="passport-handle"
-                  type="text"
-                  required
-                  minLength={accountEnabled ? 2 : undefined}
-                  maxLength={24}
-                  pattern={PASSPORT_HANDLE_PATTERN}
-                  title="Use letters, numbers, or underscores."
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="e.g. alex_travels"
-                  aria-invalid={formError ? true : undefined}
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    setFormError("");
-                  }}
-                  className="font-mono-code w-full bg-transparent py-2.5 text-base text-[var(--ink)] focus:outline-none"
-                />
-              </div>
-              {formError ? <p role="alert" className="mt-1 text-sm text-[var(--coral-deep)]">{formError}</p> : null}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="passport-name" className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                  Display name
-                </label>
-                <input
-                  id="passport-name"
-                  type="text"
-                  required
-                  maxLength={40}
-                  autoComplete="nickname"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2.5 text-base text-[var(--ink)]"
-                />
-              </div>
-              <div>
-                <label htmlFor="passport-home" className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                  Home country
-                </label>
-                <select
-                  id="passport-home"
-                  required
-                  value={homeCountry}
-                  onChange={(e) => setHomeCountry(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-base text-[var(--ink)]"
-                >
-                  <option value="" disabled>Select your home country</option>
-                  {COUNTRIES.filter((c) => !c.isTerritory).map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                Passport cover color
-              </label>
-              <div className="mt-2 grid grid-cols-3 gap-2.5">
-                {(
-                  [
-                    { id: "navy", label: "Deep Navy", swatch: "#202D48" },
-                    { id: "coral", label: "Stamp Coral", swatch: "#8F3728" },
-                    { id: "sand", label: "Vintage Sand", swatch: "#5B4A3A" },
-                  ] as const
-                ).map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-pressed={coverColor === c.id}
-                    onClick={() => setCoverColor(c.id)}
-                    className={`flex items-center gap-2 rounded-xl border p-2.5 text-left text-xs font-medium ${
-                      coverColor === c.id
-                        ? "border-[var(--coral)] bg-[var(--coral)]/10 text-[var(--ink)]"
-                        : "border-[var(--line)] bg-[var(--paper-warm)] text-[var(--ink-soft)]"
-                    }`}
-                  >
-                    <span
-                      className="h-5 w-5 rounded-full"
-                      style={{ backgroundColor: c.swatch }}
-                    />
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={savingProfile}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] py-3.5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-45"
-            >
-              {savingProfile ? "Saving passport…" : "Start picking countries"} <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-        </section>
-      ) : (
-        <section className="space-y-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="min-w-0">
-              <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
-                STEP 2 OF 2 · TAP COUNTRIES TO SLAM STAMPS
-              </p>
-              <h1 className="font-display break-words text-3xl text-[var(--ink)] sm:text-4xl">
-                Where have you been, {displayName}?
-              </h1>
-              <p className="mt-1 text-sm text-[var(--ink-soft)]">We added your home country. Tap any others you’ve visited.</p>
-            </div>
+    <div className="country-editor-layout">
+      <section className="country-editor-globe" aria-label="Your selected places">
+        <TravelGlobe visitedCountries={visits} legs={allLegs} onSelectCountry={toggleCountry} height={350} />
+        <p role="status" aria-live="polite" className="font-display mt-5 text-center text-2xl">{countedVisits.length} {countedVisits.length === 1 ? "country" : "countries"} · {continents} {continents === 1 ? "continent" : "continents"}</p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2" aria-label="Selected countries">
+          {visits.map(country => <button type="button" key={country.countryCode} disabled={saving}
+            aria-label={`Remove ${getCountryByCode(country.countryCode)?.name ?? country.countryCode}`}
+            className={`country-editor-chip ${slammed === country.countryCode ? "country-slam" : ""}`}
+            onClick={() => toggleCountry(country.countryCode)}>
+            <CountryFlag code={country.countryCode} decorative />{getCountryByCode(country.countryCode)?.name ?? country.countryCode}<X size={14} aria-hidden="true" />
+          </button>)}
+          {!selected.size ? <p className="text-center text-sm text-[var(--ink-soft)]">Your map is waiting for its first bit of ink.</p> : null}
+        </div>
+        <details className="mt-5 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-4" open={editDetails} onToggle={event => setEditDetails(event.currentTarget.open)}>
+          <summary className="min-h-11 cursor-pointer text-sm font-semibold">Edit profile details</summary>
+          <div className="mt-3 space-y-4">
+            <label className="block text-sm">Name<input className="mt-1 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 text-base" value={identity.displayName} maxLength={80} disabled={saving}
+              onChange={event => setIdentity({ ...identity, displayName: event.target.value })} /></label>
+            <label className="block text-sm">Handle<input className="mt-1 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 text-base" value={identity.username} maxLength={30} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={saving}
+              onChange={event => setIdentity({ ...identity, username: event.target.value.toLowerCase() })} /></label>
+            <label className="block text-sm">About you<textarea className="mt-1 block min-h-20 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] p-3 text-base" value={bio} maxLength={280} disabled={saving}
+              placeholder="Add a line about you" onChange={event => setBio(event.target.value)} /></label>
+            <SearchableCombobox label="Passport cover" value={coverColor} onChange={value => setCoverColor(value === "coral" || value === "sand" ? value : "navy")} disabled={saving}
+              options={[{ value: "navy", label: "Navy" }, { value: "coral", label: "Coral" }, { value: "sand", label: "Sand" }]} />
           </div>
+        </details>
+      </section>
 
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Country Picker */}
-            <div className="space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 lg:col-span-7">
-              <div className="flex items-end gap-2">
-                <div className="relative min-w-0 flex-1">
-                  <Search className="pointer-events-none absolute bottom-3.5 left-3 h-4 w-4 text-[var(--ink-soft)]" />
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search countries"
-                    aria-label="Search countries"
-                    className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] pl-9 pr-2 text-base text-[var(--ink)]"
-                  />
-                </div>
-                <label className="font-mono-code text-xs text-[var(--ink-soft)]">
-                  Visit year
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={yearInput}
-                    placeholder={String(currentYear)}
-                    aria-invalid={yearError || undefined}
-                    aria-describedby={yearError ? "visit-year-error" : undefined}
-                    onChange={(e) => {
-                      setYearInput(e.target.value);
-                      setYearError(false);
-                    }}
-                    className="mt-1 block min-h-11 w-20 rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-2 text-base text-[var(--ink)]"
-                  />
-                </label>
-              </div>
-              {yearError ? <p id="visit-year-error" role="alert" className="text-sm text-[var(--coral-deep)]">
-                Enter a year between 1950 and {currentYear}, or leave it blank to use {currentYear}.
-              </p> : null}
-
-              <div className="flex flex-wrap gap-1.5">
-                {["All", ...ALL_CONTINENTS].map((cont) => (
-                  <button
-                    key={cont}
-                    type="button"
-                    onClick={() => setContinentFilter(cont)}
-                    className={`font-mono-code rounded-full px-3 py-1 text-[10.5px] uppercase tracking-[0.08em] ${
-                      continentFilter === cont
-                        ? "bg-[var(--ink)] text-[var(--paper)]"
-                        : "border border-[var(--line)] text-[var(--ink-soft)]"
-                    }`}
-                  >
-                    {cont}
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid max-h-[340px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
-                {filteredCountries.map((c) => {
-                  const active = visitedSet.has(c.code);
-                  return (
-                    <button
-                      key={c.code}
-                      type="button"
-                      aria-pressed={active}
-                      disabled={savingCountry}
-                      onClick={() => handlePickCountry(c.code)}
-                      className={`flex min-h-11 items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
-                        active
-                          ? "border-[var(--coral)] bg-[var(--coral)]/12 font-semibold text-[var(--ink)]"
-                          : "border-[var(--line)] bg-[var(--paper-warm)] text-[var(--ink-soft)] hover:border-[var(--ink)]"
-                      }`}
-                    >
-                      <span>
-                        {c.name}
-                      </span>
-                      {active ? <Check className="h-3.5 w-3.5 shrink-0 text-[var(--coral)]" /> : null}
-                    </button>
-                  );
-                })}
-              </div>
-              {!filteredCountries.length ? <p className="text-sm text-[var(--ink-soft)]">No countries match. Try another search or region.</p> : null}
-              <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
-                <button
-                  type="button"
-                  disabled={savingCountry}
-                  onClick={() => router.push(`/@${cleanHandle}?reveal=1`)}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--coral)] px-5 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
-                >
-                  Reveal my Traveller Class <ArrowRight className="h-4 w-4" />
-                </button>
-                <span aria-live="polite" className="font-mono-code text-xs text-[var(--ink-soft)]">
-                  {visitedSet.size} {visitedSet.size === 1 ? "country" : "countries"} added
-                </span>
-              </div>
-            </div>
-
-            {/* Live Stamp Slam Feedback + Globe */}
-            <div className="space-y-4 lg:col-span-5">
-              <div className="flex min-h-[170px] items-center justify-between gap-4 rounded-3xl border border-[var(--line)] bg-[var(--paper-warm)] p-5">
-                <div className="space-y-1">
-                  <p className="font-mono-code inline-flex items-center gap-1 text-[10.5px] uppercase tracking-[0.12em] text-[var(--coral)]">
-                    <Sparkles className="h-3 w-3" /> LATEST STAMP SLAMMED
-                  </p>
-                  <p className="font-display text-2xl text-[var(--ink)]">
-                    {lastSlammedCode
-                      ? <><CountryFlag code={lastSlammedCode} /> {getCountryByCode(lastSlammedCode)?.name ?? lastSlammedCode}</>
-                      : "Tap any country"}
-                  </p>
-                </div>
-
-                {slammedSvgUri ? (
-                  <img
-                    key={lastSlammedCode}
-                    src={slammedSvgUri}
-                    alt="Slammed stamp preview"
-                    className="h-28 w-28 animate-bounce object-contain [animation-iteration-count:1]"
-                  />
-                ) : null}
-              </div>
-
-            </div>
+      <section aria-label="Pick countries" className="min-w-0 space-y-5">
+        <fieldset disabled={saving} className="min-w-0 border-0 p-0"><FlightImportPanel existingLegs={allLegs} onConfirm={importFlights} /></fieldset>
+        <div>
+          <button type="button" disabled={saving} className="country-editor-chip" aria-expanded={editHome} onClick={() => setEditHome(value => !value)}>
+            <CountryFlag code={home} decorative /><span>Home: {getCountryByCode(home)?.name ?? "Choose a country"}</span><Pencil size={13} aria-hidden="true" />
+          </button>
+          {editHome || !home ? <div className="mt-3"><SearchableCombobox label="Home country" options={countryOptions} value={home} required disabled={saving}
+            placeholder="Search your home country" onChange={code => { setHome(code); if (code) setEditHome(false); }} /></div> : null}
+          <p className="mt-2 text-xs text-[var(--ink-soft)]">Home counts only when you select it as a place you’ve visited.</p>
+        </div>
+        <div><label htmlFor="country-search" className="mb-1.5 block text-sm font-medium">Find a country</label>
+          <div className="search-combobox-field"><Search size={17} aria-hidden="true" />
+            <input id="country-search" type="search" autoComplete="off" placeholder="Country, code or city — try Dubai" value={query} disabled={saving} onChange={event => setQuery(event.target.value)} />
           </div>
-        </section>
-      )}
-    </main>
-  );
+        </div>
+        <SearchableCombobox label="Continent" options={continentOptions} value={continent} onChange={value => setContinent(value || "All")} disabled={saving} />
+        <div className="country-picker-grid">
+          {choices.map(country => <button type="button" key={country.code} disabled={saving} className="country-picker-button"
+            aria-pressed={selected.has(country.code)} onClick={() => toggleCountry(country.code)}>
+            <CountryFlag code={country.code} decorative /><span>{country.name}</span>{selected.has(country.code) ? <Check size={16} aria-hidden="true" /> : null}
+          </button>)}
+        </div>
+        {!choices.length ? <p role="status" className="text-sm">No places found. Try the country name, code or a nearby city.</p> : null}
+      </section>
+    </div>
+
+    <div className="country-editor-actions flex flex-wrap items-center justify-between gap-4">
+      <div className="text-xs leading-relaxed text-[var(--ink-soft)]"><p>{activePassport ? "Your existing profile visibility stays the same." : "Your new passport will be public. Only add places you’re happy to share."}</p>
+        <p>No perfect dates needed. You can change your places any time.</p></div>
+      <button type="button" onClick={() => void finish()} disabled={saving || (!selected.size && !activePassport)} className="journal-button gap-3 disabled:opacity-60">
+        {saving ? saveStage || "Saving…" : activePassport ? "Save countries" : "Passport ready"}<ArrowRight size={17} aria-hidden="true" />
+      </button>
+    </div>
+    {error || storageError ? <p role="alert" className="mt-4 text-sm">{error || storageError}</p> : null}
+    {removed ? <div role="status" className="country-editor-undo"><span>{getCountryByCode(removed.countryCode)?.name} removed</span>
+      <button type="button" disabled={saving} onClick={() => { setSelected(previous => new Map(previous).set(removed.countryCode, removed)); setRemoved(null); }}>Undo</button>
+      <button type="button" aria-label="Dismiss undo" className="search-combobox-clear" onClick={() => setRemoved(null)}><X size={16} /></button>
+    </div> : null}
+  </div></main>;
 }
