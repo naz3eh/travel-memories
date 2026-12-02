@@ -49,8 +49,8 @@ export function leaderboardPercentiles(entries: LeaderboardEntry[], username: st
   return {
     homePct: percentile(homeCohort),
     worldPct: percentile(others),
-    homeCohortSize: homeCohort.length + 1,
-    worldCohortSize: others.length + 1,
+    homeCohortSize: entries.filter(entry => entry.homeCountryCode === home).length,
+    worldCohortSize: entries.length,
   };
 }
 
