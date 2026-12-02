@@ -206,6 +206,12 @@ export function PassportBooklet({
             className={styles.pages}
             onPointerDown={(event) => {
               if (event.pointerType !== "touch" || !event.isPrimary) return;
+              if (event.target instanceof Element && event.target.closest(
+                "button, a, input, select, textarea, label, summary, [role='button'], [role='link'], [contenteditable='true'], [tabindex]:not([tabindex='-1'])",
+              )) {
+                touchStart.current = null;
+                return;
+              }
               touchStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
               event.currentTarget.setPointerCapture(event.pointerId);
             }}
