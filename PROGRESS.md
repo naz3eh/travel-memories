@@ -3,7 +3,8 @@
 - Section 6 starts from integrated PR 18 at `5b4f797`, not main. Preview-only A (oxblood/sand), B (terracotta/dusk) and C (cocoa/amber) each cover day/night UI, leather, foil, sky and painted land/water; `?palette=a|b|c` selects before paint and survives navigation in session storage without changing an account.
 - Shared TypeScript tokens also serve the separate share-card work. A is only the review fallback, not the final palette decision. Original photos and flags retain their authentic colors.
 - Original three.js optical-depth atmosphere and grazing rim replace the old thin blue rim, with no borrowed Flighty code/assets or post-processing. Palette-specific compressed posters keep low-end/reduced-motion fallback, and all generated materials are built offline from the existing public-domain Natural Earth source. V1–V4 review snapshots are unchanged.
-- Budget scope: local typecheck/build and focused token-contrast assertions only; no browser QA round, independent preview deployment or production change. Final combined preview belongs to the integration owner.
+- Validation: local typecheck and dummy-only optimized build pass. Seven focused assertions cover AA text/button/foil contrast in all six palette/theme pairs and the URL bootstrap/storage fallback; near-threshold B/C day inks were darkened. UI mascot ink and synthetic fallback postmarks are warm; real photos and flags are unchanged.
+- Budget scope: no browser QA round, independent preview deployment or production change. Final combined preview belongs to the integration owner.
 
 ## Flight-entry and CSV import handoff (based on deployed 91cda9b)
 

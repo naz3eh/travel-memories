@@ -34,8 +34,8 @@ export const PALETTES: Record<PaletteId, Record<TimeTheme, PaletteTokens>> = {
   b: {
     day: {
       paper: "#fff0e5", paperElevated: "#fff9f2", paperWarm: "#f3d8c7", paperStage: "#eac9b8",
-      ink: "#40262c", muted: "#75504f", rule: "#ae8980",
-      accent: "#a34730", accentHover: "#843721", accentText: "#9c3d29", buttonInk: "#fff7ee",
+      ink: "#40262c", muted: "#6b4947", rule: "#ae8980",
+      accent: "#a34730", accentHover: "#843721", accentText: "#913720", buttonInk: "#fff7ee",
       cover: "#8b3e2c", coverFoil: "#ffe3b7",
       skyTop: "#f3d5bf", skyMiddle: "#f0d4cb", skyHorizon: "#fbe9d8",
       globeOcean: "#8ca49a", globeLand: "#e4be98", globeGlow: "#eab197",
@@ -53,7 +53,7 @@ export const PALETTES: Record<PaletteId, Record<TimeTheme, PaletteTokens>> = {
     day: {
       paper: "#fbf3e5", paperElevated: "#fffaf0", paperWarm: "#f2dfc0", paperStage: "#e8d0ae",
       ink: "#3b2c22", muted: "#705544", rule: "#aa8b6c",
-      accent: "#8c4c17", accentHover: "#713c12", accentText: "#8c4c17", buttonInk: "#fff8e9",
+      accent: "#844412", accentHover: "#713c12", accentText: "#844412", buttonInk: "#fff8e9",
       cover: "#4c3026", coverFoil: "#f2ce84",
       skyTop: "#edddc8", skyMiddle: "#f0d8d0", skyHorizon: "#f8e7ca",
       globeOcean: "#8da59b", globeLand: "#e4c590", globeGlow: "#e7b767",
