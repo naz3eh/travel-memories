@@ -449,7 +449,7 @@ export function FlightsTab({
             </div>
 
             <p className="text-sm text-[var(--ink-soft)]">
-              Add the flight number and date first, then choose the airports manually. No flight lookup provider is configured.
+              Add the flight number and date first, then choose the airports manually.
             </p>
 
             <div className="grid grid-cols-2 gap-3">
