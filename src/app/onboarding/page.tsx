@@ -44,6 +44,7 @@ export default function OnboardingPage() {
   const [error, setError] = useState("");
   const initialized = useRef(false);
   const mounted = useRef(true);
+  const setupGeneration = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -51,7 +52,30 @@ export default function OnboardingPage() {
   }, []);
 
   useEffect(() => {
-    if (!ready || initialized.current || (accountEnabled && !signedIn)) return;
+    if (accountEnabled && (!ready || !signedIn)) {
+      // router.refresh preserves client state. Never retain another owner's
+      // editable identity, country choices, flights or removal undo on auth changes.
+      ++setupGeneration.current;
+      initialized.current = false;
+      setIdentity(null);
+      setSelected(new Map());
+      setStagedLegs([]);
+      setShowImport(false);
+      setHome("");
+      setBio("");
+      setCoverColor("navy");
+      setRemoved(null);
+      setQuery("");
+      setContinent("All");
+      setSlammed("");
+      setEditDetails(false);
+      setEditHome(false);
+      setSaving(false);
+      setSaveStage("");
+      setError("");
+      return;
+    }
+    if (!ready || initialized.current) return;
     let current = true;
     if (activePassport) {
       initialized.current = true;
@@ -126,6 +150,8 @@ export default function OnboardingPage() {
 
   const finish = async () => {
     if (saving || !identity) return;
+    const generation = setupGeneration.current;
+    const current = () => mounted.current && generation === setupGeneration.current;
     if (!home) { setEditHome(true); setError("Choose your home country to continue."); return; }
     if (!identity.displayName.trim() || !isAccountPassportHandle(identity.username)) {
       setEditDetails(true); setError("Add a name and a handle with 2–30 lowercase letters, numbers or underscores."); return;
@@ -140,7 +166,7 @@ export default function OnboardingPage() {
       const saved = await createOrUpdateUserPassport({ ...identity, bio, coverColor, homeCountryCode: home }, {
         visitedCountries: visits, legs: stagedLegs, originalUsername: activePassport?.profile.username,
       });
-      if (!mounted.current) return;
+      if (!current()) return;
       if (!saved) { setEditDetails(true); setError("Your passport couldn’t be saved. Check the details below and try again."); return; }
       if (saved.profile.visibility !== "private" && accountEnabled) {
         setSaveStage("Putting the finishing ink on your share card…");
@@ -149,9 +175,9 @@ export default function OnboardingPage() {
             message: cause instanceof Error ? cause.message : "Card generation unavailable" });
         });
       }
-      if (mounted.current) router.push(`/@${saved.profile.username}${activePassport ? "" : "?reveal=1"}`);
-    } catch { setError("Your passport couldn’t be saved. Please try again."); }
-    finally { setSaving(false); setSaveStage(""); }
+      if (current()) router.push(`/@${saved.profile.username}${activePassport ? "" : "?reveal=1"}`);
+    } catch { if (current()) setError("Your passport couldn’t be saved. Please try again."); }
+    finally { if (current()) { setSaving(false); setSaveStage(""); } }
   };
 
   if (accountEnabled && !signedIn && ready) return <main className="onboarding-stage"><PassportAccountForm /></main>;
@@ -176,15 +202,17 @@ export default function OnboardingPage() {
     {localPassportHandle && !activePassport ? <aside className="mb-6 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-4 text-sm">
       <p>A passport is saved in this browser. Bring it into your account only if it belongs to you.</p>
       <div className="mt-3 flex flex-wrap gap-4"><button type="button" disabled={saving} className="min-h-11 underline" onClick={async () => {
+        const generation = setupGeneration.current;
+        const current = () => mounted.current && generation === setupGeneration.current;
         setSaving(true);
         try {
           const handle = isAccountPassportHandle(localPassportHandle) ? localPassportHandle : identity.username;
           const imported = await importBrowserPassport(handle);
-          if (!mounted.current) return;
+          if (!current()) return;
           if (imported) router.push(`/@${imported.profile.username}`);
           else setError("Your browser passport couldn’t be brought over. Try another handle in profile details below.");
         }
-        finally { setSaving(false); }
+        finally { if (current()) setSaving(false); }
       }}>Keep my browser passport</button><button type="button" disabled={saving} className="min-h-11 underline" onClick={dismissLocalPassport}>Start fresh instead</button></div>
     </aside> : null}
 
