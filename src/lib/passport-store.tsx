@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { useRouter } from "next/navigation";
 import demoSeed from "@/lib/demo-passports.json";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { createMemoryId } from "@/lib/memory-identity";
 import {
   ACTIVE_USER_KEY, isAccountPassportHandle, loadPassportSetup, prepareLocalPassport, STORAGE_KEY,
 } from "@/lib/supabase/local-passport";
@@ -517,7 +518,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       const maxSerial = target.memories.reduce((max, m) => Math.max(max, m.serialNumber), 0);
       const created: Memory = {
         ...memory,
-        id: userId ? crypto.randomUUID() : `mem-${Date.now()}`,
+        id: createMemoryId(),
         serialNumber: maxSerial + 1,
       };
 

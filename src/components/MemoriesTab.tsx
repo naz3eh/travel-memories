@@ -175,7 +175,7 @@ export function MemoriesTab({
                     <span className="font-mono-code text-[10.5px] uppercase tracking-[0.1em] text-[var(--ink-soft)]">
                       @{profile.username}
                     </span>
-                    <Link prefetch={false} href={`/@${profile.username}/memory/${mem.serialNumber}`}
+                    <Link prefetch={false} href={`/@${profile.username}/memory/${mem.id}`}
                       className="font-mono-code inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.1em] text-[var(--coral)] hover:underline"
                     >
                       <Share2 className="h-3 w-3" /> Open card
