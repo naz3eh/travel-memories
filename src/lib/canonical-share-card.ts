@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import demos from "./demo-passports.json";
 import { calculateTravellerScore } from "./scoring";
 import { isPassportHandle, makeCardSnapshot, type CardSnapshot } from "./share-card";
+import { getSupabaseConfiguration } from "./supabase/environment";
 import type { TravellerPassportData } from "./types";
 
 export type CanonicalShareCard = {
@@ -28,10 +29,9 @@ export async function loadCanonicalShareCard(username: string): Promise<Canonica
     return { card: makeCardSnapshot(passport.profile, calculateTravellerScore(passport)), revisionPointer: null, dataVersion: undefined };
   }
 
-  const origin = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!origin || !anonKey) return null;
-  const client = createClient(origin, anonKey, {
+  const configuration = getSupabaseConfiguration();
+  if (!configuration) return null;
+  const client = createClient(configuration.url, configuration.anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
   });

@@ -1,6 +1,21 @@
 import type { NextConfig } from "next";
+import { resolveSupabaseConfiguration } from "./src/lib/supabase/environment";
+
+resolveSupabaseConfiguration({
+  url: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+  anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+  vercelEnvironment: process.env.VERCEL_ENV ?? "",
+  nodeEnvironment: process.env.NODE_ENV ?? "",
+  previewProjectRef: process.env.PREVIEW_SUPABASE_PROJECT_REF ?? "",
+});
 
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "",
+    NEXT_PUBLIC_PREVIEW_SUPABASE_PROJECT_REF: process.env.VERCEL_ENV === "production"
+      ? ""
+      : process.env.PREVIEW_SUPABASE_PROJECT_REF ?? "",
+  },
   images: {
     unoptimized: true,
   },
