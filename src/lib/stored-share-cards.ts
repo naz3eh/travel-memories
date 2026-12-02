@@ -3,8 +3,9 @@ import { loadCanonicalShareCard } from "./canonical-share-card";
 import { fetchLeaderboard } from "./leaderboard-fetch";
 import { leaderboardPercentiles } from "./leaderboard";
 import { getPreviewPalette, type PaletteId } from "./palettes";
-import { CARD_ART_VERSION, CARD_DIMENSIONS, cardRevision, cardStorageDirectory, hasCurrentShareCardManifest, storedCardUrl,
+import { CARD_ART_VERSION, CARD_DIMENSIONS, cardRevision, cardStorageDirectory, hasCurrentShareCardManifest, isCardOwner, storedCardUrl,
   SHARE_CARD_BUCKET, type CardFormat, type CardSnapshot, type ShareCardPercentiles } from "./share-card";
+import { isSharedDatabasePreview } from "./shared-preview";
 import type { TravellerPassportData } from "./types";
 
 export type StoredCard = {
@@ -54,6 +55,7 @@ async function prepare(username: string, expectedVersion: string | undefined, pa
   if (!source) throw new Error("This passport is not publicly shareable.");
   const card = { ...source.card, paletteId };
   const { dataVersion } = source;
+  if (isSharedDatabasePreview() && card.storageOwner) return { card, percentiles: null, dataVersion };
   if (!card.storageOwner) return { card, percentiles: null };
   if (!dataVersion || (expectedVersion && dataVersion !== expectedVersion)) {
     throw new Error("Your passport changed. Please prepare the latest card.");
@@ -135,7 +137,8 @@ export function ensureStoredCard(username: string, expectedVersion?: string): Pr
 
 export function scheduleStoredCard(passport: TravellerPassportData) {
   clearTimeout(latestChange);
-  if (passport.profile.visibility === "private") return;
+  if (passport.profile.visibility === "private" ||
+    (isSharedDatabasePreview() && isCardOwner(passport.profile.id))) return;
   latestChange = setTimeout(() => {
     void ensureStoredCard(passport.profile.username, passport.profile.shareCardDataVersion).catch(error =>
       console.error("Share card preparation failed", { countryCode: passport.profile.homeCountryCode,
