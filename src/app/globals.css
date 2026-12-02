@@ -44,22 +44,15 @@
 
 :root {
   color-scheme:light;
-  --paper: #f7efe1;
-  --paper-elevated: #ffffff;
-  --paper-warm: #f5e9dc;
-  --paper-stage: #eee2d4;
-  --ink: #202d48;
-  --muted: #5d626c;
   --ink-soft: var(--muted);
-  --rule: #27374b26;
   --line: var(--rule);
-  --coral: #a94331;
-  --coral-hover: #a64333;
   --coral-deep: var(--coral-hover);
-  --hero-button: #a94331;
-  --hero-button-ink: #fff4e7;
-  --apricot: #f3c9ad;
-  --sky: #dceaf2;
+  --hero-button: var(--coral);
+  --hero-button-ink: var(--button-ink);
+  --apricot: var(--paper-warm);
+  --sky: var(--sky-top);
+  --shadow: #281b16;
+  --scrim: #241917;
   --font-display: "Fraunces", Georgia, serif;
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
@@ -67,20 +60,8 @@
 
 [data-theme="night"] {
   color-scheme:dark;
-  --paper: #17263a;
-  --paper-elevated: #24374b;
-  --paper-warm: #203349;
-  --paper-stage: #0d1424;
-  --ink: #f6efe4;
-  --muted: #c0cbd1;
-  --rule: #e2eadc32;
-  --coral: #b34a38;
-  --coral-hover: #993b2b;
-  --accent-text: #f1c89d;
-  --hero-button: #f1c89d;
-  --hero-button-ink: #21354a;
-  --apricot: #352925;
-  --sky: #1d324d;
+  --hero-button: var(--accent-text);
+  --hero-button-ink: var(--paper-stage);
 }
 
 * {
@@ -108,7 +89,7 @@ body::after { content:""; pointer-events:none; position:fixed; inset:0; z-index:
 [data-theme="night"] body::after { opacity:.37; }
 .site-header { background:color-mix(in srgb,var(--paper) 92%,transparent); }
 .site-header .wordmark { white-space:nowrap; flex-shrink:0; }
-.site-header .site-header-signup { display:inline-flex; background:var(--coral); color:#fff4e7; }
+.site-header .site-header-signup { display:inline-flex; background:var(--coral); color:var(--button-ink); }
 @media(max-width:639px) {
   .site-header-row { padding-inline:12px; gap:8px; }
   .site-header-row .wordmark { font-size:19px; }
@@ -122,23 +103,18 @@ body::after { content:""; pointer-events:none; position:fixed; inset:0; z-index:
   .site-header-row .wordmark { font-size:17px; }
   .site-header .site-header-signup { max-width:62px; padding-inline:10px; font-size:11px; }
 }
-.landing-header { background:color-mix(in srgb,#bcced1 92%,transparent); }
-[data-theme="night"] .landing-header { background:color-mix(in srgb,#17263e 94%,transparent); }
+.landing-header { background:color-mix(in srgb,var(--sky-top) 94%,transparent); }
 .time-pill { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; min-width:82px; padding:8px 12px; border:1px solid var(--rule); border-radius:40px; color:var(--ink); font-size:12px; background:color-mix(in srgb,var(--paper) 35%,transparent); }
 :focus-visible { outline:2px solid var(--ink); outline-offset:5px; }
 button, a, input, select { -webkit-tap-highlight-color:transparent; }
-.rounded-3xl.border { box-shadow:0 14px 38px #283a4b0b; }
-[data-theme="night"] .text-\[var\(--coral\)\] { color:#f6ba9c; }
-.paper-cutout { filter:drop-shadow(2px 5px 3px #14263820); }
+.rounded-3xl.border { box-shadow:0 14px 38px color-mix(in srgb,var(--shadow) 5%,transparent); }
+.paper-cutout { filter:drop-shadow(2px 5px 3px color-mix(in srgb,var(--shadow) 12%,transparent)); }
 .paper-cover { background-image:url('/assets/v4/cache-v1/crinkle.webp'); background-blend-mode:soft-light; background-size:500px; }
 
 /* A physical leaf of paper in either light, not a grid of photo cards. */
 .passport-visa-page {
-  --paper:#f3e8d5; --ink:#26374a; --muted:#53606b; --ink-soft:var(--muted);
-  --rule:#27374b30; --line:var(--rule);
   isolation:isolate;
 }
-[data-theme=night] .passport-visa-page { --paper:#c3cccb; --muted:#39495c; }
 .passport-ink-layout { position:relative; flex:1; min-height:520px; margin:12px 0; }
 /* Blend the rotated group: image-only blending is isolated by its transform,
    allowing opaque scan paper to erase a neighbouring ink impression. */
@@ -155,8 +131,7 @@ button, a, input, select { -webkit-tap-highlight-color:transparent; }
 .passport-inked-image { width:100%; aspect-ratio:1; object-fit:contain; }
 .passport-ink-mark { position:absolute; bottom:9%; right:7%; color:var(--ink-soft); }
 .passport-ink-caption { display:block; margin-top:2px; text-align:center; font:8px var(--font-mono); letter-spacing:.08em; color:var(--ink-soft); }
-.leaderboard-current { --ink-soft:#4f5360; }
-[data-theme=night] .leaderboard-current { --ink-soft:#c0cbd1; }
+.leaderboard-current { --ink-soft:var(--muted); }
 .country-flag { display:inline-block; width:1.25em; height:.94em; object-fit:cover; vertical-align:-.1em; border-radius:2px; flex-shrink:0; }
 .theme-night { display:none; }
 [data-theme="night"] .theme-day { display:none; }

@@ -100,6 +100,7 @@ export const PALETTE_STYLES = (Object.keys(PALETTES) as PaletteId[]).flatMap(id 
     const selector = `:root[data-palette="${id}"]${theme === "night" ? '[data-theme="night"]' : ':not([data-theme="night"])'}`;
     const fallback = id === "a" ? `,:root${theme === "night" ? '[data-theme="night"]' : ':not([data-theme="night"])'}` : "";
     const tokens = getPalette(id, theme);
-    return `${selector}${fallback}{${(Object.keys(cssNames) as (keyof PaletteTokens)[]).map(key => `--${cssNames[key]}:${tokens[key]}`).join(";")}}`;
+    const asset = (kind: string) => `url("/assets/palettes/v1/${id}-${theme}-${kind}.webp")`;
+    return `${selector}${fallback}{${(Object.keys(cssNames) as (keyof PaletteTokens)[]).map(key => `--${cssNames[key]}:${tokens[key]}`).join(";")};--globe-poster:${asset("globe")};--globe-base-poster:${asset("globe-base")};--atlas-image:${asset("atlas")};--cloud-image:${asset("cloud")}}`;
   }),
 ).join("\n");

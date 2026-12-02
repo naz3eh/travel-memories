@@ -61,7 +61,7 @@ export default function MemoryDetailClient() {
             alt={memory.title}
             className="h-full w-full object-cover"
           />
-          <span className="font-mono-code absolute left-4 top-4 rounded-full bg-[#202D48]/90 px-3 py-1 text-xs uppercase tracking-[0.14em] text-[#FCF8F2]">
+          <span className="font-mono-code absolute left-4 top-4 rounded-full bg-[var(--scrim)]/90 px-3 py-1 text-xs uppercase tracking-[0.14em] text-[#FCF8F2]">
             Memory #{serialPadded}
           </span>
         </div>

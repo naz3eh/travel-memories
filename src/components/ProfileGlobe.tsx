@@ -62,20 +62,16 @@ function GlobePoster({ visitedCountries = [], legs = [] }: { visitedCountries?: 
     .sort((a, b) => b.departureDate.localeCompare(a.departureDate))
     .map(leg => posterArc(leg, airport)).filter(Boolean).slice(0, 10);
   return <section aria-label="Travel globe" className="travel-globe">
-    <link rel="preload" as="image" href="/assets/v4/cache-v1/globe-base-day.webp" fetchPriority="high" />
-    <link rel="preload" as="image" href="/assets/v4/cache-v1/globe-base-night.webp" fetchPriority="high" />
     <div className="relative h-[380px]">
-      <img src="/assets/v4/cache-v1/globe-base-day.webp" width="680" height="680" fetchPriority="high"
-        alt="Painted atlas globe with visited country pins and recent travel routes; countries listed below" className="theme-day h-full w-full object-contain" />
-      <img src="/assets/v4/cache-v1/globe-base-night.webp" width="680" height="680" fetchPriority="high"
-        alt="Moonlit atlas globe with visited country pins and recent travel routes; countries listed below" className="theme-night h-full w-full object-contain" />
+      <div role="img" aria-label="Painted atlas globe with visited country pins and recent travel routes; countries listed below"
+        className="palette-globe-poster h-full w-full" />
       <svg viewBox="0 0 680 680" preserveAspectRatio="xMidYMid meet" aria-hidden="true"
         className="pointer-events-none absolute inset-0 h-full w-full">
-        {routes.map((path, index) => <path key={index} d={path} fill="none" stroke="var(--coral)"
+        {routes.map((path, index) => <path key={index} d={path} fill="none" stroke="var(--accent-text)"
           strokeWidth="1.6" strokeDasharray="2 4" opacity=".8" />)}
         {points.map(({ code, point }) => <g key={code}>
           <circle cx={point!.x} cy={point!.y} r="5.5" fill="var(--paper)" opacity=".75" />
-          <circle cx={point!.x} cy={point!.y} r="3.5" fill="var(--coral)" />
+          <circle cx={point!.x} cy={point!.y} r="3.5" fill="var(--accent-text)" />
         </g>)}
       </svg>
     </div>

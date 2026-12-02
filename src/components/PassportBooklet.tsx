@@ -17,12 +17,6 @@ interface PassportBookletProps {
   onDeleteStamp?: (stampId: string) => Promise<boolean>;
 }
 
-const COVER_STYLES: Record<Profile["coverColor"], { bg: string; accent: string }> = {
-  navy: { bg: "#202D48", accent: "#F3C9AD" },
-  coral: { bg: "#8F3728", accent: "#FCF8F2" },
-  sand: { bg: "#5B4A3A", accent: "#F3C9AD" },
-};
-
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]";
 const singlePageQuery = "(width < 48rem)";
 
@@ -75,7 +69,6 @@ export function PassportBooklet({
     onStampFocused?.();
   }, [focusStampId, onStampFocused, pages]);
 
-  const cover = COVER_STYLES[profile.coverColor] ?? COVER_STYLES.navy;
   const position = singlePage
     ? firstPage === 0 ? "Cover" : `Page ${firstPage} of ${pages.length}`
     : `Spread ${index + 1} of ${count}`;
@@ -235,7 +228,7 @@ export function PassportBooklet({
               {firstPage === 0 ? (
                 <div
                   className="paper-cover flex min-h-[460px] min-w-0 max-w-full flex-col items-center justify-between p-8 text-center"
-                  style={{ backgroundColor: cover.bg, color: cover.accent }}
+                  style={{ backgroundColor: "var(--cover)", color: "var(--cover-foil)" }}
                 >
                   <p className="font-mono-code text-[11px] uppercase tracking-[0.2em] opacity-80">
                     COLLECTOR PASSPORT
@@ -244,11 +237,11 @@ export function PassportBooklet({
                   <div className="flex w-full min-w-0 max-w-full flex-col items-center gap-5">
                     <div
                       className="flex h-24 w-24 items-center justify-center rounded-full border-2"
-                      style={{ borderColor: `${cover.accent}66` }}
+                      style={{ borderColor: "color-mix(in srgb,var(--cover-foil) 40%,transparent)" }}
                     >
                       <Globe2 className="h-11 w-11" />
                     </div>
-                    <h3 className="wordmark text-3xl text-[#FCF8F2]">Travel Memories</h3>
+                    <h3 className="wordmark text-3xl text-[var(--cover-foil)]">Travel Memories</h3>
                     <p className="font-mono-code w-full max-w-full text-xs uppercase tracking-[0.16em] opacity-85 [overflow-wrap:anywhere]">
                       {profile.displayName} · @{profile.username}
                     </p>

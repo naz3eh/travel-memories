@@ -128,7 +128,7 @@ export function MemoriesTab({
                     alt={mem.title}
                     className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                   />
-                  <span className="font-mono-code absolute left-3 top-3 rounded-full bg-[#202D48]/88 px-2.5 py-1 text-[10.5px] uppercase tracking-[0.12em] text-[#FCF8F2]">
+                  <span className="font-mono-code absolute left-3 top-3 rounded-full bg-[var(--scrim)]/90 px-2.5 py-1 text-[10.5px] uppercase tracking-[0.12em] text-[#FCF8F2]">
                     Memory #{serialPadded}
                   </span>
                   {canEdit && onDeleteMemory ? (
@@ -192,7 +192,7 @@ export function MemoriesTab({
       {/* Add Memory Modal */}
       {openModal ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#202D48]/65 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]/65 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-label="Add a travel memory"
