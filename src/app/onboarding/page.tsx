@@ -261,8 +261,6 @@ export default function OnboardingPage() {
               onChange={event => setIdentity({ ...identity, displayName: event.target.value })} /></label>
             <label className="block text-sm">About you<textarea className="mt-1 block min-h-20 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] p-3 text-base" value={bio} maxLength={280} disabled={saving}
               placeholder="Add a line about you" onChange={event => setBio(event.target.value)} /></label>
-            <SearchableCombobox label="Passport cover" value={coverColor} onChange={value => setCoverColor(value === "coral" || value === "sand" ? value : "navy")} disabled={saving}
-              options={[{ value: "navy", label: "Navy" }, { value: "coral", label: "Coral" }, { value: "sand", label: "Sand" }]} />
           </div>
         </details>
       </section>
