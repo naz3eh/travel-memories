@@ -13,6 +13,12 @@ export type StoredCard = {
 };
 const pending = new Map<string, Promise<StoredCard>>();
 let latestChange: ReturnType<typeof setTimeout> | undefined;
+let sessionGeneration = 0;
+export function resetStoredCardSession() {
+  sessionGeneration++;
+  clearTimeout(latestChange);
+  pending.clear();
+}
 export async function revalidatePublicPages() {
   const client = createClient();
   const session = client ? (await client.auth.getSession()).data.session : null;
@@ -24,7 +30,12 @@ export async function revalidatePublicPages() {
 }
 
 async function prepare(username: string, expectedVersion?: string): Promise<StoredCard> {
+  const generation = sessionGeneration;
+  const assertCurrent = () => {
+    if (generation !== sessionGeneration) throw new Error("Account changed. Open Share again.");
+  };
   const source = await loadCanonicalShareCard(username);
+  assertCurrent();
   if (!source) throw new Error("This passport is not publicly shareable.");
   const { card, dataVersion } = source;
   if (!card.storageOwner) return { card, percentiles: demoCardPercentiles(card.points) }; // Demo PNGs were built once.
@@ -43,10 +54,11 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
     const stored = await saved.json() as { percentiles?: StoredCard["percentiles"] };
     percentiles = stored.percentiles ?? null;
   } else {
-    percentiles = leaderboardPercentiles(await fetchLeaderboard(), card.username, card.homeCountryCode ?? "", card.points);
+    percentiles = leaderboardPercentiles(await fetchLeaderboard(undefined, card.homeCountryCode), card.username, card.homeCountryCode ?? "", card.points);
     const { renderCardPng } = await import("./share-card-browser");
     const bucket = client.storage.from(SHARE_CARD_BUCKET);
     const upload = async (file: string, body: Blob) => {
+      assertCurrent();
       const { error } = await bucket.upload(`${directory}/${file}`, body, {
         contentType: body.type, cacheControl: "31536000", upsert: false,
       });
@@ -61,18 +73,20 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
     }
     await upload("snapshot.json", new Blob([JSON.stringify({ ...card, percentiles })], { type: "application/json" }));
   }
+  assertCurrent();
   const { error, data } = await client.from("profiles")
     .update({ share_card_revision: cardRevision(card) })
     .eq("id", card.storageOwner).eq("share_card_data_version", dataVersion)
     .select("id");
   if (error) throw error;
   if (!data?.length) throw new Error("Your passport changed. Please prepare the new card.");
+  assertCurrent();
   await revalidatePublicPages();
   return { card, percentiles, dataVersion };
 }
 
 export function ensureStoredCard(username: string, expectedVersion?: string): Promise<StoredCard> {
-  const key = `${username}/${expectedVersion ?? ""}`;
+  const key = `${sessionGeneration}/${username}/${expectedVersion ?? ""}`;
   if (!pending.has(key)) {
     const job = prepare(username, expectedVersion).finally(() => pending.delete(key));
     pending.set(key, job);
@@ -84,6 +98,8 @@ export function scheduleStoredCard(passport: TravellerPassportData) {
   clearTimeout(latestChange);
   if (passport.profile.visibility === "private") return;
   latestChange = setTimeout(() => {
-    void ensureStoredCard(passport.profile.username, passport.profile.shareCardDataVersion).catch(() => undefined);
+    void ensureStoredCard(passport.profile.username, passport.profile.shareCardDataVersion).catch(error =>
+      console.error("Share card preparation failed", { countryCode: passport.profile.homeCountryCode,
+        message: error instanceof Error ? error.message : "Storage or database error" }));
   }, 800);
 }

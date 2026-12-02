@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { JourneyLeg, Stamp, TravellerPassportData } from "@/lib/types";
 import { loadOwnedPassport, savePassportChanges, STAMP_BUCKET } from "./passports";
 
@@ -7,6 +7,8 @@ const userId = "0aaa0000-0000-4000-8000-000000000001";
 const stampId = "0aaa0000-0000-4000-8000-000000000002";
 const copy = "data:image/png;base64,Y29weQ==";
 const objectPath = `${userId}/${stampId}.png`;
+const nativeFetch = globalThis.fetch.bind(globalThis);
+afterEach(() => vi.unstubAllGlobals());
 
 function passport(): TravellerPassportData {
   return {
@@ -56,8 +58,15 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
     data: paths.map((path) => ({ path, signedUrl: `https://example.test/signed/${path}` })), error: null,
   }));
   const bucket = vi.fn(() => ({ upload, remove, createSignedUrls }));
-  const client = { from, storage: { from: bucket } } as unknown as SupabaseClient;
-  return { client, from, filter, range, insert, update, upsert, bucket, upload, remove, createSignedUrls };
+  const getSession = vi.fn(async () => ({ data: { session: { user: { id: userId }, access_token: "test-token" } } }));
+  const request = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url !== "/api/profile/privacy") return nativeFetch(url, init);
+    return init?.method === "POST" ? new Response(null, { status: 204 })
+      : rows.profiles?.[0] ? Response.json(rows.profiles[0]) : new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", request);
+  const client = { from, storage: { from: bucket }, auth: { getSession } } as unknown as SupabaseClient;
+  return { client, from, filter, range, insert, update, upsert, bucket, upload, remove, createSignedUrls, request, getSession };
 }
 
 describe("Supabase passports", () => {
@@ -78,7 +87,11 @@ describe("Supabase passports", () => {
     const before = passport();
     const next = { ...before, profile: { ...before.profile, hideExactDates: true } };
     await savePassportChanges(mock.client, userId, before, next);
-    expect(mock.update).toHaveBeenCalledWith("profiles", { hide_exact_dates: true }, "id", userId);
+    expect(mock.request).toHaveBeenCalledWith("/api/profile/privacy", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ hide_exact_dates: true }),
+      headers: expect.objectContaining({ "X-Passport-Owner": userId }),
+    }));
+    expect(mock.update).not.toHaveBeenCalled();
     expect(mock.upsert).not.toHaveBeenCalled();
     await expect(savePassportChanges(mock.client, stampId, before, next)).rejects.toThrow("Only the owner");
   });
@@ -128,7 +141,9 @@ describe("Supabase passports", () => {
       ],
     });
     const loaded = await loadOwnedPassport(mock.client, userId);
-    expect(mock.filter).toHaveBeenCalledWith("profiles", "id", userId);
+    expect(mock.request).toHaveBeenCalledWith("/api/profile/privacy", expect.objectContaining({
+      cache: "no-store", headers: expect.objectContaining({ "X-Passport-Owner": userId }),
+    }));
     expect(mock.filter).toHaveBeenCalledWith("stamps", "profile_id", userId);
     expect(mock.createSignedUrls).toHaveBeenCalledWith([objectPath], 3600);
     expect(loaded?.profile).toMatchObject({ displayName: "Traveller", homeCountryCode: "JP" });
@@ -141,7 +156,7 @@ describe("Supabase passports", () => {
   it("distinguishes a confirmed account without a profile from a stored passport", async () => {
     const mock = mockSupabase();
     expect(await loadOwnedPassport(mock.client, userId)).toBeNull();
-    expect(mock.from).toHaveBeenCalledExactlyOnceWith("profiles");
+    expect(mock.from).not.toHaveBeenCalled();
     expect(mock.bucket).not.toHaveBeenCalled();
   });
 

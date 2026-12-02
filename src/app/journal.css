@@ -46,12 +46,14 @@
 .landing-book-front { transform:translateZ(1px); box-shadow:-6px 1px 12px #17243934; }
 .landing-book-back { transform:rotateY(180deg) translateZ(1px); box-shadow:6px 1px 12px #17243934; }
 .landing-book-paper,.landing-book-cover { height:100%; width:100%; overflow:hidden; }
-.landing-book-paper { display:flex; flex-direction:column; padding:14px 17px; color:#24394b; background:#ede1cf url('/assets/v4/cache-v1/crinkle.webp') center/300px repeat; border:1px solid #aa9f8c55; box-shadow:inset 0 0 22px #9b897242; }
-[data-theme=night] .landing-book-paper { background-color:#c6d1cc; color:#233448; border-color:#8fa2a566; }
+.landing-book-paper { position:relative; display:flex; flex-direction:column; padding:14px 17px; color:var(--ink); background:var(--paper); border:1px solid var(--rule); box-shadow:inset 0 0 16px #9b89720a; }
+.landing-book-paper::before { content:""; position:absolute; inset:0; pointer-events:none; background:url('/assets/v4/cache-v1/crinkle.webp') center/650px repeat; opacity:.065; mix-blend-mode:multiply; }
+.landing-book-paper > * { position:relative; z-index:1; }
 .landing-book-paper header,.landing-book-paper footer { display:flex; justify-content:space-between; font:9px var(--font-mono); letter-spacing:.08em; text-transform:uppercase; }
 .landing-book-paper footer { margin-top:auto; }
 .landing-book-stamps { position:relative; flex:1; min-height:0; }
 .landing-book-stamp { position:absolute; width:44%; max-width:220px; mix-blend-mode:multiply; }
+.landing-book-stamp:first-child { width:60%; max-width:260px; }
 .landing-book-stamp-0 { left:3%; top:4%; transform:rotate(-7deg); }
 .landing-book-stamp-1 { right:3%; top:15%; transform:rotate(5deg); }
 .landing-book-stamp-2 { left:7%; top:49%; transform:rotate(7deg); }

@@ -31,7 +31,7 @@ export default function LeaderboardsClient() {
     if (!accountEnabled) return;
     const controller = new AbortController();
     setLoadError(false);
-    void fetchLeaderboard(controller.signal).then(entries => {
+    void fetchLeaderboard(controller.signal, activeProfile?.homeCountryCode).then(entries => {
       if (!controller.signal.aborted) setPublicEntries(entries);
     }).catch(() => { if (!controller.signal.aborted) setLoadError(true); });
     const client = createClient();
@@ -44,7 +44,7 @@ export default function LeaderboardsClient() {
       });
     }
     return () => controller.abort();
-  }, [accountEnabled, activeProfile?.id]);
+  }, [accountEnabled, activeProfile?.id, activeProfile?.homeCountryCode]);
 
   const entries = useMemo(
     () => rankLeaderboard(accountEnabled ? publicEntries : [

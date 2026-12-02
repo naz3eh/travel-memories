@@ -22,6 +22,7 @@ export type CardSnapshot = {
   theme?: "day" | "night";
   homeCountryCode?: string;
   storageOwner?: string;
+  dataVersion?: string;
 };
 
 export const SHARE_CARD_BUCKET = "share-cards";
@@ -42,7 +43,7 @@ export const isCardFormat = (format: string): format is CardFormat => Object.has
 export function cardRevision(card: CardSnapshot): string {
   return bytesToHex(sha256(JSON.stringify([
     CARD_ART_VERSION, card.username, card.name, card.homeCountryCode ?? "",
-    card.classId, card.countries, card.continents, card.stamps, card.points,
+    card.classId, card.countries, card.continents, card.stamps, card.points, card.dataVersion ?? "",
   ])));
 }
 
@@ -71,6 +72,7 @@ export function makeCardSnapshot(profile: Profile, score: ScoreBreakdown, theme?
     points: Math.min(score.total, 999999),
     homeCountryCode: profile.homeCountryCode.toUpperCase(),
     ...(isCardOwner(profile.id) ? { storageOwner: profile.id } : {}),
+    ...(isCardOwner(profile.id) && profile.shareCardDataVersion ? { dataVersion: profile.shareCardDataVersion } : {}),
     ...(theme ? {theme} : {}),
   };
 }

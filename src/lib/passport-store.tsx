@@ -1,12 +1,14 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import demoSeed from "@/lib/demo-passports.json";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
   ACTIVE_USER_KEY, isAccountPassportHandle, loadPassportSetup, prepareLocalPassport, STORAGE_KEY,
 } from "@/lib/supabase/local-passport";
 import { savePassportChanges } from "@/lib/supabase/passports";
+import { resetStoredCardSession } from "@/lib/stored-share-cards";
 import type {
   JourneyLeg,
   Memory,
@@ -56,6 +58,7 @@ interface PassportContextValue {
 const PassportContext = createContext<PassportContextValue | null>(null);
 
 export function PassportProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [ready, setReady] = useState(false);
   const [userPassports, setUserPassports] = useState<Record<string, TravellerPassportData>>({});
   const [activeUsername, setActiveUsernameState] = useState<string | null>(null);
@@ -94,8 +97,11 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
         const nextId = session?.user.id ?? null;
         if (initialized && ownerId.current === nextId) return;
+        const accountChanged = initialized && ownerId.current !== nextId;
         initialized = true;
         const generation = ++accountGeneration.current;
+        resetStoredCardSession();
+        if (accountChanged) router.refresh();
         ownerId.current = nextId;
         ownerPassport.current = null;
         pendingWrite.current = Promise.resolve();
@@ -281,10 +287,11 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         if (next !== previous) {
           const shareCardDataVersion = await savePassportChanges(client, id, previous, next);
           saved = { ...next, profile: { ...next.profile, shareCardDataVersion } };
-          void import("./stored-share-cards").then(({ scheduleStoredCard, revalidatePublicPages }) => {
-            scheduleStoredCard(saved);
-            return revalidatePublicPages();
-          }).catch(() => undefined);
+          const { scheduleStoredCard, revalidatePublicPages } = await import("./stored-share-cards");
+          if (!current()) return null;
+          await revalidatePublicPages();
+          if (!current()) return null;
+          scheduleStoredCard(saved);
         }
         if (!current()) return null;
         ownerPassport.current = saved;
@@ -540,7 +547,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         toggleItemHidden,
       }}
     >
-      {children}
+      <React.Fragment key={accountGeneration.current}>{children}</React.Fragment>
       {storageError ? (
         <div
           role="alert"

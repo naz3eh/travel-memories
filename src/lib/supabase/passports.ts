@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { retireStoredCard } from "@/lib/retire-share-card";
 import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, VisitedCountry } from "@/lib/types";
 
 export const STAMP_BUCKET = "stamps-redacted";
@@ -66,7 +67,14 @@ async function loadOwnedRows(client: SupabaseClient, table: string, userId: stri
 }
 
 export async function loadOwnedPassport(client: SupabaseClient, userId: string): Promise<TravellerPassportData | null> {
-  const row = check(await client.from("profiles").select().eq("id", userId).maybeSingle());
+  const { data: { session } } = await client.auth.getSession();
+  if (!session || session.user.id !== userId) throw new Error("Account changed while loading your passport.");
+  const response = await fetch("/api/profile/privacy", {
+    headers: { Authorization: `Bearer ${session.access_token}`, "X-Passport-Owner": userId }, cache: "no-store",
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Your account profile could not be loaded.");
+  const row = await response.json() as Row;
   if (!row) return null;
   const [countryRows, stampRows, memoryRows, legRows, borderRows] = await Promise.all(
     ["visited_countries", "stamps", "memories", "journey_legs", "land_borders"].map((table) =>
@@ -84,8 +92,9 @@ export async function loadOwnedPassport(client: SupabaseClient, userId: string):
     signedUrls?.flatMap(({ path, signedUrl }) => path && signedUrl ? [[path, signedUrl]] : []),
   );
   return {
-    profile: { ...profiles.read(row), bio: row.bio ?? "",
-      shareCardRevision: row.share_card_revision, shareCardDataVersion: row.share_card_data_version },
+    profile: { ...profiles.read(row), bio: typeof row.bio === "string" ? row.bio : "",
+      shareCardRevision: typeof row.share_card_revision === "string" ? row.share_card_revision : undefined,
+      shareCardDataVersion: typeof row.share_card_data_version === "string" ? row.share_card_data_version : undefined },
     visitedCountries: countryRows.map(countries.read),
     stamps: stampRows.map((stamp) => ({
       ...stamps.read(stamp),
@@ -152,13 +161,16 @@ export async function savePassportChanges(
   if (next.profile.id !== userId || (previous && previous.profile.id !== userId)) {
     throw new Error("Only the owner can edit this passport.");
   }
+  const published = previous
+    ? check(await client.from("profiles").select("share_card_revision").eq("id", userId).maybeSingle())
+    : null;
   const profile = profiles.write(next.profile);
   if (!previous) check(await client.from("profiles").insert(profile));
   else if (next.profile !== previous.profile) {
     const before = profiles.write(previous.profile);
     const patch = Object.fromEntries(Object.entries(profile).filter(([key, value]) => key !== "id" && value !== before[key]));
     const privacy = Object.fromEntries(Object.entries(patch).filter(([key]) =>
-      ["visibility", "leaderboard_opt_in", "leaderboard_consent_version"].includes(key)));
+      ["visibility", "leaderboard_opt_in", "leaderboard_consent_version", "hide_exact_dates"].includes(key)));
     if (Object.keys(privacy).length) {
       const { data: { session } } = await client.auth.getSession();
       if (!session || session.user.id !== userId) throw new Error("Sign in to the passport owner's account to change privacy settings.");
@@ -168,7 +180,12 @@ export async function savePassportChanges(
           "X-Passport-Owner": userId },
         body: JSON.stringify(privacy),
       });
-      if (!response.ok) throw new Error("Privacy settings could not be saved.");
+      if (!response.ok) {
+        const body = (await response.text()).slice(0, 500);
+        console.error("Privacy save failed", { status: response.status, body,
+          requestId: response.headers.get("x-request-id"), countryCode: next.profile.homeCountryCode });
+        throw new Error("Privacy settings could not be saved. Please try again.");
+      }
       for (const key of Object.keys(privacy)) delete patch[key];
     }
     if (Object.keys(patch).length) check(await client.from("profiles").update(patch).eq("id", userId));
@@ -189,6 +206,7 @@ export async function savePassportChanges(
     (item) => item.id, (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
   await saveRows(client, "land_borders", userId, previous?.landBorders ?? [], next.landBorders,
     (item) => item.id, (item) => ({ ...borders.write(item), is_hidden: item.isHidden ?? false }));
+  await retireStoredCard(client, userId, published?.share_card_revision);
   const saved = check(await client.from("profiles").select("share_card_data_version").eq("id", userId).maybeSingle());
   return saved?.share_card_data_version as string | undefined;
 }
