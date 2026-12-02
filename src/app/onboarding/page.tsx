@@ -28,6 +28,7 @@ export default function OnboardingPage() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [selected, setSelected] = useState<Map<string, VisitedCountry>>(() => new Map());
   const [stagedLegs, setStagedLegs] = useState<JourneyLeg[]>([]);
+  const [showImport, setShowImport] = useState(false);
   const [home, setHome] = useState("");
   const [bio, setBio] = useState("");
   const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
@@ -216,7 +217,17 @@ export default function OnboardingPage() {
       </section>
 
       <section aria-label="Pick countries" className="min-w-0 space-y-5">
-        <fieldset disabled={saving} className="min-w-0 border-0 p-0"><FlightImportPanel existingLegs={allLegs} onConfirm={importFlights} /></fieldset>
+        <section className="rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-5" aria-label="Import your flights">
+          <button type="button" className="journal-button" disabled={saving} onClick={() => setShowImport(true)}>Import from Flighty</button>
+          <ol className="mt-4 list-inside list-decimal space-y-1 text-sm leading-relaxed text-[var(--ink-soft)]">
+            <li>Flighty → Settings → Export flights.</li>
+            <li>Upload your CSV (myFlightradar24 and OpenFlights work too).</li>
+            <li>Review the preview, then add your flights and places together.</li>
+          </ol>
+          {stagedLegs.length ? <p role="status" className="mt-3 text-sm">{stagedLegs.length} {stagedLegs.length === 1 ? "flight" : "flights"} ready to save with your passport.</p> : null}
+        </section>
+        {showImport && !saving ? <FlightImportPanel existingLegs={allLegs} onClose={() => setShowImport(false)}
+          onConfirm={legs => { importFlights(legs); setShowImport(false); }} /> : null}
         <div>
           <button type="button" disabled={saving} className="country-editor-chip" aria-expanded={editHome} onClick={() => setEditHome(value => !value)}>
             <CountryFlag code={home} decorative /><span>Home: {getCountryByCode(home)?.name ?? "Choose a country"}</span><Pencil size={13} aria-hidden="true" />
