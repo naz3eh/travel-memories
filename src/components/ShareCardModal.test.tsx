@@ -14,7 +14,7 @@ vi.mock("@/lib/passport-store", () => ({ usePassports: mocks.usePassports }));
 vi.mock("@/components/PaletteProvider", () => ({ usePalette: mocks.usePalette }));
 vi.mock("@/lib/stored-share-cards", () => ({ ensureStoredCard: mocks.ensureStoredCard }));
 
-import { fallbackToIntent, ShareCardModal, ShareCardPreparationStatus } from "./ShareCardModal";
+import { NativeShareIntentFallback, ShareCardModal, ShareCardPreparationStatus } from "./ShareCardModal";
 
 describe("ShareCardModal fallback states", () => {
   beforeEach(() => {
@@ -46,15 +46,12 @@ describe("ShareCardModal fallback states", () => {
     expect(markup).toContain("Try again");
   });
 
-  it("preserves cancellation and navigates to the intent after other share errors", () => {
-    const navigate = vi.fn();
-    const cancellation = new Error("cancelled");
-    cancellation.name = "AbortError";
-    fallbackToIntent(cancellation, navigate);
-    fallbackToIntent({ name: "AbortError" }, navigate);
-    expect(navigate).not.toHaveBeenCalled();
+  it("offers an explicit X composer after a native share attempt", () => {
+    const markup = renderToStaticMarkup(
+      <NativeShareIntentFallback href="https://x.com/intent/post?text=draft" visible />,
+    );
 
-    fallbackToIntent(new Error("share failed"), navigate);
-    expect(navigate).toHaveBeenCalledOnce();
+    expect(markup).toContain('href="https://x.com/intent/post?text=draft"');
+    expect(markup).toContain(">Open X</a>");
   });
 });
