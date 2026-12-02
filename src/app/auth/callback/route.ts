@@ -10,9 +10,10 @@ export async function GET(request: NextRequest) {
     const client = code ? await createServerSupabase() : null;
     if (!code || !client) throw new Error("Missing sign-in code");
     const result = await client.auth.exchangeCodeForSession(code);
-    if (result.error) throw result.error;
+    // An older Site-URL fallback may already have exchanged this one-use code
+    // in the browser. Trust only the independently verified session below.
     const { data: { user }, error } = await client.auth.getUser();
-    if (error || !user) throw error ?? new Error("Missing verified user");
+    if (error || !user) throw error ?? result.error ?? new Error("Missing verified user");
     return NextResponse.redirect(new URL(await resolvePostSignIn(client, user, next), request.url));
   } catch {
     const destination = new URL("/onboarding", request.url);

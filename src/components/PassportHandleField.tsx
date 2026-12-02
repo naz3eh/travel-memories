@@ -13,6 +13,7 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<"checking" | "available" | "taken" | "invalid" | "error">("checking");
   const [alternatives, setAlternatives] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
     setAlternatives([]);
@@ -38,7 +39,7 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
       })().catch(() => { if (current) { setStatus("error"); onAvailability(null); } });
     }, 300);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [value, currentHandle, onAvailability]);
+  }, [value, currentHandle, onAvailability, attempt]);
 
   return <div className="mt-4 text-sm">
     <button type="button" disabled={disabled} className="country-editor-chip max-w-full" aria-expanded={editing} onClick={() => setEditing(open => !open)}>
@@ -52,6 +53,7 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
     <p id="passport-handle-status" role="status" className="mt-2 text-xs text-[var(--ink-soft)]">
       {status === "checking" ? "Checking your handle…" : status === "taken" ? "That handle is taken. Try another." : status === "invalid" ? "Use up to 30 letters, numbers, dots or underscores; no dot at either end." : status === "error" ? "Couldn’t check your handle. Edit it or try again shortly." : currentHandle ? "Available · your privacy stays the same." : "Your handle is visible to everyone."}
     </p>
+    {status === "error" ? <button type="button" disabled={disabled} className="min-h-11 underline underline-offset-4" onClick={() => setAttempt(value => value + 1)}>Retry handle check</button> : null}
     {alternatives.length ? <div className="mt-2 flex flex-wrap gap-2">{alternatives.map(handle => <button type="button" className="country-editor-chip" disabled={disabled} key={handle} onClick={() => onChange(handle)}>@{handle}</button>)}</div> : null}
     {alias && alias !== value && currentHandle ? <button type="button" className="mt-2 min-h-11 underline underline-offset-4" disabled={disabled} onClick={() => { onChange(alias); setEditing(true); }}>Use @{alias} instead</button> : null}
   </div>;
