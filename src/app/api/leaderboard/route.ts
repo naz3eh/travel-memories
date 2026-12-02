@@ -10,8 +10,8 @@ export async function GET() {
     });
   } catch (error) {
     console.error("Public leaderboard read failed", error);
-    return Response.json({ error: "Public rankings could not be loaded. Please try again." }, {
-      status: 503, headers: { "Cache-Control": "no-store" },
-    });
+    // Throw instead of returning a 503: Next retries failed ISR regeneration
+    // and continues serving the last successful public snapshot.
+    throw error;
   }
 }

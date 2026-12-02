@@ -12,10 +12,8 @@ describe("public rankings HTTP privacy", () => {
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
     expect(await response.json()).toEqual([]);
   });
-  it("does not retain failures instead of rechecking availability", async () => {
+  it("lets Next retry failed regeneration instead of caching a 503", async () => {
     vi.mocked(publicLeaderboardEntries).mockRejectedValue(new Error("unavailable"));
-    const response = await GET();
-    expect(response.status).toBe(503);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(GET()).rejects.toThrow("unavailable");
   });
 });
