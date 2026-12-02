@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { getLandedCountries } from "../flight-countries";
+import {
+  getEligibleLandedCountriesForImport, getFlightArrivalCountry, getFlightCountryCount, getLandedCountries,
+} from "../flight-countries";
 import { parseFlightCsv, prepareFlightImport } from "../importers";
 import type { JourneyLeg } from "../types";
 
@@ -104,7 +106,28 @@ describe("landed countries", () => {
     expect(result.unique).toHaveLength(1);
     expect(candidates).toHaveLength(1);
     expect(candidates[0]).toMatchObject({ country: { code: "PR", isTerritory: true }, firstYear: 2025 });
-    expect(getLandedCountries([flight("BOM", "JFK", "2024-05-01", { divertedToCode: "SJU", destinationCountryCode: "US" })], "IN", [])[0].country.code).toBe("PR");
+    const diverted = flight("BOM", "JFK", "2024-05-01", { divertedToCode: "SJU", destinationCountryCode: "US" });
+    expect(getFlightArrivalCountry(diverted)?.code).toBe("PR");
+    expect(getLandedCountries([diverted], "IN", [])[0].country.code).toBe("PR");
+    expect(getFlightCountryCount([
+      flight("MIA", "JFK", "2024-05-01", {
+        originCountryCode: "US", divertedToCode: "SJU", destinationCountryCode: "US",
+      }),
+    ])).toBe(2);
+  });
+
+  it("selects imported non-layover arrivals for the combined flight and country save", () => {
+    const diverted = flight("MIA", "JFK", "2024-05-01", { divertedToCode: "SJU", destinationCountryCode: "US" });
+    expect(getEligibleLandedCountriesForImport([diverted], [diverted], "IN", [])).toEqual([
+      { code: "PR", year: 2024 },
+    ]);
+    expect(getEligibleLandedCountriesForImport(
+      [diverted], [diverted, flight("SJU", "LHR", "2024-05-01")], "IN", [],
+    )).toEqual([]);
+    expect(getEligibleLandedCountriesForImport([diverted], [diverted], "PR", [])).toEqual([]);
+    expect(getEligibleLandedCountriesForImport(
+      [diverted], [diverted], "IN", [{ countryCode: "PR", status: "visited" }],
+    )).toEqual([]);
   });
 
   it("offers landed countries from the merged Flighty and OpenFlights fixture legs", () => {

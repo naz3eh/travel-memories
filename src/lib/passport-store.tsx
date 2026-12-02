@@ -50,7 +50,12 @@ interface PassportContextValue {
   addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => Promise<boolean>;
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Promise<Stamp | null>;
   addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
-  addFlightLegs: (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => Promise<boolean>;
+  addFlightLegs: (
+    username: string,
+    legs: JourneyLeg[],
+    updates?: ReadonlyMap<JourneyLeg, JourneyLeg>,
+    options?: { landedCountries?: readonly { code: string; year: number }[] },
+  ) => Promise<boolean>;
   deleteFlightLeg: (username: string, legId: string) => Promise<boolean>;
   updateProfileSettings: (username: string, patch: Partial<Profile>) => Promise<boolean>;
   toggleItemHidden: (username: string, kind: "stamp" | "memory" | "leg", id: string) => Promise<boolean>;
@@ -485,13 +490,17 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const addFlightLegs = async (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => {
+  const addFlightLegs: PassportContextValue["addFlightLegs"] = async (username, legs, updates, options) => {
     const key = username.toLowerCase().replace(/^@/, "");
     return Boolean(await mutatePassport(key, (previous, userId) => {
       const target = previous!;
       const added = userId ? legs.map((leg) => ({ ...leg, id: crypto.randomUUID() })) : legs;
+      const withFlights = { ...target, legs: [...added, ...target.legs.map((leg) => updates?.get(leg) ?? leg)] };
+      const homeCountryCode = withFlights.profile.homeCountryCode.toUpperCase();
+      const landedCountries = (options?.landedCountries ?? [])
+        .filter(({ code }) => code.toUpperCase() !== homeCountryCode);
       return {
-        next: { ...target, legs: [...added, ...target.legs.map((leg) => updates?.get(leg) ?? leg)] },
+        next: landedCountries.length ? withVisitedCountries(withFlights, landedCountries, userId) : withFlights,
         value: true,
       };
     }));

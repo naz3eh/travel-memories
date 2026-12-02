@@ -2,8 +2,8 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { getFlightCountryCount } from "@/lib/flight-countries";
 import { parseFlightCsv, prepareFlightImport, type FlightImportResult } from "@/lib/importers";
-import { findAirport } from "@/lib/airports";
 import type { JourneyLeg } from "@/lib/types";
 
 export interface FlightImportPanelProps {
@@ -39,14 +39,7 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
   const updateCount = updates?.size ?? 0;
   const { previewFlightCount, previewCountryCount } = useMemo(() => {
     const flights = preview?.rows.flatMap((row) => row.selected && row.leg ? [row.leg] : []) ?? [];
-    const countries = new Set<string>();
-    for (const leg of flights) {
-      const originCountry = leg.originCountryCode ?? findAirport(leg.originCode)?.countryCode;
-      const destinationCountry = leg.destinationCountryCode ?? findAirport(leg.destinationCode)?.countryCode;
-      if (originCountry) countries.add(originCountry);
-      if (destinationCountry) countries.add(destinationCountry);
-    }
-    return { previewFlightCount: flights.length, previewCountryCount: countries.size };
+    return { previewFlightCount: flights.length, previewCountryCount: getFlightCountryCount(flights) };
   }, [preview]);
 
   useEffect(() => {
