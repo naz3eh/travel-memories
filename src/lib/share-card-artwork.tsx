@@ -1,5 +1,6 @@
 import React from "react";
 import { getCabinTier } from "@/lib/scoring";
+import { getPalette, type PaletteTokens } from "@/lib/palettes";
 import { CARD_DIMENSIONS, getCardClass, type CardFormat, type CardSnapshot, type ShareCardPercentiles } from "@/lib/share-card";
 import { isPositiveShareCardStat, shareCardHighlights, shareCardStats } from "@/lib/share-card-highlights";
 
@@ -10,6 +11,29 @@ export type CardArtworkAssets = {
   homeFlag?: string;
   mascots: Record<string, string>;
 };
+
+function sourceSvgColor(red: string, green: string, blue: string): string {
+  return `#${red}${green}${blue}`;
+}
+
+function paletteMascot(source: string, palette: PaletteTokens): string {
+  const prefix = "data:image/svg+xml;base64,";
+  if (!source.startsWith(prefix)) return source;
+  const bytes = Uint8Array.from(atob(source.slice(prefix.length)), character => character.charCodeAt(0));
+  const replacements: Array<[string, string]> = [
+    [sourceSvgColor("20", "2D", "48"), palette.ink],
+    [sourceSvgColor("CD", "62", "4D"), palette.accent],
+    [sourceSvgColor("DC", "EA", "F2"), palette.paperWarm],
+    [sourceSvgColor("FC", "F8", "F2"), palette.paperElevated],
+    [sourceSvgColor("E3", "A9", "9B"), palette.coverFoil],
+  ];
+  const svg = replacements.reduce((current, [from, to]) =>
+    current.replace(new RegExp(from, "gi"), to), new TextDecoder().decode(bytes));
+  const encoded = new TextEncoder().encode(svg);
+  let binary = "";
+  for (const byte of encoded) binary += String.fromCharCode(byte);
+  return `${prefix}${btoa(binary)}`;
+}
 
 export function shareCardArtwork(
   card: CardSnapshot,
@@ -24,12 +48,13 @@ export function shareCardArtwork(
   const className = travellerClass.name;
   const classId = travellerClass.id;
   const tagline = travellerClass.oneLiner;
-  const visitedCount = card.countries;
   const totalPoints = card.points;
   const highlights = shareCardHighlights(card, percentiles);
-  const mascotSrc = assets.mascots[classId] || assets.mascots["ink-collector"];
-
+  const statItems = shareCardStats(card);
+  const hasPercentileHighlight = highlights.includesHomePercentile || highlights.includesWorldPercentile;
   const { width, height } = CARD_DIMENSIONS[format];
+  const palette = getPalette(card.paletteId, card.theme ?? "day");
+  const mascotSrc = paletteMascot(assets.mascots[classId] || assets.mascots["ink-collector"], palette);
   // Scale the vector layout, not a raster, so higher-resolution exports keep
   // the approved type/mascot proportions rather than shrinking their content.
   const renderScale = width / (format === "og" ? 1200 : 1080);
@@ -37,27 +62,20 @@ export function shareCardArtwork(
   const isStory = format === "story";
   const sz = {
     og: {
-      padX: 56, padY: 44, wordmark: 28, small: 11, className: 72, classWidth: 520,
-      tagline: 15, percentile: 34, score: 112, tier: 16, statNum: 30, statLabel: 11,
-      url: 15, mascot: 222,
+      padX: 56, padY: 44, wordmark: 28, small: 28, className: 72, classWidth: 520,
+      tagline: 28, percentile: 34, score: 112, statNum: 40, statLabel: 28, url: 28, mascot: 222,
     },
     square: {
-      padX: 64, padY: 60, wordmark: 32, small: 12, className: 82, classWidth: 520,
-      tagline: 17, percentile: 44, score: 116, tier: 19, statNum: 40, statLabel: 13,
-      url: 17, mascot: 262,
+      padX: 64, padY: 60, wordmark: 32, small: 28, className: 82, classWidth: 520,
+      tagline: 30, percentile: 44, score: 116, statNum: 44, statLabel: 28, url: 28, mascot: 262,
     },
     story: {
-      padX: 80, padY: 84, wordmark: 42, small: 15, className: 110, classWidth: 760,
-      tagline: 26, percentile: 62, score: 150, tier: 26, statNum: 54, statLabel: 17,
-      url: 24, mascot: 400,
+      padX: 80, padY: 84, wordmark: 42, small: 30, className: 110, classWidth: 760,
+      tagline: 32, percentile: 62, score: 150, statNum: 52, statLabel: 30, url: 30, mascot: 400,
     },
   }[format];
-  const serialBadge = isPositiveShareCardStat(visitedCount)
-    ? `${firstName.toUpperCase()} / ${String(visitedCount).padStart(3, "0")}` : null;
   const night = card.theme === "night";
-  const ink = night ? "#FFF0DB" : "#202D48";
-  const muted = night ? "#C2CFD9" : "#566277";
-  const accent = night ? "#F0BE9A" : "#A64130";
+  const ink = palette.ink;
   const mono = {
     display: "flex",
     fontFamily: "IBMPlexMono",
@@ -130,7 +148,7 @@ export function shareCardArtwork(
         maxWidth: sz.classWidth,
       }}
     >
-      <div style={{ ...mono, color: accent }}>{`${firstName.toUpperCase()}’S TRAVELLER CLASS`}</div>
+      <div style={{ ...mono, color: ink }}>{`${firstName.toUpperCase()}’S TRAVELLER CLASS`}</div>
       <div
         style={{
           display: "flex",
@@ -152,7 +170,7 @@ export function shareCardArtwork(
           fontFamily: "Manrope",
           fontWeight: 400,
           fontSize: sz.tagline,
-          color: muted,
+          color: ink,
           marginTop: isStory ? 30 : 18,
         }}
       >
@@ -171,7 +189,31 @@ export function shareCardArtwork(
     />
   );
 
-  const highlight = highlights.lines.length ? (
+  const stats = statItems.length ? (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        justifyContent: isWide ? "flex-start" : "center",
+        alignItems: "baseline",
+        width: "100%",
+        gap: isWide ? 32 : 24,
+      }}
+    >
+      {statItems.map(({ value, label }) => (
+        <div key={label} style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+          <div style={{ display: "flex", fontFamily: "Manrope", fontWeight: 700, fontSize: sz.statNum, lineHeight: 1, color: ink }}>
+            {value}
+          </div>
+          <div style={{ display: "flex", fontFamily: "Manrope", fontWeight: 500, fontSize: sz.statLabel, lineHeight: 1.2, color: ink }}>
+            {label}
+          </div>
+        </div>
+      ))}
+    </div>
+  ) : null;
+
+  const highlight = hasPercentileHighlight && highlights.lines.length ? (
     <div
       style={{
         display: "flex",
@@ -201,45 +243,10 @@ export function shareCardArtwork(
     </div>
   ) : null;
 
-  const stat = (value: number, label: string) => (
-    <div
-      key={label}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: isWide ? "flex-start" : "center",
-        gap: isWide ? 4 : 8,
-        minWidth: isWide ? 76 : 0,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          fontFamily: "Manrope",
-          fontWeight: 600,
-          fontSize: sz.statNum,
-          letterSpacing: "-0.03em",
-          color: ink,
-        }}
-      >
-        {String(value)}
-      </div>
-      <div
-        style={{
-          display: "flex",
-          fontFamily: "Manrope",
-          fontWeight: 400,
-          fontSize: sz.statLabel,
-          color: muted,
-        }}
-      >
-        {label}
-      </div>
-    </div>
-  );
-
   const score = isPositiveShareCardStat(totalPoints) ? (
-    <div style={{ display: "flex", alignItems: "center", gap: isWide ? 16 : 24 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: isWide ? 16 : 24,
+      padding: isWide ? "14px 20px" : "18px 24px", backgroundColor: palette.paperWarm,
+      border: `1.5px solid ${palette.rule}`, borderRadius: 24 }}>
       <div
         style={{
           display: "flex",
@@ -253,16 +260,17 @@ export function shareCardArtwork(
       >
         {totalPoints.toLocaleString("en-US")}
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: isStory ? 14 : 8 }}>
-        <div style={{ ...mono, color: muted, fontSize: Math.round(sz.small * 0.85) }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: isStory ? 14 : 8 }}>
+        <div style={{ ...mono, color: ink, fontSize: sz.small, fontWeight: 700 }}>
           TRAVELLER SCORE
         </div>
         <div
           style={{
             display: "flex",
             fontFamily: "Manrope",
-            fontWeight: 400,
-            fontSize: sz.tier,
+            fontSize: Math.round(sz.score * 0.42),
+            lineHeight: 1.1,
+            fontWeight: 600,
             color: ink,
           }}
         >
@@ -272,35 +280,17 @@ export function shareCardArtwork(
     </div>
   ) : null;
 
-  const cardStats = shareCardStats(card);
-  const stats = cardStats.length ? (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: isWide ? "flex-end" : "space-between",
-        width: isWide ? "auto" : "100%",
-        padding: isWide ? 0 : isStory ? "0 40px" : "0 70px",
-        gap: isWide ? 44 : 0,
-        marginRight: isWide ? 18 : 0,
-      }}
-    >
-      {cardStats.map(({ value, label }) => stat(value, label))}
-    </div>
-  ) : null;
-
   const url = (
     <div style={{ display: "flex", fontFamily: "Manrope", fontWeight: 600, fontSize: sz.url, color: ink }}>
       {`@${card.username}`}
     </div>
   );
   const footerTag = (
-    <div style={{ ...mono, color: muted, fontSize: Math.round(sz.small * 0.85) }}>
+    <div style={{ ...mono, color: ink, fontSize: sz.small, fontWeight: 700 }}>
       {!card.storageOwner ? "DEMO RESULT" : "TRAVEL PASSPORT"}
     </div>
   );
-  const divider = (
-    <div style={{ display: "flex", width: "100%", height: 1.5, backgroundColor: "rgba(184, 163, 137, 0.4)" }} />
-  );
+  const divider = <div style={{ display: "flex", width: "100%", height: 1.5, backgroundColor: palette.rule }} />;
 
   const column = {
     display: "flex",
@@ -316,11 +306,11 @@ export function shareCardArtwork(
         {mascot}
         {identity}
       </div>
+      {stats}
       {highlight}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: 56 }}>
         {divider}
         {score}
-        {stats}
       </div>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: 22 }}>
         {url}
@@ -331,12 +321,12 @@ export function shareCardArtwork(
     <div style={column}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
         {wordmark}
-        {serialBadge ? <div style={{ ...mono, color: muted }}>{serialBadge}</div> : null}
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
         {identity}
         {mascot}
       </div>
+      {stats}
       {highlight}
       <div
         style={{
@@ -346,12 +336,11 @@ export function shareCardArtwork(
           alignItems: "center",
           width: "100%",
           gap: isWide ? 32 : 44,
-          borderTop: "1.5px solid rgba(184, 163, 137, 0.4)",
+          borderTop: `1.5px solid ${palette.rule}`,
           paddingTop: isWide ? 18 : 40,
         }}
       >
         {score}
-        {stats}
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
         {url}
@@ -360,28 +349,38 @@ export function shareCardArtwork(
     </div>
   );
 
-
-  return (      <div
+  return (
+    <div
+      style={{
+        width: width / renderScale,
+        height: height / renderScale,
+        transform: `scale(${renderScale})`,
+        transformOrigin: "top left",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        backgroundColor: palette.paperStage,
+        backgroundImage: `linear-gradient(145deg,${palette.paperStage},${palette.paper},${palette.paperElevated})`,
+        color: ink,
+        padding: `${sz.padY}px ${sz.padX}px`,
+        position: "relative",
+        overflow: "hidden",
+        fontFamily: "Manrope",
+      }}
+    >
+      <div
         style={{
-          width: width / renderScale,
-          height: height / renderScale,
-          transform: `scale(${renderScale})`,
-          transformOrigin: "top left",
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          backgroundColor: night ? "#203349" : "#FCF5E8",
-          backgroundImage: night ? "linear-gradient(145deg,#17263e,#34495c,#63515c)" : "linear-gradient(145deg,#d4e2df,#ead6cf,#f5d7b9)",
-          color: ink,
-          padding: `${sz.padY}px ${sz.padX}px`,
-          position: "relative",
-          overflow: "hidden",
-          fontFamily: "Manrope",
+          position: "absolute",
+          inset: 0,
+          backgroundImage: `url(${assets.paperGrain})`,
+          backgroundRepeat: "repeat",
+          backgroundSize: "512px 512px",
+          opacity: night ? 0.12 : 0.1,
         }}
-      >
-        <div style={{ display:"flex", position:"absolute", inset:0, backgroundImage:`url(${assets.paperGrain})`, backgroundRepeat:"repeat", backgroundSize:"512px 512px", opacity:night ? .12 : .1 }} />
-        {watermarks}
-        {body}
-      </div>
-);
+      />
+      {watermarks}
+      {body}
+    </div>
+  );
 }

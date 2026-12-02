@@ -20,22 +20,24 @@ for (const country of COUNTRIES) {
     path.join(flagsDir, `${flag}.svg`));
 }
 for (const data of Object.values(demos) as unknown as TravellerPassportData[]) {
-  const card = makeCardSnapshot(data.profile, calculateTravellerScore(data));
-  const folder = path.join(publicDir, "assets/share-cards", cardStorageDirectory(card));
-  await fs.mkdir(folder, { recursive: true });
-  const { fonts, artwork } = await loadCardAssets(async file => {
-    const bytes = await fs.readFile(path.join(publicDir, file));
-    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  }, getCardClass(card).id, card.homeCountryCode);
-  for (const theme of ["day", "night"] as const) {
-    for (const format of Object.keys(CARD_DIMENSIONS) as CardFormat[]) {
-      const file = path.join(folder, `${theme}-${format}.png`);
-      try { await fs.access(file); continue; } catch { /* Generate missing versions once. */ }
-      const png = new ImageResponse(shareCardArtwork({ ...card, theme }, format, artwork), {
-        ...CARD_DIMENSIONS[format], fonts,
-      });
-      await fs.writeFile(file, Buffer.from(await png.arrayBuffer()));
-      console.log(`Prepared ${data.profile.username} ${theme} ${format}`);
+  for (const paletteId of ["a", "b", "c"] as const) {
+    const card = makeCardSnapshot(data.profile, calculateTravellerScore(data), undefined, paletteId);
+    const folder = path.join(publicDir, "assets/share-cards", cardStorageDirectory(card));
+    await fs.mkdir(folder, { recursive: true });
+    const { fonts, artwork } = await loadCardAssets(async file => {
+      const bytes = await fs.readFile(path.join(publicDir, file));
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    }, getCardClass(card).id, card.homeCountryCode);
+    for (const theme of ["day", "night"] as const) {
+      for (const format of Object.keys(CARD_DIMENSIONS) as CardFormat[]) {
+        const file = path.join(folder, `${theme}-${format}.png`);
+        try { await fs.access(file); continue; } catch { /* Generate missing versions once. */ }
+        const png = new ImageResponse(shareCardArtwork({ ...card, theme }, format, artwork), {
+          ...CARD_DIMENSIONS[format], fonts,
+        });
+        await fs.writeFile(file, Buffer.from(await png.arrayBuffer()));
+        console.log(`Prepared ${data.profile.username} ${paletteId} ${theme} ${format}`);
+      }
     }
   }
 }

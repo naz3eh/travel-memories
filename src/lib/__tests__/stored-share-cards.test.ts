@@ -17,7 +17,7 @@ vi.mock("../leaderboard-fetch", () => ({ fetchLeaderboard: mocks.fetchLeaderboar
 vi.mock("../leaderboard", () => ({ leaderboardPercentiles: mocks.leaderboardPercentiles }));
 vi.mock("../share-card-browser", () => ({ renderCardPng: mocks.renderCardPng }));
 
-import { ensureStoredCard, resetStoredCardSession } from "../stored-share-cards";
+import { ensureStoredCard, resetStoredCardSession, scheduleStoredCard } from "../stored-share-cards";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const dataVersion = "00000000-0000-4000-8000-000000000002";
@@ -62,7 +62,31 @@ describe("stored share-card recovery", () => {
     vi.stubGlobal("fetch", fetchMock);
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    resetStoredCardSession();
+    vi.unstubAllGlobals();
+  });
+
+  it("waits ten seconds after the latest save before preparing a card", async () => {
+    vi.useFakeTimers();
+    const passport = {
+      ...DEMO_MAYA_DATA,
+      profile: {
+        ...DEMO_MAYA_DATA.profile,
+        username: "alex_a",
+        visibility: "public" as const,
+        shareCardDataVersion: dataVersion,
+      },
+    };
+    scheduleStoredCard(passport);
+    await vi.advanceTimersByTimeAsync(9_000);
+    scheduleStoredCard(passport);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(mocks.loadCanonicalShareCard).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.loadCanonicalShareCard).toHaveBeenCalledTimes(1);
+  });
 
   it("reuses immutable PNGs after an interrupted upload and inserts only missing files", async () => {
     bucket.list.mockResolvedValueOnce({ data: [{ name: "day-og.png" }], error: null });

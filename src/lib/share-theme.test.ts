@@ -4,10 +4,11 @@ import { DEMO_SAM_DATA } from "./demo-data";
 import { calculateTravellerScore } from "./scoring";
 describe("shared time-of-day cards", () => {
   it("keeps a chosen night sky through a copied link and every downloaded size", () => {
-    const card = makeCardSnapshot(DEMO_SAM_DATA.profile, calculateTravellerScore(DEMO_SAM_DATA), "night");
+    const card = makeCardSnapshot(DEMO_SAM_DATA.profile, calculateTravellerScore(DEMO_SAM_DATA), "night", "b");
     const url = new URL(cardSharePath(card), "https://example.com");
     expect(url.searchParams.get("theme")).toBe("night");
-    expect([...url.searchParams.keys()]).toEqual(["theme"]);
+    expect(url.searchParams.get("palette")).toBe("b");
+    expect([...url.searchParams.keys()]).toEqual(["palette", "theme"]);
     for (const format of ["og", "square", "story"] as const) expect(cardImagePath(card, format)).toContain(`/night-${format}.png`);
   });
 });
