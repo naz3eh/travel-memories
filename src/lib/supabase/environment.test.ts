@@ -8,14 +8,15 @@ import {
 
 const jwt = (claims: Record<string, string>) =>
   `header.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.signature`;
+const TEST_PROJECT_REF = "isolatedref";
 
 const previewEnvironment = (overrides: Partial<SupabaseEnvironment> = {}): SupabaseEnvironment => ({
-  url: `https://${PRODUCTION_SUPABASE_PROJECT_REF}.supabase.co`,
-  anonKey: jwt({ ref: PRODUCTION_SUPABASE_PROJECT_REF, role: "anon" }),
+  url: `https://${TEST_PROJECT_REF}.supabase.co`,
+  anonKey: jwt({ ref: TEST_PROJECT_REF, role: "anon" }),
   vercelEnvironment: "preview",
   vercelGitCommitRef: PREVIEW_SUPABASE_BRANCH,
   nodeEnvironment: "production",
-  previewProjectRef: PRODUCTION_SUPABASE_PROJECT_REF,
+  previewProjectRef: TEST_PROJECT_REF,
   ...overrides,
 });
 
@@ -49,12 +50,15 @@ describe("preview Supabase configuration", () => {
       .toThrow(PREVIEW_SUPABASE_BRANCH);
   });
 
-  it("rejects a preview project ref other than the approved project", () => {
-    expect(() => resolveSupabaseConfiguration(previewEnvironment({ previewProjectRef: "otherref" })))
-      .toThrow("approved project ref");
+  it("rejects the live project even when its URL and key match", () => {
+    expect(() => resolveSupabaseConfiguration(previewEnvironment({
+      previewProjectRef: PRODUCTION_SUPABASE_PROJECT_REF,
+      url: `https://${PRODUCTION_SUPABASE_PROJECT_REF}.supabase.co`,
+      anonKey: jwt({ ref: PRODUCTION_SUPABASE_PROJECT_REF, role: "anon" }),
+    }))).toThrow("separate test Supabase project");
   });
 
-  it("rejects a URL that does not match the approved project ref", () => {
+  it("rejects a URL that does not match the test project ref", () => {
     expect(() => resolveSupabaseConfiguration(previewEnvironment({
       url: "https://anotherref.supabase.co",
     }))).toThrow("must match PREVIEW_SUPABASE_PROJECT_REF");
@@ -62,20 +66,20 @@ describe("preview Supabase configuration", () => {
 
   it("rejects a JWT anon key issued for a different project", () => {
     expect(() => resolveSupabaseConfiguration(previewEnvironment({
-      anonKey: jwt({ ref: "anotherref", role: "anon" }),
+      anonKey: jwt({ ref: PRODUCTION_SUPABASE_PROJECT_REF, role: "anon" }),
     }))).toThrow("public key for the configured project");
   });
 
   it("rejects a JWT service-role key in the public anon-key setting", () => {
     expect(() => resolveSupabaseConfiguration(previewEnvironment({
-      anonKey: jwt({ ref: PRODUCTION_SUPABASE_PROJECT_REF, role: "service_role" }),
+      anonKey: jwt({ ref: TEST_PROJECT_REF, role: "service_role" }),
     }))).toThrow("public key for the configured project");
   });
 
   it("accepts a publishable key when the URL matches the explicit project ref", () => {
     expect(resolveSupabaseConfiguration(previewEnvironment({
       anonKey: "sb_publishable_preview_key",
-    }))).toMatchObject({ url: `https://${PRODUCTION_SUPABASE_PROJECT_REF}.supabase.co` });
+    }))).toMatchObject({ url: `https://${TEST_PROJECT_REF}.supabase.co` });
   });
 
   it("keeps local demo mode available without Supabase variables", () => {
@@ -103,7 +107,7 @@ describe("preview Supabase configuration", () => {
       anonKey: jwt({ ref: PRODUCTION_SUPABASE_PROJECT_REF, role: "anon" }),
       nodeEnvironment: "development",
       previewProjectRef: PRODUCTION_SUPABASE_PROJECT_REF,
-    })).toThrow("only allowed on the pinned Vercel preview branch");
+    })).toThrow("separate test Supabase project");
   });
 
   it("leaves production Supabase configuration unchanged", () => {

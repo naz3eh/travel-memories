@@ -58,15 +58,13 @@ function validatePreviewProject(
   if (!expectedRef || !/^[a-z0-9]+$/.test(expectedRef)) {
     throw new Error("Preview Supabase configuration requires PREVIEW_SUPABASE_PROJECT_REF.");
   }
+  if (expectedRef === PRODUCTION_SUPABASE_PROJECT_REF) {
+    throw new Error("Previews and local development require a separate test Supabase project.");
+  }
   if (vercelEnvironment === "preview") {
     if (vercelGitCommitRef?.trim() !== PREVIEW_SUPABASE_BRANCH) {
       throw new Error(`Preview Supabase access is limited to the ${PREVIEW_SUPABASE_BRANCH} branch.`);
     }
-    if (expectedRef !== PRODUCTION_SUPABASE_PROJECT_REF) {
-      throw new Error("Vercel preview Supabase configuration must use the approved project ref.");
-    }
-  } else if (expectedRef === PRODUCTION_SUPABASE_PROJECT_REF) {
-    throw new Error("The production Supabase project is only allowed on the pinned Vercel preview branch.");
   }
 
   const actualRef = projectRefFromUrl(url);
@@ -89,8 +87,8 @@ export function resolveSupabaseConfiguration(
     if (environment.vercelGitCommitRef?.trim() !== PREVIEW_SUPABASE_BRANCH) {
       throw new Error(`Preview Supabase access is limited to the ${PREVIEW_SUPABASE_BRANCH} branch.`);
     }
-    if (environment.previewProjectRef?.trim() !== PRODUCTION_SUPABASE_PROJECT_REF) {
-      throw new Error("Vercel preview requires PREVIEW_SUPABASE_PROJECT_REF to equal the approved project ref.");
+    if (!environment.previewProjectRef?.trim()) {
+      throw new Error("Vercel preview requires PREVIEW_SUPABASE_PROJECT_REF for a separate test project.");
     }
   }
   const isIsolatedEnvironment = !isProduction && (

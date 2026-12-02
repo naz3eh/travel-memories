@@ -15,7 +15,7 @@ export function generateStaticParams() { return Object.keys(DEMO_PROFILES).map(u
 
 type UserPageProps = {
   params: Promise<{ username: string }>;
-  searchParams: Promise<{ reveal?: string | string[] }>;
+  searchParams?: Promise<{ reveal?: string | string[] }>;
 };
 
 export async function generateMetadata({ params }: UserPageProps) {

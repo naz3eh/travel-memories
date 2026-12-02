@@ -1,4 +1,4 @@
-import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient, type SupabaseClient, type SupabaseClientOptions } from "@supabase/supabase-js";
 import { retireAllStoredCards, retireStoredCard } from "@/lib/retire-share-card";
 import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, VisitedCountry } from "@/lib/types";
 import { getSupabaseConfiguration } from "./environment";
@@ -9,11 +9,17 @@ const SIGNED_URL_SECONDS = 3600;
 const PAGE_SIZE = 1000;
 
 type Row = Record<string, unknown>;
+const unusedRealtimeTransport = class {} as unknown as NonNullable<
+  NonNullable<SupabaseClientOptions<"public">["realtime"]>["transport"]
+>;
 
 function createOwnerBoundClient(accessToken: string): SupabaseClient {
   const configuration = getSupabaseConfiguration();
   if (!configuration) throw new Error("Supabase is not configured.");
-  return createSupabaseClient(configuration.url, configuration.anonKey, { accessToken: async () => accessToken });
+  return createSupabaseClient(configuration.url, configuration.anonKey, {
+    accessToken: async () => accessToken,
+    realtime: { transport: unusedRealtimeTransport },
+  });
 }
 
 async function runOwnerPrivacyCleanup(ownerId: string, accessToken: string) {
