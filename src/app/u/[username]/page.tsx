@@ -6,9 +6,9 @@ import { calculateTravellerScore } from "@/lib/scoring";
 import { cardImagePath, makeCardSnapshot } from "@/lib/share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
 import { resolvePublicPassportHandle } from "@/lib/public-passport-handle";
+import { isSharedDatabasePreview } from "@/lib/shared-preview";
 import { permanentRedirect } from "next/navigation";
 
-export const dynamic = "force-static";
 export const revalidate = 600;
 export function generateStaticParams() { return Object.keys(DEMO_PROFILES).map(username => ({ username })); }
 
@@ -21,10 +21,12 @@ export async function generateMetadata({ params }: UserPageProps) {
   const username = (await params).username.toLowerCase();
   if (!Object.hasOwn(DEMO_PROFILES, username)) {
     const card = await publicProfileCard(username);
-    return card ? shareCardMetadata(
+    if (!card) return {};
+    const imagePath = isSharedDatabasePreview() && card.storageOwner ? undefined : cardImagePath(card);
+    return shareCardMetadata(
       `${card.name} | Travel Memories`, "Explore this travel passport, then create your own.",
-      `/@${username}`, cardImagePath(card),
-    ) : {};
+      `/@${card.username}`, imagePath,
+    );
   }
   const data = DEMO_PROFILES[username];
   const score = calculateTravellerScore(data);

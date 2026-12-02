@@ -142,3 +142,5 @@ No backend, production app, paid top-up, domain purchase or public social post h
 ## Sections 4–5 — X sharing and public cards
 
 Implemented canonical `/@handle/card` pages with stored-PNG OG metadata, X drafts/image sharing, and readable palette-token artwork across OG, square, and story formats in day/night themes. Stored-card regeneration is debounced after durable saves; persistence and onboarding wait remain owner-owned, and historical-handle redirects use the integrator resolver contract. Focused regressions are added; tests, build, typecheck, and QA were not run.
+
+Shared-database previews now disable real-account card renders, publication, repair, and stored-image references; public summaries use fresh authorized data, while demo assets remain available.

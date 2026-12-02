@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { CARD_ART_VERSION, cardRevision, makeCardSnapshot } from "@/lib/share-card";
+import { PRODUCTION_SUPABASE_PROJECT_REF } from "@/lib/supabase/environment";
 
 const mocks = vi.hoisted(() => ({ loadCanonicalShareCard: vi.fn() }));
 
@@ -21,11 +22,28 @@ function manifest(paletteId: string, renderVersion = CARD_ART_VERSION) {
 describe("public share-card manifest", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_PREVIEW_SUPABASE_PROJECT_REF", PRODUCTION_SUPABASE_PROJECT_REF);
     mocks.loadCanonicalShareCard.mockResolvedValue({ card, revisionPointer: cardRevision(card) });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("returns fresh authorized facts without a stored image or manifest cache in shared preview", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "preview");
+    const currentCard = { ...card, name: "Current Name", countries: 4 };
+    mocks.loadCanonicalShareCard.mockResolvedValue({ card: currentCard, revisionPointer: cardRevision(card) });
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+
+    const current = await publicProfileCard(profile.username, "b");
+
+    expect(current).toMatchObject({ name: "Current Name", countries: 4, paletteId: "b" });
+    expect(current).not.toHaveProperty("publishedRevision");
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("restores palette identity from the current stored manifest", async () => {

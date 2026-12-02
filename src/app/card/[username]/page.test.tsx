@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
-import { makeCardSnapshot } from "@/lib/share-card";
+import { cardImagePath, makeCardSnapshot } from "@/lib/share-card";
 
 const mocks = vi.hoisted(() => ({
   publicProfileCard: vi.fn(),
@@ -44,6 +44,20 @@ describe("shared card fallback", () => {
     expect(metadata.alternates?.canonical).toBeInstanceOf(URL);
   });
 
+  it("shows a current account summary without treating its manifest-less snapshot as an image", async () => {
+    const current = { ...card, name: "Current name", countries: 2 };
+    mocks.publicProfileCard.mockResolvedValue(current);
+
+    const markup = renderToStaticMarkup(await SharedCardPage(props));
+    const metadata = await generateMetadata(props);
+
+    expect(markup).toContain("Current passport summary");
+    expect(markup).toContain("Current name");
+    expect(markup).not.toContain("<img");
+    expect((metadata.openGraph as { images?: unknown }).images).toBeUndefined();
+    expect((metadata.twitter as { card: string }).card).toBe("summary");
+  });
+
   it("serves an absolute stored PNG as a large card and canonicalizes the page URL", async () => {
     const published = { ...card, paletteId: "c" as const, publishedRevision: "b".repeat(64) };
     mocks.publicProfileCard.mockResolvedValue(published);
@@ -59,6 +73,18 @@ describe("shared card fallback", () => {
     expect(image.pathname).toContain(`/share-cards/${card.storageOwner}/${published.publishedRevision}/night-og.png`);
     expect((metadata.alternates?.canonical as URL).pathname).toBe("/@alex_a/card");
     expect((metadata.alternates?.canonical as URL).searchParams.get("palette")).toBe("c");
+  });
+
+  it("keeps demo palette selection on the static safe image", async () => {
+    const demoCard = makeCardSnapshot(DEMO_MAYA_DATA.profile, calculateTravellerScore(DEMO_MAYA_DATA));
+    mocks.publicProfileCard.mockResolvedValue(demoCard);
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ username: "maya" }),
+      searchParams: Promise.resolve({ palette: "b", theme: "night" }),
+    });
+
+    const image = (metadata.openGraph as { images: Array<{ url: URL }> }).images[0].url;
+    expect(image.pathname).toContain(cardImagePath({ ...demoCard, paletteId: "b", theme: "night" }));
   });
 
   it("permanently redirects public historical handles while preserving palette and theme", async () => {

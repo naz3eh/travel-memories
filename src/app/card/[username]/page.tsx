@@ -28,10 +28,11 @@ async function getCard({ params, searchParams }: SharePageProps): Promise<{ card
   const canonical = publishedCard ? null : await loadCanonicalShareCard(username);
   let card = publishedCard ?? canonical?.card;
   if (!card) notFound();
-  if (!card.storageOwner) card = { ...card, paletteId: resolvePalette(query.palette) };
+  const hasCurrentImage = Boolean(publishedCard && (!publishedCard.storageOwner || publishedCard.publishedRevision));
+  if (!card.storageOwner || !hasCurrentImage) card = { ...card, paletteId: resolvePalette(query.palette) };
   return {
     card: { ...card, theme: query.theme === "night" ? "night" : "day" },
-    hasCurrentImage: Boolean(publishedCard),
+    hasCurrentImage,
   };
 }
 
