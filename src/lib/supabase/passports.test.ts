@@ -8,7 +8,10 @@ const stampId = "0aaa0000-0000-4000-8000-000000000002";
 const copy = "data:image/png;base64,Y29weQ==";
 const objectPath = `${userId}/${stampId}.png`;
 const nativeFetch = globalThis.fetch.bind(globalThis);
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 function passport(): TravellerPassportData {
   return {
@@ -27,6 +30,8 @@ const stamp: Stamp = {
 };
 
 function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://supabase.test");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");
   const success = { data: null, error: null };
   const insert = vi.fn(async (_table: string, _body: unknown) => success as { data: null; error: unknown });
   const upsert = vi.fn(async (_table: string, _body: unknown, _options: unknown): Promise<{ data: null; error: Error | null }> => success);
@@ -90,7 +95,12 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
     data: [] as { name: string; id?: string | null }[], error: null as unknown,
   }));
   const bucket = vi.fn((_name: string) => ({ upload, remove, createSignedUrls, list }));
-  const getSession = vi.fn(async () => ({ data: { session: { user: { id: userId }, access_token: "test-token" } } }));
+  let sessionUserId = userId;
+  let sessionAccessToken = "test-token";
+  let storageListFailure: string | undefined;
+  let storageRemoveFailure: string | undefined;
+  const requests: { url: string; authorization: string | null; body?: string }[] = [];
+  const getSession = vi.fn(async () => ({ data: { session: { user: { id: sessionUserId }, access_token: sessionAccessToken } } }));
   const rpc = vi.fn(async (_name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: unknown }> => {
     const deletes = (args.p_deletes ?? {}) as Record<string, string[]>;
     const deletedStampIds = deletes.stamps ?? [];
@@ -117,14 +127,53 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
       error: null,
     };
   });
-  const request = vi.fn(async (url: string, init?: RequestInit) => {
+  const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.href;
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const body = typeof init?.body === "string" ? init.body : undefined;
+    requests.push({ url, authorization: headers.get("Authorization"), body });
+    if (url.includes("/storage/v1/object/list/")) {
+      if (storageListFailure) {
+        const message = storageListFailure;
+        storageListFailure = undefined;
+        return Response.json({ message }, { status: 400 });
+      }
+      return Response.json([]);
+    }
+    if (url.includes("/storage/v1/object/") && !url.includes("/list/")) {
+      if (storageRemoveFailure) {
+        const message = storageRemoveFailure;
+        storageRemoveFailure = undefined;
+        return Response.json({ message }, { status: 400 });
+      }
+      return Response.json([]);
+    }
+    if (url.includes("/rest/v1/")) {
+      const parsed = new URL(url);
+      const table = parsed.pathname.split("/").at(-1)!;
+      const referenceColumn = ["redacted_image_url", "photo_url"].find((column) => parsed.searchParams.has(column));
+      const profileId = parsed.searchParams.get("profile_id")?.replace(/^eq\./, "");
+      const referencePath = referenceColumn ? parsed.searchParams.get(referenceColumn)?.replace(/^eq\./, "") : undefined;
+      const references = (rows[table] ?? []).filter((row) => {
+        const record = row as Record<string, unknown>;
+        return record.profile_id === profileId && referenceColumn !== undefined && record[referenceColumn] === referencePath;
+      }).map((row) => ({ id: (row as Record<string, unknown>).id }));
+      return Response.json(references);
+    }
+    if (url === "/api/cache/revalidate") return new Response(null, { status: 204 });
     if (url !== "/api/profile/privacy") return nativeFetch(url, init);
     return init?.method === "POST" ? new Response(null, { status: 204 })
       : rows.profiles?.[0] ? Response.json(rows.profiles[0]) : new Response(null, { status: 404 });
   });
   vi.stubGlobal("fetch", request);
   const client = { from, rpc, storage: { from: bucket }, auth: { getSession } } as unknown as SupabaseClient;
-  return { client, from, filter, range, insert, update, upsert, deleteRows, bucket, upload, remove, createSignedUrls, list, request, getSession, rpc };
+  return {
+    client, from, filter, range, insert, update, upsert, deleteRows, bucket, upload, remove, createSignedUrls, list,
+    request, requests, getSession, rpc,
+    setSession: (id: string, token: string) => { sessionUserId = id; sessionAccessToken = token; },
+    failNextStorageList: (message: string) => { storageListFailure = message; },
+    failNextStorageRemove: (message: string) => { storageRemoveFailure = message; },
+  };
 }
 
 describe("Supabase passports", () => {
@@ -179,8 +228,26 @@ describe("Supabase passports", () => {
       await result.mediaCleanup;
     }
 
-    expect(mock.bucket).toHaveBeenCalledWith("share-cards");
-    expect(mock.list).toHaveBeenCalledWith(userId, expect.objectContaining({ limit: 1000, offset: 0 }));
+    const cardListRequests = mock.requests.filter(({ url }) => url.includes("/storage/v1/object/list/share-cards"));
+    expect(cardListRequests).toHaveLength(changes.length);
+    expect(cardListRequests.every(({ authorization }) => authorization === "Bearer test-token")).toBe(true);
+    expect(mock.requests.filter(({ url }) => url === "/api/cache/revalidate")).toHaveLength(changes.length);
+  });
+
+  it("keeps restrictive cleanup bound to the saving owner's session after an account switch", async () => {
+    const mock = mockSupabase();
+    const before = { ...passport(), profile: { ...passport().profile, visibility: "public" as const } };
+    const result = await savePassportChanges(mock.client, userId, before, {
+      ...before, profile: { ...before.profile, visibility: "private" as const },
+    });
+
+    mock.setSession("0bbb0000-0000-4000-8000-000000000001", "other-account-token");
+    await result.privacyPurge?.();
+
+    expect(mock.requests.find(({ url }) => url.includes("/storage/v1/object/list/share-cards"))?.authorization)
+      .toBe("Bearer test-token");
+    expect(mock.requests.find(({ url }) => url === "/api/cache/revalidate")?.authorization)
+      .toBe("Bearer test-token");
   });
 
   it("keeps ordinary profile edits on the asynchronous prior-revision cleanup path", async () => {
@@ -204,7 +271,7 @@ describe("Supabase passports", () => {
       stamps: [stamp],
     };
     const result = await savePassportChanges(mock.client, userId, before, next);
-    mock.list.mockImplementationOnce(async () => ({ data: [], error: new Error("Purge failed") }));
+    mock.failNextStorageList("Purge failed");
 
     await expect(result.privacyPurge?.()).rejects.toThrow("Purge failed");
     expect(mock.rpc).toHaveBeenCalledOnce();
@@ -264,7 +331,9 @@ describe("Supabase passports", () => {
     await expect(savePassportChanges(mock.client, userId, previous, {
       ...previous, stamps: [stamp],
     })).rejects.toThrow("RPC failed");
-    expect(mock.remove).toHaveBeenCalledWith([objectPath]);
+    expect(mock.requests.some(({ url, body }) =>
+      url.endsWith("/storage/v1/object/stamps-redacted") && body?.includes(objectPath),
+    )).toBe(true);
   });
 
   it("removes unreferenced owner-scoped stamp and memory photos after the atomic delete", async () => {
@@ -283,8 +352,12 @@ describe("Supabase passports", () => {
     const result = await savePassportChanges(mock.client, userId, previous, { ...previous, stamps: [], memories: [] });
     await result.mediaCleanup;
 
-    expect(mock.remove).toHaveBeenCalledWith([objectPath]);
-    expect(mock.remove).toHaveBeenCalledWith([memoryPath]);
+    expect(mock.requests.some(({ url, body }) =>
+      url.endsWith("/storage/v1/object/stamps-redacted") && body?.includes(objectPath),
+    )).toBe(true);
+    expect(mock.requests.some(({ url, body }) =>
+      url.endsWith("/storage/v1/object/memories-photos") && body?.includes(memoryPath),
+    )).toBe(true);
   });
 
   it("keeps referenced owner photos and static memory images intact", async () => {
@@ -313,7 +386,7 @@ describe("Supabase passports", () => {
     const result = await savePassportChanges(mock.client, userId, previous, { ...previous, stamps: [keptStamp], memories: [] });
     await result.mediaCleanup;
 
-    expect(mock.remove).not.toHaveBeenCalled();
+    expect(mock.requests.some(({ url }) => url.includes("/storage/v1/object/") && !url.includes("/list/"))).toBe(false);
   });
 
   it("reports photo-cleanup failure without failing the passport deletion", async () => {
@@ -322,7 +395,7 @@ describe("Supabase passports", () => {
       profiles: [{ id: userId, share_card_revision: null, share_card_data_version: "version" }],
       stamps: [{ id: stampId, profile_id: userId, redacted_image_url: objectPath }],
     });
-    mock.remove.mockResolvedValueOnce({ data: null, error: new Error("Storage removal denied") });
+    mock.failNextStorageRemove("Storage removal denied");
 
     const result = await savePassportChanges(mock.client, userId, previous, { ...previous, stamps: [] });
 

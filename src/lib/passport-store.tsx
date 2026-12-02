@@ -91,7 +91,7 @@ type PendingPrivacyCleanup = {
   queue: SaveQueue;
   saved: TravellerPassportData;
   operations: SaveOperation[];
-  cleanup: () => Promise<void>;
+  cleanup: (accessToken?: string) => Promise<void>;
   mediaCleanup: Promise<boolean>;
   retryMediaCleanup: () => Promise<boolean>;
   retrying: boolean;
@@ -354,22 +354,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     }).catch((error) => console.error("Passport saved; media cleanup status failed", error));
   };
 
-  const runPrivacyCleanup = async (queue: SaveQueue, purge: () => Promise<void>) => {
-    let cacheError: unknown;
-    try {
-      const { revalidatePublicPages } = await import("./stored-share-cards");
-      await revalidatePublicPages();
-    } catch (error) {
-      cacheError = error;
-    }
-    if (!isCurrentQueue(queue)) throw new Error("Account changed while privacy cleanup was pending.");
-    let purgeError: unknown;
-    try {
-      await purge();
-    } catch (error) {
-      purgeError = error;
-    }
-    if (cacheError || purgeError) throw new Error("Privacy cleanup could not finish.");
+  const runPrivacyCleanup = async (purge: (accessToken?: string) => Promise<void>, accessToken?: string) => {
+    await purge(accessToken);
   };
 
   const flushSaveQueue = async (
@@ -419,6 +405,13 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (!isCurrentQueue(queue)) {
+          if (result.privacyPurge) {
+            try {
+              await runPrivacyCleanup(result.privacyPurge);
+            } catch (error) {
+              console.error("Passport saved; previous owner's privacy cleanup failed", error);
+            }
+          }
           operations.forEach((operation) => operation.resolve(null));
           queue.operations.splice(0).forEach((operation) => operation.resolve(null));
           return;
@@ -438,7 +431,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         setActiveUsernameState(currentPassport.profile.username);
 
         if (result.privacyPurge) {
-          const cleanup = () => runPrivacyCleanup(queue, result.privacyPurge!);
+          const cleanup = (accessToken?: string) => runPrivacyCleanup(result.privacyPurge!, accessToken);
           try {
             await cleanup();
           } catch {
@@ -855,7 +848,10 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       }, 1000);
     }
     try {
-      await pending.cleanup();
+      const { data: { session }, error } = await client.auth.getSession();
+      if (error) throw error;
+      if (!session || session.user.id !== pending.ownerId) throw new Error("Only the owner can retry privacy cleanup.");
+      await pending.cleanup(session.access_token);
       if (pendingPrivacyCleanup.current !== pending || !isCurrentQueue(pending.queue)) {
         pending.operations.forEach((operation) => operation.resolve(null));
         return;
