@@ -3,11 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "tsx scripts/build-share-cards.ts",
     "dev": "next dev",
     "build": "tsx scripts/build-share-cards.ts && next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "pretest": "tsx scripts/build-share-cards.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
