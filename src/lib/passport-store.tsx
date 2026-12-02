@@ -404,12 +404,16 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       if (setup) for (const country of chosen) {
         if (nextStamps.some(stamp => stamp.countryCode.toUpperCase() === country.countryCode)) continue;
         nextStamps.push({
-          id: crypto.randomUUID(), countryCode: country.countryCode, kind: "generated", direction: "entry",
+          id: userId ? databaseGeneratedStampId(userId, country.countryCode) : crypto.randomUUID(),
+          countryCode: country.countryCode, kind: "generated", direction: "entry",
           portOfEntry: "", yearOnly: country.visitYear,
         });
       }
       const nextLegs = [...(base?.legs ?? [])];
-      for (const leg of setup?.legs ?? []) if (!nextLegs.some(existing => existing.id === leg.id)) nextLegs.push(leg);
+      for (const leg of setup?.legs ?? []) {
+        const storedLeg = userId ? { ...leg, id: databaseSafeLegId(userId, leg) } : leg;
+        if (!nextLegs.some(existing => existing.id === storedLeg.id)) nextLegs.push(storedLeg);
+      }
 
       const nextPassport: TravellerPassportData = {
         profile: nextProfile,
