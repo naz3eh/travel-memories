@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, Copy, Download, ExternalLink, X } from "lucide-react";
 import { CARD_DIMENSIONS, cardImagePath, cardSharePath, cardRevision, getCardClass, makeCardSnapshot, xShareIntent, type CardFormat } from "@/lib/share-card";
 import { ensureStoredCard, type StoredCard } from "@/lib/stored-share-cards";
-import { getCountryByCode } from "@/lib/countries";
+import { isPositiveShareCardStat, shareCardHighlights, shareCardStats } from "@/lib/share-card-highlights";
 import type { Profile, ScoreBreakdown } from "@/lib/types";
 import { usePassports } from "@/lib/passport-store";
 
@@ -79,9 +79,11 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
     ? ""
     : new URL(cardSharePath(card), window.location.origin).href;
   const imagePath = card ? cardImagePath(card, format) : "";
-  const home = card?.homeCountryCode ? getCountryByCode(card.homeCountryCode) : undefined;
-  const percentileText = card && home && card.countries > 0 && prepared?.percentiles
-    ? `Top ${prepared.percentiles.homePct}% in ${home.name} · Top ${prepared.percentiles.worldPct}% worldwide` : "";
+  const highlightText = card ? shareCardHighlights(card, prepared?.percentiles).lines.join(" · ") : "";
+  const cardStatsText = card ? shareCardStats(card).map(({ value, label }) => `${value} ${label}`).join(", ") : "";
+  const cardAlt = card
+    ? `${card.name}'s Traveller Class card: ${getCardClass(card).name}${cardStatsText ? `, ${cardStatsText}` : ""}${isPositiveShareCardStat(card.points) ? `, ${card.points} points` : ""}${highlightText ? `. ${highlightText}` : ""}`
+    : "";
   useEffect(() => {
     if (!shareable) return;
     let active = true;
@@ -162,7 +164,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         key={imagePath}
         src={imagePath}
         format={format}
-        alt={`${card.name}'s Traveller Class card: ${getCardClass(card).name}, ${card.countries} countries, ${card.points} points. ${percentileText}`}
+        alt={cardAlt}
       /> : <p role="status" className="mt-5 text-sm text-[var(--ink-soft)]">
         {cardStatus === "preparing" ? "Preparing your share card…" : <>
           Your card couldn’t be saved. <button type="button" onClick={() => setRetry(value => value + 1)} className="min-h-11 underline">Try again</button>
@@ -170,7 +172,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
       </p>}
 
       {cardStatus === "ready" && card ? <>
-      {percentileText ? <p className="mt-3 text-sm font-semibold text-[var(--ink)]">{percentileText}</p> : null}
+      {highlightText ? <p className="mt-3 text-sm font-semibold text-[var(--ink)]">{highlightText}</p> : null}
       <div className="mt-4 flex flex-wrap gap-2">
             <a
               href={xShareIntent(shareUrl)}

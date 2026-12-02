@@ -1,5 +1,5 @@
 import satori from "satori";
-import { CARD_DIMENSIONS, getCardClass, type CardFormat, type CardSnapshot } from "./share-card";
+import { CARD_DIMENSIONS, getCardClass, type CardFormat, type CardSnapshot, type ShareCardPercentiles } from "./share-card";
 import { shareCardArtwork } from "./share-card-artwork";
 import { loadCardAssets } from "./share-card-assets";
 
@@ -8,7 +8,7 @@ const assets = new Map<string, ReturnType<typeof loadCardAssets>>();
 // Called only in the owner's browser after a saved data change, never by GET/OG.
 // No foreignObject, screenshots, server renderer, or image optimisation service.
 export async function renderCardPng(card: CardSnapshot, format: CardFormat,
-  percentiles?: { homePct: number; worldPct: number } | null): Promise<Blob> {
+  percentiles?: ShareCardPercentiles | null): Promise<Blob> {
   const classId = getCardClass(card).id;
   const assetKey = `${classId}:${card.homeCountryCode ?? ""}`;
   if (!assets.has(assetKey)) {

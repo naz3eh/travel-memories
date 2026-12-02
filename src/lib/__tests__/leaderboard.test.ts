@@ -79,13 +79,20 @@ describe("rankLeaderboard", () => {
     expect(passportLeaderboardEntry({ ...base, visitedCountries: [{ ...base.visitedCountries[0], visitYear: year }] }).scoreThisYear).toBeGreaterThan(0);
   });
 
-  it("calculates country/global percentiles from the same real cohort, including ties and the current snapshot", () => {
+  it("calculates country/global percentiles and cohort sizes including the current snapshot", () => {
     const row = passportLeaderboardEntry(DEMO_PROFILES.demo);
-    const cohort = [{ ...row, username: "higher", scoreAllTime: 200, homeCountryCode: "GB" },
-      { ...row, username: "tie", scoreAllTime: 100, homeCountryCode: "IN" },
-      { ...row, username: "self", scoreAllTime: 0, homeCountryCode: "GB" }];
-    expect(leaderboardPercentiles(cohort, "self", "IN", 100)).toEqual({ homePct: 50, worldPct: 67 });
-    expect(leaderboardPercentiles([], "self", "IN", 100)).toEqual({ homePct: 100, worldPct: 100 });
+    const cohort = Array.from({ length: 100 }, (_, index) => ({
+      ...row,
+      username: index === 99 ? "self" : `peer-${index}`,
+      homeCountryCode: "IN",
+      scoreAllTime: index < 40 ? 200 : index < 50 ? 100 : 0,
+    }));
+    expect(leaderboardPercentiles(cohort, "self", "IN", 100)).toEqual({
+      homePct: 41, worldPct: 41, homeCohortSize: 100, worldCohortSize: 100,
+    });
+    expect(leaderboardPercentiles([], "self", "IN", 100)).toEqual({
+      homePct: 100, worldPct: 100, homeCohortSize: 1, worldCohortSize: 1,
+    });
   });
 
   it("keeps a current-year return stamp eligible for ink even when the first visit was earlier", () => {
