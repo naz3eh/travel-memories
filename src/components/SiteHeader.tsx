@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import { usePassports } from "@/lib/passport-store";
 import { createClient } from "@/lib/supabase/client";
+import { signInHref } from "@/lib/auth-routing";
 
 const NAV_LINKS = [
   { href: "/@demo", label: "Explore a passport" },
@@ -33,9 +34,9 @@ export function SiteHeader() {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
-  const ctaHref = activeUsername ? `/@${activeUsername}` : "/onboarding";
+  const ctaHref = activeUsername ? `/@${activeUsername}` : signInHref(pathname.startsWith("/compare") ? pathname : null);
   const ctaLabel = activeUsername ? `@${activeUsername}` : "Create my passport";
-  const showCta = activeUsername || pathname !== "/onboarding";
+  const showCta = activeUsername || !pathname.startsWith("/onboarding");
   const signOut = async () => {
     const client = createClient();
     if (!client || signingOut) return;
