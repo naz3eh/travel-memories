@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { retireStoredCard } from "@/lib/retire-share-card";
+import { retireAllStoredCards, retireStoredCard } from "@/lib/retire-share-card";
 import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, VisitedCountry } from "@/lib/types";
 
 export const STAMP_BUCKET = "stamps-redacted";
@@ -136,6 +136,31 @@ function changedRows<T>(
   };
 }
 
+function removesPublicRows<T extends { isHidden?: boolean }>(
+  before: T[],
+  after: T[],
+  key: (item: T) => string,
+) {
+  const afterByKey = new Map(after.map((item) => [key(item), item]));
+  return before.some((item) => {
+    const next = afterByKey.get(key(item));
+    return !next || (item.isHidden !== true && next.isHidden === true);
+  });
+}
+
+function requiresStoredCardPurge(previous: TravellerPassportData | undefined, next: TravellerPassportData) {
+  if (!previous) return false;
+  const nextProfile = next.profile;
+  return nextProfile.visibility !== "public"
+    || nextProfile.leaderboardOptIn === false
+    || nextProfile.hideExactDates === true
+    || removesPublicRows(previous.visitedCountries, next.visitedCountries, (item) => item.countryCode)
+    || removesPublicRows(previous.stamps, next.stamps, (item) => item.id)
+    || removesPublicRows(previous.memories, next.memories, (item) => item.id)
+    || removesPublicRows(previous.legs, next.legs, (item) => item.id)
+    || removesPublicRows(previous.landBorders, next.landBorders, (item) => item.id);
+}
+
 function isOwnedStoragePath(path: unknown, userId: string): path is string {
   if (typeof path !== "string" || !path.startsWith(`${userId}/`)) return false;
   return path.split("/").slice(1).every((segment) =>
@@ -169,6 +194,8 @@ async function removeUnreferencedPhotos(
 export interface PassportSaveResult {
   shareCardDataVersion?: string;
   mediaCleanup: Promise<boolean>;
+  retryMediaCleanup: () => Promise<boolean>;
+  privacyPurge?: () => Promise<void>;
 }
 
 export async function savePassportChanges(
@@ -191,6 +218,7 @@ export async function savePassportChanges(
     return row;
   };
   const profile = profileRow(next.profile);
+  const privacyPurgeRequired = requiresStoredCardPurge(previous, next);
   let profilePatch: Row | null = null;
   if (!previous) profilePatch = Object.fromEntries(Object.entries(profile).filter(([key]) => key !== "id"));
   else {
@@ -201,6 +229,7 @@ export async function savePassportChanges(
   const knownStampIds = new Set(previousStamps.map((stamp) => stamp.id));
   const newReviewedStamps = next.stamps.filter((stamp) => stamp.kind === "real" && !knownStampIds.has(stamp.id));
   const uploadedPaths: string[] = [];
+  let committed = false;
   try {
     const uploads = await Promise.allSettled(newReviewedStamps.map((stamp) => uploadReviewedStamp(client, userId, stamp)));
     const uploadFailure = uploads.find((result) => result.status === "rejected");
@@ -239,28 +268,32 @@ export async function savePassportChanges(
         land_borders: bordersChanged.deletes,
       },
     })) as Row;
+    committed = true;
     const deletedStampPhotos = Array.isArray(response.deleted_stamp_photos)
       ? response.deleted_stamp_photos.filter((path): path is string => isOwnedStoragePath(path, userId)) : [];
     const deletedMemoryPhotos = Array.isArray(response.deleted_memory_photos)
       ? response.deleted_memory_photos.filter((path): path is string => isOwnedStoragePath(path, userId)) : [];
-    const cleanup = Promise.all([
+    const retryMediaCleanup = () => Promise.all([
       removeUnreferencedPhotos(client, userId, STAMP_BUCKET, "stamps", "redacted_image_url", deletedStampPhotos),
       removeUnreferencedPhotos(client, userId, MEMORY_BUCKET, "memories", "photo_url", deletedMemoryPhotos),
-      retireStoredCard(client, userId, typeof response.previous_share_card_revision === "string"
-        ? response.previous_share_card_revision : undefined).then(() => false).catch((error) => {
-        console.error("Passport saved; previous share-card cleanup failed", error);
-        return true;
-      }),
+      (privacyPurgeRequired ? Promise.resolve() : retireStoredCard(client, userId,
+        typeof response.previous_share_card_revision === "string" ? response.previous_share_card_revision : undefined))
+        .then(() => false).catch((error) => {
+          console.error("Passport saved; previous share-card cleanup failed", error);
+          return true;
+        }),
     ]).then((results) => results.some(Boolean)).catch((error) => {
       console.error("Passport saved; media cleanup failed", error);
       return true;
     });
     return {
       shareCardDataVersion: typeof response.share_card_data_version === "string" ? response.share_card_data_version : undefined,
-      mediaCleanup: cleanup,
+      mediaCleanup: retryMediaCleanup(),
+      retryMediaCleanup,
+      privacyPurge: privacyPurgeRequired ? () => retireAllStoredCards(client, userId) : undefined,
     };
   } catch (error) {
-    if (uploadedPaths.length) await client.storage.from(STAMP_BUCKET).remove(uploadedPaths).catch(() => undefined);
+    if (!committed && uploadedPaths.length) await client.storage.from(STAMP_BUCKET).remove(uploadedPaths).catch(() => undefined);
     throw error;
   }
 }

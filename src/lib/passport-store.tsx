@@ -85,6 +85,18 @@ type FailedSave = FailedPassportSnapshot & {
   generation: number;
   ownerId: string;
 };
+type PendingPrivacyCleanup = {
+  generation: number;
+  ownerId: string;
+  queue: SaveQueue;
+  saved: TravellerPassportData;
+  operations: SaveOperation[];
+  cleanup: () => Promise<void>;
+  mediaCleanup: Promise<boolean>;
+  retryMediaCleanup: () => Promise<boolean>;
+  retrying: boolean;
+};
+type PendingMediaCleanup = { queue: SaveQueue; retry: () => Promise<boolean>; retrying: boolean };
 
 export function PassportProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -103,6 +115,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const durablePassport = useRef<TravellerPassportData | null>(null);
   const saveQueue = useRef<SaveQueue | null>(null);
   const failedSave = useRef<FailedSave | null>(null);
+  const pendingPrivacyCleanup = useRef<PendingPrivacyCleanup | null>(null);
+  const mediaCleanupFailures = useRef<PendingMediaCleanup[]>([]);
   const pendingSaveTimer = useRef<number | null>(null);
   const accountGeneration = useRef(0);
   const manualTheme = useRef<TimeTheme | null>(null);
@@ -139,6 +153,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         ownerPassport.current = null;
         durablePassport.current = null;
         failedSave.current = null;
+        pendingPrivacyCleanup.current?.operations.forEach((operation) => operation.resolve(null));
+        pendingPrivacyCleanup.current = null;
+        mediaCleanupFailures.current = [];
         saveQueue.current = nextId ? { generation, ownerId: nextId, operations: [], flushing: false } : null;
         if (pendingSaveTimer.current !== null) window.clearTimeout(pendingSaveTimer.current);
         pendingSaveTimer.current = null;
@@ -178,6 +195,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       return () => {
         active = false;
         ++accountGeneration.current;
+        pendingPrivacyCleanup.current?.operations.forEach((operation) => operation.resolve(null));
+        pendingPrivacyCleanup.current = null;
+        mediaCleanupFailures.current = [];
         if (pendingSaveTimer.current !== null) window.clearTimeout(pendingSaveTimer.current);
         pendingSaveTimer.current = null;
         subscription.unsubscribe();
@@ -316,6 +336,42 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     setSavePending(false);
   };
 
+  const isCurrentQueue = (queue: SaveQueue) => saveQueue.current === queue
+    && queue.generation === accountGeneration.current && ownerId.current === queue.ownerId;
+
+  const reportMediaCleanup = (
+    queue: SaveQueue,
+    cleanup: Promise<boolean>,
+    retry: () => Promise<boolean>,
+  ) => {
+    void cleanup.then((failed) => {
+      if (!failed || !isCurrentQueue(queue)) return;
+      if (!mediaCleanupFailures.current.some((pending) => pending.retry === retry)) {
+        mediaCleanupFailures.current.push({ queue, retry, retrying: false });
+      }
+      if (pendingPrivacyCleanup.current || failedSave.current || queue.flushing || queue.operations.length) return;
+      setStorageError("Passport saved, but removed media or an older share card could not be cleaned up. Retry cleanup or dismiss this warning.");
+    }).catch((error) => console.error("Passport saved; media cleanup status failed", error));
+  };
+
+  const runPrivacyCleanup = async (queue: SaveQueue, purge: () => Promise<void>) => {
+    let cacheError: unknown;
+    try {
+      const { revalidatePublicPages } = await import("./stored-share-cards");
+      await revalidatePublicPages();
+    } catch (error) {
+      cacheError = error;
+    }
+    if (!isCurrentQueue(queue)) throw new Error("Account changed while privacy cleanup was pending.");
+    let purgeError: unknown;
+    try {
+      await purge();
+    } catch (error) {
+      purgeError = error;
+    }
+    if (cacheError || purgeError) throw new Error("Privacy cleanup could not finish.");
+  };
+
   const flushSaveQueue = async (
     queue: SaveQueue,
     client: NonNullable<ReturnType<typeof createClient>>,
@@ -332,40 +388,11 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
           operations.forEach((operation) => operation.resolve(null));
           continue;
         }
+        let result: Awaited<ReturnType<typeof savePassportChanges>>;
         try {
-          const result = await savePassportChanges(client, queue.ownerId, previous ?? undefined, snapshot);
-          if (saveQueue.current !== queue || queue.generation !== accountGeneration.current
-            || ownerId.current !== queue.ownerId) {
-            operations.forEach((operation) => operation.resolve(null));
-            queue.operations.splice(0).forEach((operation) => operation.resolve(null));
-            return;
-          }
-
-          const saved = {
-            ...snapshot,
-            profile: { ...snapshot.profile, shareCardDataVersion: result.shareCardDataVersion },
-          };
-          durablePassport.current = saved;
-          const optimistic = ownerPassport.current;
-          const currentPassport = optimistic ? {
-            ...optimistic,
-            profile: { ...optimistic.profile, shareCardDataVersion: result.shareCardDataVersion },
-          } : saved;
-          ownerPassport.current = currentPassport;
-          setUserPassports({ [currentPassport.profile.username]: currentPassport });
-          setActiveUsernameState(currentPassport.profile.username);
-          operations.forEach((operation) => operation.resolve(operation.value));
-
-          void import("./stored-share-cards").then(({ scheduleStoredCard, revalidatePublicPages }) => {
-            if (saveQueue.current !== queue || queue.generation !== accountGeneration.current
-              || ownerId.current !== queue.ownerId) return;
-            scheduleStoredCard(saved);
-            void revalidatePublicPages().catch((error) =>
-              console.error("Passport saved; public cache refresh failed", error));
-          }).catch((error) => console.error("Passport saved; follow-up scheduling failed", error));
+          result = await savePassportChanges(client, queue.ownerId, previous ?? undefined, snapshot);
         } catch (error) {
-          if (saveQueue.current !== queue || queue.generation !== accountGeneration.current
-            || ownerId.current !== queue.ownerId) {
+          if (!isCurrentQueue(queue)) {
             operations.forEach((operation) => operation.resolve(null));
             queue.operations.splice(0).forEach((operation) => operation.resolve(null));
             return;
@@ -390,10 +417,81 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
           stopPendingTimer();
           return;
         }
+
+        if (!isCurrentQueue(queue)) {
+          operations.forEach((operation) => operation.resolve(null));
+          queue.operations.splice(0).forEach((operation) => operation.resolve(null));
+          return;
+        }
+        const saved = {
+          ...snapshot,
+          profile: { ...snapshot.profile, shareCardDataVersion: result.shareCardDataVersion },
+        };
+        durablePassport.current = saved;
+        const optimistic = ownerPassport.current;
+        const currentPassport = optimistic ? {
+          ...optimistic,
+          profile: { ...optimistic.profile, shareCardDataVersion: result.shareCardDataVersion },
+        } : saved;
+        ownerPassport.current = currentPassport;
+        setUserPassports({ [currentPassport.profile.username]: currentPassport });
+        setActiveUsernameState(currentPassport.profile.username);
+
+        if (result.privacyPurge) {
+          const cleanup = () => runPrivacyCleanup(queue, result.privacyPurge!);
+          try {
+            await cleanup();
+          } catch {
+            if (!isCurrentQueue(queue)) {
+              operations.forEach((operation) => operation.resolve(null));
+              queue.operations.splice(0).forEach((operation) => operation.resolve(null));
+              return;
+            }
+            pendingPrivacyCleanup.current = {
+              generation: queue.generation,
+              ownerId: queue.ownerId,
+              queue,
+              saved,
+              operations,
+              cleanup,
+              mediaCleanup: result.mediaCleanup,
+              retryMediaCleanup: result.retryMediaCleanup,
+              retrying: false,
+            };
+            setStorageError("Your passport data was saved, but privacy cleanup could not finish. Retry to complete the privacy change.");
+            stopPendingTimer();
+            return;
+          }
+          if (!isCurrentQueue(queue)) {
+            operations.forEach((operation) => operation.resolve(null));
+            queue.operations.splice(0).forEach((operation) => operation.resolve(null));
+            return;
+          }
+        }
+
+        reportMediaCleanup(queue, result.mediaCleanup, result.retryMediaCleanup);
+        operations.forEach((operation) => operation.resolve(operation.value));
+        if (!pendingPrivacyCleanup.current && !failedSave.current && mediaCleanupFailures.current.length) {
+          setStorageError("Passport saved, but removed media or an older share card could not be cleaned up. Retry cleanup or dismiss this warning.");
+        }
+
+        void import("./stored-share-cards").then(({ scheduleStoredCard, revalidatePublicPages }) => {
+          if (!isCurrentQueue(queue)) return;
+          scheduleStoredCard(saved);
+          if (!result.privacyPurge) {
+            void revalidatePublicPages().catch((error) =>
+              console.error("Passport saved; public cache refresh failed", error));
+          }
+        }).catch((error) => console.error("Passport saved; follow-up scheduling failed", error));
       }
     } finally {
       queue.flushing = false;
-      if (saveQueue.current === queue && !queue.operations.length) stopPendingTimer();
+      if (saveQueue.current === queue && !queue.operations.length) {
+        stopPendingTimer();
+        if (!pendingPrivacyCleanup.current && !failedSave.current && mediaCleanupFailures.current.length) {
+          setStorageError("Passport saved, but removed media or an older share card could not be cleaned up. Retry cleanup or dismiss this warning.");
+        }
+      }
     }
   };
 
@@ -423,6 +521,10 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     if (!client || !id || !ready || accountLoadFailed || Object.hasOwn(DEMO_PROFILES, key)) {
       return Promise.resolve(null);
     }
+    if (pendingPrivacyCleanup.current) {
+      if (reportError) setStorageError("Retry the privacy cleanup before making more changes.");
+      return Promise.resolve(null);
+    }
     if (failedSave.current) {
       if (reportError) setStorageError("Retry the failed save or return to setup before making more changes.");
       return Promise.resolve(null);
@@ -443,7 +545,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     ownerPassport.current = next;
     setUserPassports({ [next.profile.username]: next });
     setActiveUsernameState(next.profile.username);
-    setStorageError(null);
+    if (!mediaCleanupFailures.current.length) setStorageError(null);
     try { onOptimistic?.(next); } catch (error) { console.error("Passport navigation callback failed", error); }
 
     let queue = saveQueue.current;
@@ -739,34 +841,121 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const retryStorageError = () => {
-    const failed = failedSave.current;
-    const client = createClient();
-    if (!failed || !client || failed.generation !== accountGeneration.current || failed.ownerId !== ownerId.current) return;
-    const retry = retryPassportSnapshot(failed);
-    failedSave.current = null;
-    ownerPassport.current = retry;
-    setUserPassports({ [retry.profile.username]: retry });
-    setActiveUsernameState(retry.profile.username);
+  const retryPrivacyCleanup = async (
+    pending: PendingPrivacyCleanup,
+    client: NonNullable<ReturnType<typeof createClient>>,
+  ) => {
+    if (pending.retrying || pendingPrivacyCleanup.current !== pending || !isCurrentQueue(pending.queue)) return;
+    pending.retrying = true;
     setStorageError(null);
-    let queue = saveQueue.current;
-    if (!queue || queue.generation !== failed.generation || queue.ownerId !== failed.ownerId) {
-      queue = { generation: failed.generation, ownerId: failed.ownerId, operations: [], flushing: false };
-      saveQueue.current = queue;
-    }
-    queue.operations.push({ value: retry, resolve: () => undefined });
     if (pendingSaveTimer.current === null) {
       pendingSaveTimer.current = window.setTimeout(() => {
         pendingSaveTimer.current = null;
         setSavePending(true);
       }, 1000);
     }
-    void flushSaveQueue(queue, client);
+    try {
+      await pending.cleanup();
+      if (pendingPrivacyCleanup.current !== pending || !isCurrentQueue(pending.queue)) {
+        pending.operations.forEach((operation) => operation.resolve(null));
+        return;
+      }
+      pendingPrivacyCleanup.current = null;
+      pending.operations.forEach((operation) => operation.resolve(operation.value));
+      reportMediaCleanup(pending.queue, pending.mediaCleanup, pending.retryMediaCleanup);
+      if (!pending.queue.operations.length && mediaCleanupFailures.current.length) {
+        setStorageError("Passport saved, but removed media or an older share card could not be cleaned up. Retry cleanup or dismiss this warning.");
+      }
+      void import("./stored-share-cards").then(({ scheduleStoredCard }) => {
+        if (isCurrentQueue(pending.queue)) scheduleStoredCard(pending.saved);
+      }).catch((error) => console.error("Passport saved; card scheduling failed", error));
+      if (pending.queue.operations.length) void flushSaveQueue(pending.queue, client);
+    } catch {
+      if (pendingPrivacyCleanup.current === pending && isCurrentQueue(pending.queue)) {
+        pending.retrying = false;
+        setStorageError("Your passport data was saved, but privacy cleanup could not finish. Retry to complete the privacy change.");
+        stopPendingTimer();
+      } else {
+        pending.operations.forEach((operation) => operation.resolve(null));
+      }
+    } finally {
+      if (isCurrentQueue(pending.queue) && !pending.queue.flushing && !pending.queue.operations.length) {
+        stopPendingTimer();
+      }
+    }
+  };
+
+  const retryMediaCleanupWarnings = async () => {
+    if (pendingPrivacyCleanup.current) return;
+    const generation = accountGeneration.current;
+    const currentOwner = ownerId.current;
+    const pending = mediaCleanupFailures.current.filter((failure) => isCurrentQueue(failure.queue));
+    if (!pending.length || pending.some((failure) => failure.retrying)) return;
+    pending.forEach((failure) => { failure.retrying = true; });
+    setStorageError(null);
+    const results = await Promise.all(pending.map(async (failure) => {
+      try {
+        return { failure, stillFailed: await failure.retry() };
+      } catch {
+        return { failure, stillFailed: true };
+      }
+    }));
+    if (generation !== accountGeneration.current || currentOwner !== ownerId.current) return;
+    const failed = results.filter(({ stillFailed }) => stillFailed).map(({ failure }) => ({ ...failure, retrying: false }));
+    mediaCleanupFailures.current = mediaCleanupFailures.current
+      .filter((failure) => !pending.includes(failure) && isCurrentQueue(failure.queue))
+      .concat(failed);
+    if (pendingPrivacyCleanup.current) return;
+    setStorageError(mediaCleanupFailures.current.length
+      ? "Some cleanup could not finish. Retry cleanup or dismiss this warning."
+      : null);
+  };
+
+  const retryStorageError = () => {
+    const client = createClient();
+    const privacyFailure = pendingPrivacyCleanup.current;
+    if (privacyFailure) {
+      if (client && privacyFailure.generation === accountGeneration.current && privacyFailure.ownerId === ownerId.current) {
+        void retryPrivacyCleanup(privacyFailure, client);
+      }
+      return;
+    }
+    const failed = failedSave.current;
+    if (failed) {
+      if (!client || failed.generation !== accountGeneration.current || failed.ownerId !== ownerId.current) return;
+      const retry = retryPassportSnapshot(failed);
+      failedSave.current = null;
+      ownerPassport.current = retry;
+      setUserPassports({ [retry.profile.username]: retry });
+      setActiveUsernameState(retry.profile.username);
+      setStorageError(null);
+      let queue = saveQueue.current;
+      if (!queue || queue.generation !== failed.generation || queue.ownerId !== failed.ownerId) {
+        queue = { generation: failed.generation, ownerId: failed.ownerId, operations: [], flushing: false };
+        saveQueue.current = queue;
+      }
+      queue.operations.push({ value: retry, resolve: () => undefined });
+      if (pendingSaveTimer.current === null) {
+        pendingSaveTimer.current = window.setTimeout(() => {
+          pendingSaveTimer.current = null;
+          setSavePending(true);
+        }, 1000);
+      }
+      void flushSaveQueue(queue, client);
+      return;
+    }
+    if (mediaCleanupFailures.current.length) {
+      void retryMediaCleanupWarnings();
+      return;
+    }
+    return;
   };
 
   const recoverStorageError = () => {
+    if (pendingPrivacyCleanup.current) return;
     const failed = failedSave.current;
     if (!failed) {
+      mediaCleanupFailures.current = [];
       setStorageError(null);
       return;
     }
@@ -776,7 +965,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearStorageError = () => {
+    if (pendingPrivacyCleanup.current) return;
     failedSave.current = null;
+    mediaCleanupFailures.current = [];
     setStorageError(null);
   };
 
@@ -819,8 +1010,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     >
       <React.Fragment key={accountGeneration.current}>{children}</React.Fragment>
       {savePending && !storageError ? (
-        <div role="status" className="fixed bottom-4 right-4 z-50 rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-xs text-[var(--ink)] shadow-xl">
+        <div role="status" className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-xs text-[var(--ink)] shadow-xl">
           Saving passport…
+          <progress aria-label="Saving passport" className="h-1 w-24 accent-[var(--coral)]" />
         </div>
       ) : null}
       {storageError ? (
@@ -829,7 +1021,12 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
           className="fixed bottom-4 right-4 z-50 flex max-w-xl flex-wrap items-center gap-3 rounded-2xl border border-[var(--coral)] bg-[var(--paper)] px-4 py-3 text-xs text-[var(--ink)] shadow-xl"
         >
           <span>{storageError}</span>
-          {failedSave.current ? (
+          {pendingPrivacyCleanup.current ? (
+            <button type="button" onClick={retryStorageError}
+              className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline">
+              Retry
+            </button>
+          ) : failedSave.current ? (
             <>
               <button type="button" onClick={retryStorageError}
                 className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline">
@@ -846,6 +1043,17 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
                   Dismiss
                 </button>
               )}
+            </>
+          ) : mediaCleanupFailures.current.length ? (
+            <>
+              <button type="button" onClick={retryStorageError}
+                className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline">
+                Retry cleanup
+              </button>
+              <button type="button" onClick={clearStorageError}
+                className="font-mono-code shrink-0 uppercase text-[var(--ink-soft)] hover:underline">
+                Dismiss
+              </button>
             </>
           ) : (
             <button type="button" onClick={clearStorageError}
