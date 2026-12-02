@@ -332,7 +332,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             legs={data.legs}
             visitedCountries={data.visitedCountries}
             canEdit={isOwner}
-            onAddLegs={(newLegs, updates) => addFlightLegs(data.profile.username, newLegs, updates)}
+            onAddLegs={(newLegs, updates, options) => addFlightLegs(data.profile.username, newLegs, updates, options)}
             onDeleteLeg={isOwner ? (legId) => deleteFlightLeg(data.profile.username, legId) : undefined}
             onAddVisitedCountries={(countries) => addVisitedCountries(data.profile.username, countries)}
           />

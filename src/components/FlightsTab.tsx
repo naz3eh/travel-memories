@@ -7,7 +7,7 @@ import { SearchableCombobox, type ComboboxOption } from "@/components/Searchable
 import { Download, Plane, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
 import { AIRLINE_OPTIONS } from "@/lib/airlines";
 import { AIRPORTS, recentAirportCodes } from "@/lib/airports";
-import { getLandedCountries } from "@/lib/flight-countries";
+import { getEligibleLandedCountriesForImport, getLandedCountries } from "@/lib/flight-countries";
 import { flightDistanceKm, summarizeFlights } from "@/lib/flight-stats";
 import { exportToOpenFlightsCsv } from "@/lib/importers";
 import { buildManualFlightLegs } from "@/lib/manual-flight";
@@ -18,7 +18,11 @@ interface FlightsTabProps {
   legs: JourneyLeg[];
   visitedCountries: VisitedCountry[];
   canEdit?: boolean;
-  onAddLegs?: (legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => boolean | Promise<boolean>;
+  onAddLegs?: (
+    legs: JourneyLeg[],
+    updates?: ReadonlyMap<JourneyLeg, JourneyLeg>,
+    options?: { landedCountries?: readonly { code: string; year: number }[] },
+  ) => boolean | Promise<boolean>;
   onDeleteLeg?: (legId: string) => boolean | Promise<boolean>;
   onAddVisitedCountries?: (countries: { code: string; year: number }[]) => boolean | Promise<boolean>;
 }
@@ -392,7 +396,17 @@ export function FlightsTab({
       {importModal && onAddLegs ? (
         <FlightImportPanel
           existingLegs={legs}
-          onConfirm={(newLegs, updates) => onAddLegs(newLegs, updates)}
+          onConfirm={(newLegs, updates) => {
+            const updatedExistingLegs = legs.map((leg) => updates?.get(leg) ?? leg);
+            const importedLegs = [...newLegs, ...(updates?.values() ?? [])];
+            const landedCountries = getEligibleLandedCountriesForImport(
+              importedLegs,
+              [...updatedExistingLegs, ...newLegs],
+              profile.homeCountryCode,
+              visitedCountries,
+            );
+            return onAddLegs(newLegs, updates, { landedCountries });
+          }}
           onClose={() => setImportModal(false)}
           onImported={({ format, importedCount, duplicateCount, updateCount, pnrStrippedCount }) => {
             setImportBanner(
@@ -401,7 +415,6 @@ export function FlightsTab({
                 (duplicateCount > updateCount ? ` · ${duplicateCount - updateCount} duplicate(s) skipped` : "") +
                 (pnrStrippedCount > 0 ? ` · ${pnrStrippedCount} PNR code(s) stripped` : ""),
             );
-            openCountryReview();
           }}
         />
       ) : null}

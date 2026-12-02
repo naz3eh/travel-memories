@@ -24,6 +24,25 @@ function landingClock(leg: JourneyLeg, airport: ReturnType<typeof findAirport>) 
   return { date: inferred?.slice(0, 10) ?? leg.departureDate, time: leg.arrivalTime };
 }
 
+export function getFlightArrivalCountry(leg: JourneyLeg): CountryInfo | undefined {
+  const destination = leg.divertedToCode || leg.destinationCode;
+  const airport = findAirport(destination);
+  return getCountryByCode(airport?.countryCode ??
+    (airportKey(destination) === airportKey(leg.destinationCode) ? leg.destinationCountryCode : undefined));
+}
+
+export function getFlightCountryCount(legs: readonly JourneyLeg[]): number {
+  const countries = new Set<string>();
+  for (const leg of legs) {
+    if (leg.mode !== "flight") continue;
+    const originCountry = leg.originCountryCode ?? findAirport(leg.originCode)?.countryCode;
+    const arrivalCountry = getFlightArrivalCountry(leg)?.code;
+    if (originCountry) countries.add(originCountry.toUpperCase());
+    if (arrivalCountry) countries.add(arrivalCountry);
+  }
+  return countries.size;
+}
+
 export function getLandedCountries(
   legs: readonly JourneyLeg[], homeCountryCode: string, visitedCountries: readonly VisitedCountry[],
   now: Date = new Date(),
@@ -43,8 +62,7 @@ export function getLandedCountries(
   for (const [index, leg] of flights.entries()) {
     const destination = leg.divertedToCode || leg.destinationCode;
     const airport = findAirport(destination);
-    const country = getCountryByCode(airport?.countryCode ??
-      (airportKey(destination) === airportKey(leg.destinationCode) ? leg.destinationCountryCode : undefined));
+    const country = getFlightArrivalCountry(leg);
     if (!country || excluded.has(country.code)) continue;
 
     const arrival = landingClock(leg, airport);
@@ -82,4 +100,18 @@ export function getLandedCountries(
     }
   }
   return [...arrivals.values()].sort((a, b) => a.country.name.localeCompare(b.country.name));
+}
+
+export function getEligibleLandedCountriesForImport(
+  importedLegs: readonly JourneyLeg[], resultingLegs: readonly JourneyLeg[],
+  homeCountryCode: string, visitedCountries: readonly VisitedCountry[], now: Date = new Date(),
+): { code: string; year: number }[] {
+  const importedCountries = new Set(getLandedCountries(importedLegs, homeCountryCode, visitedCountries, now)
+    .filter(({ layoverOnly }) => !layoverOnly)
+    .map(({ country }) => country.code));
+  if (!importedCountries.size) return [];
+
+  return getLandedCountries(resultingLegs, homeCountryCode, visitedCountries, now)
+    .filter(({ country, layoverOnly }) => !layoverOnly && importedCountries.has(country.code))
+    .map(({ country, visitYear }) => ({ code: country.code, year: visitYear }));
 }
