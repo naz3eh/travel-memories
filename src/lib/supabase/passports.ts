@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import { retireAllStoredCards, retireStoredCard } from "@/lib/retire-share-card";
 import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, VisitedCountry } from "@/lib/types";
 
@@ -8,6 +8,29 @@ const SIGNED_URL_SECONDS = 3600;
 const PAGE_SIZE = 1000;
 
 type Row = Record<string, unknown>;
+
+function createOwnerBoundClient(accessToken: string): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error("Supabase is not configured.");
+  return createSupabaseClient(url, key, { accessToken: async () => accessToken });
+}
+
+async function runOwnerPrivacyCleanup(ownerId: string, accessToken: string) {
+  const client = createOwnerBoundClient(accessToken);
+  const [purge, revalidation] = await Promise.allSettled([
+    retireAllStoredCards(client, ownerId),
+    (async () => {
+      const response = await fetch("/api/cache/revalidate", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!response.ok) throw new Error("Public pages could not be refreshed.");
+    })(),
+  ]);
+  if (purge.status === "rejected") throw purge.reason;
+  if (revalidation.status === "rejected") throw revalidation.reason;
+}
 
 function columns<T>(fields: readonly (keyof T & string)[]) {
   const mapped = fields.map((field) => [field, field.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase())] as const);
@@ -195,7 +218,7 @@ export interface PassportSaveResult {
   shareCardDataVersion?: string;
   mediaCleanup: Promise<boolean>;
   retryMediaCleanup: () => Promise<boolean>;
-  privacyPurge?: () => Promise<void>;
+  privacyPurge?: (accessToken?: string) => Promise<void>;
 }
 
 export async function savePassportChanges(
@@ -230,7 +253,16 @@ export async function savePassportChanges(
   const newReviewedStamps = next.stamps.filter((stamp) => stamp.kind === "real" && !knownStampIds.has(stamp.id));
   const uploadedPaths: string[] = [];
   let committed = false;
+  let cleanupClient = client;
+  let ownerAccessToken: string | undefined;
   try {
+    if (privacyPurgeRequired) {
+      const { data: { session }, error } = await client.auth.getSession();
+      if (error) throw error;
+      if (!session || session.user.id !== userId) throw new Error("Only the owner can edit this passport.");
+      ownerAccessToken = session.access_token;
+      cleanupClient = createOwnerBoundClient(ownerAccessToken);
+    }
     const uploads = await Promise.allSettled(newReviewedStamps.map((stamp) => uploadReviewedStamp(client, userId, stamp)));
     const uploadFailure = uploads.find((result) => result.status === "rejected");
     uploadedPaths.push(...uploads.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
@@ -274,9 +306,9 @@ export async function savePassportChanges(
     const deletedMemoryPhotos = Array.isArray(response.deleted_memory_photos)
       ? response.deleted_memory_photos.filter((path): path is string => isOwnedStoragePath(path, userId)) : [];
     const retryMediaCleanup = () => Promise.all([
-      removeUnreferencedPhotos(client, userId, STAMP_BUCKET, "stamps", "redacted_image_url", deletedStampPhotos),
-      removeUnreferencedPhotos(client, userId, MEMORY_BUCKET, "memories", "photo_url", deletedMemoryPhotos),
-      (privacyPurgeRequired ? Promise.resolve() : retireStoredCard(client, userId,
+      removeUnreferencedPhotos(cleanupClient, userId, STAMP_BUCKET, "stamps", "redacted_image_url", deletedStampPhotos),
+      removeUnreferencedPhotos(cleanupClient, userId, MEMORY_BUCKET, "memories", "photo_url", deletedMemoryPhotos),
+      (privacyPurgeRequired ? Promise.resolve() : retireStoredCard(cleanupClient, userId,
         typeof response.previous_share_card_revision === "string" ? response.previous_share_card_revision : undefined))
         .then(() => false).catch((error) => {
           console.error("Passport saved; previous share-card cleanup failed", error);
@@ -290,10 +322,14 @@ export async function savePassportChanges(
       shareCardDataVersion: typeof response.share_card_data_version === "string" ? response.share_card_data_version : undefined,
       mediaCleanup: retryMediaCleanup(),
       retryMediaCleanup,
-      privacyPurge: privacyPurgeRequired ? () => retireAllStoredCards(client, userId) : undefined,
+      privacyPurge: privacyPurgeRequired
+        ? (accessToken = ownerAccessToken!) => runOwnerPrivacyCleanup(userId, accessToken)
+        : undefined,
     };
   } catch (error) {
-    if (!committed && uploadedPaths.length) await client.storage.from(STAMP_BUCKET).remove(uploadedPaths).catch(() => undefined);
+    if (!committed && uploadedPaths.length) {
+      await cleanupClient.storage.from(STAMP_BUCKET).remove(uploadedPaths).catch(() => undefined);
+    }
     throw error;
   }
 }
