@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { JourneyLeg, Stamp, TravellerPassportData } from "@/lib/types";
+import type { JourneyLeg, Memory, Stamp, TravellerPassportData } from "@/lib/types";
 import { loadOwnedPassport, savePassportChanges, STAMP_BUCKET } from "./passports";
 
 const userId = "0aaa0000-0000-4000-8000-000000000001";
@@ -31,6 +31,13 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
   const insert = vi.fn(async (_table: string, _body: unknown) => success as { data: null; error: unknown });
   const upsert = vi.fn(async (_table: string, _body: unknown, _options: unknown) => success);
   const update = vi.fn(async (_table: string, _body: unknown, _key: string, _value: string) => success);
+  const deleteRows = vi.fn(async (table: string, ownerId: string, keyColumn: string, ids: string[]) => {
+    rows[table] = (rows[table] ?? []).filter((row) => {
+      const record = row as Record<string, unknown>;
+      return record.profile_id !== ownerId || !ids.includes(String(record[keyColumn]));
+    });
+    return success;
+  });
   const filter = vi.fn();
   const range = vi.fn(async (table: string, first: number, last: number) => ({
     data: (rows[table] ?? []).slice(first, Math.min(last + 1, first + serverCap)),
@@ -41,19 +48,39 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
     insert: (body: unknown) => insert(table, body),
     upsert: (body: unknown, options: unknown) => upsert(table, body, options),
     update: (body: unknown) => ({ eq: (key: string, value: string) => update(table, body, key, value) }),
-    select: () => ({
+    delete: () => ({ eq: (_key: string, ownerId: string) => ({ in: (column: string, ids: string[]) => deleteRows(table, ownerId, column, ids) }) }),
+    select: (selectedColumns?: string) => ({
       eq: (key: string, value: string) => {
         filter(table, key, value);
+        const matches = (row: unknown, extraKey?: string, extraValue?: unknown) => {
+          const record = row as Record<string, unknown>;
+          return record[key] === value && (extraKey === undefined || record[extraKey] === extraValue);
+        };
+        const project = (row: unknown) => {
+          if (!selectedColumns || selectedColumns === "*") return row;
+          const record = row as Record<string, unknown>;
+          return Object.fromEntries(selectedColumns.split(",").map((column) => [column, record[column]]));
+        };
         return {
-          maybeSingle: async () => ({ data: rows[table]?.[0] ?? null, error: null }),
+          maybeSingle: async () => ({ data: rows[table]?.find((row) => matches(row)) ?? null, error: null }),
           order: () => ({ order: () => ({ range: (first: number, last: number) => range(table, first, last) }) }),
+          in: async (column: string, values: string[]) => ({
+            data: (rows[table] ?? []).filter((row) => matches(row) && values.includes(String((row as Record<string, unknown>)[column]))).map(project),
+            error: null,
+          }),
+          eq: (column: string, columnValue: unknown) => ({
+            limit: async (limit: number) => ({
+              data: (rows[table] ?? []).filter((row) => matches(row, column, columnValue)).slice(0, limit).map(project),
+              error: null,
+            }),
+          }),
         };
       },
     }),
   }));
   const upload = vi.fn(async (_path: string, _body: Blob, _options: { contentType: string; upsert: boolean }) =>
     success as { data: null; error: unknown });
-  const remove = vi.fn(async (_paths: string[]) => success);
+  const remove = vi.fn(async (_paths: string[]) => ({ data: null, error: null as unknown }));
   const createSignedUrls = vi.fn(async (paths: string[]) => ({
     data: paths.map((path) => ({ path, signedUrl: `https://example.test/signed/${path}` })), error: null,
   }));
@@ -66,7 +93,7 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
   });
   vi.stubGlobal("fetch", request);
   const client = { from, storage: { from: bucket }, auth: { getSession } } as unknown as SupabaseClient;
-  return { client, from, filter, range, insert, update, upsert, bucket, upload, remove, createSignedUrls, request, getSession };
+  return { client, from, filter, range, insert, update, upsert, deleteRows, bucket, upload, remove, createSignedUrls, request, getSession };
 }
 
 describe("Supabase passports", () => {
@@ -128,6 +155,67 @@ describe("Supabase passports", () => {
       ...previous, stamps: [stamp],
     })).rejects.toThrow("Insert failed");
     expect(mock.remove).toHaveBeenCalledWith([objectPath]);
+  });
+
+  it("removes unreferenced owner-scoped stamp and memory photos after deleting their rows", async () => {
+    const memoryId = "0aaa0000-0000-4000-8000-000000000003";
+    const memoryPath = `${userId}/memory.jpg`;
+    const memory: Memory = {
+      id: memoryId, serialNumber: 1, title: "Kyoto", placeName: "Kyoto", countryCode: "JP", note: "", photoUrl: memoryPath,
+    };
+    const previous = { ...passport(), stamps: [{ ...stamp, redactedImageUrl: "https://signed.test/stamp" }], memories: [memory] };
+    const mock = mockSupabase({
+      profiles: [{ id: userId, share_card_revision: null, share_card_data_version: "version" }],
+      stamps: [{ id: stampId, profile_id: userId, redacted_image_url: objectPath }],
+      memories: [{ id: memoryId, profile_id: userId, photo_url: memoryPath }],
+    });
+
+    const result = await savePassportChanges(mock.client, userId, previous, { ...previous, stamps: [], memories: [] });
+
+    expect(mock.remove).toHaveBeenCalledWith([objectPath]);
+    expect(mock.remove).toHaveBeenCalledWith([memoryPath]);
+    expect(result.mediaCleanupFailed).toBe(false);
+  });
+
+  it("keeps referenced owner photos and static memory images intact", async () => {
+    const secondStampId = "0aaa0000-0000-4000-8000-000000000003";
+    const memoryId = "0aaa0000-0000-4000-8000-000000000004";
+    const sharedPath = `${userId}/shared.png`;
+    const keptStamp = { ...stamp, id: secondStampId, redactedImageUrl: "https://signed.test/second" };
+    const memory: Memory = {
+      id: memoryId, serialNumber: 1, title: "Kyoto", placeName: "Kyoto", countryCode: "JP", note: "",
+      photoUrl: "/assets/samples/kyoto.jpg",
+    };
+    const previous = {
+      ...passport(),
+      stamps: [{ ...stamp, redactedImageUrl: "https://signed.test/first" }, keptStamp],
+      memories: [memory],
+    };
+    const mock = mockSupabase({
+      profiles: [{ id: userId, share_card_revision: null, share_card_data_version: "version" }],
+      stamps: [
+        { id: stampId, profile_id: userId, redacted_image_url: sharedPath },
+        { id: secondStampId, profile_id: userId, redacted_image_url: sharedPath },
+      ],
+      memories: [{ id: memoryId, profile_id: userId, photo_url: memory.photoUrl }],
+    });
+
+    await savePassportChanges(mock.client, userId, previous, { ...previous, stamps: [keptStamp], memories: [] });
+
+    expect(mock.remove).not.toHaveBeenCalled();
+  });
+
+  it("reports photo-cleanup failure without failing the passport deletion", async () => {
+    const previous = { ...passport(), stamps: [{ ...stamp, redactedImageUrl: "https://signed.test/stamp" }] };
+    const mock = mockSupabase({
+      profiles: [{ id: userId, share_card_revision: null, share_card_data_version: "version" }],
+      stamps: [{ id: stampId, profile_id: userId, redacted_image_url: objectPath }],
+    });
+    mock.remove.mockResolvedValueOnce({ data: null, error: new Error("Storage removal denied") });
+
+    const result = await savePassportChanges(mock.client, userId, previous, { ...previous, stamps: [] });
+
+    expect(result.mediaCleanupFailed).toBe(true);
   });
 
   it("hydrates the owner with fresh signed URLs and never signs other folders or full URLs", async () => {

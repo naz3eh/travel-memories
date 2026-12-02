@@ -286,9 +286,11 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       try {
         const { next, value } = change(previous, id);
         let saved = next;
+        let mediaCleanupFailed = false;
         if (next !== previous) {
-          const shareCardDataVersion = await savePassportChanges(client, id, previous, next);
-          saved = { ...next, profile: { ...next.profile, shareCardDataVersion } };
+          const saveResult = await savePassportChanges(client, id, previous, next);
+          mediaCleanupFailed = saveResult.mediaCleanupFailed;
+          saved = { ...next, profile: { ...next.profile, shareCardDataVersion: saveResult.shareCardDataVersion } };
           const { scheduleStoredCard, revalidatePublicPages } = await import("./stored-share-cards");
           if (!current()) return null;
           // The write has committed. A cache outage must not invite an upload
@@ -302,7 +304,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         ownerPassport.current = saved;
         setUserPassports({ [key]: saved });
         setActiveUsernameState(key);
-        setStorageError(null);
+        setStorageError(mediaCleanupFailed
+          ? "Passport item deleted, but private photo cleanup could not be confirmed. Contact support if a photo remains."
+          : null);
         return value;
       } catch (error) {
         if (reportError && current()) {
