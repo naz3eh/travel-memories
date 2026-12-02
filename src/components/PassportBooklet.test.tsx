@@ -21,6 +21,8 @@ it("renders labelled controls, an announced position and distinguishable stamp l
   expect(markup).toContain('aria-label="Verified real ink"');
   expect(markup).not.toContain('Verified ink</span>');
   expect(markup).toContain('class="sr-only">Spread 1 of');
+  expect(markup).not.toContain("With page controls focused");
+  expect(markup).not.toContain("Cover and page 1");
 });
 
 it("exposes a labelled stamp list instead of the pagination controls in Grid view", () => {
@@ -32,4 +34,19 @@ it("exposes a labelled stamp list instead of the pagination controls in Grid vie
   );
   expect(markup).toContain('aria-label="Stamp grid"');
   expect(markup).not.toContain('aria-keyshortcuts=');
+});
+
+it("shows one stamp empty state and an owner upload action", () => {
+  const markup = renderToStaticMarkup(
+    <PassportBooklet
+      profile={DEMO_SAM_DATA.profile}
+      stamps={[]}
+      canEdit
+      onOpenUpload={() => {}}
+    />,
+  );
+
+  expect(markup).toContain("No stamps yet. Start your passport with a real border stamp.");
+  expect(markup).toContain("Upload your first stamp");
+  expect(markup).not.toContain("Grid (0)");
 });

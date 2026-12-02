@@ -68,6 +68,14 @@ The final pass removes every `tm` badge and illustrated-stamp `/ TM` label, impr
 
 # Progress
 
+## Profile and leaderboard feedback slice — based on 91cda9b
+
+- Stamp uploads start blank except for the owner's latest known visited country; profile Add countries and account-menu Edit passport both link to `/onboarding?edit=1`, with the country editor and edit-mode redirect owned by integration.
+- The shared `SearchableCombobox` is not present on this base; `StampUploadStudio` uses the agreed `@/components/SearchableCombobox` import and must not grow a local duplicate.
+- Zero-value passport stats and reveal slides are omitted; stamps and memories have owner actions in their empty states. Requested labels/help/formula/settings UI were removed without changing privacy enforcement or stored account data.
+- Compare search lists public usernames only. Comparison reads use anonymous Supabase access and return only profile display fields, score summary, and visible visited-country codes; private/unlisted profiles, hidden rows, image paths, photos, and originals are not returned. The public comparison endpoint performs no writes.
+- Flights, onboarding implementation, the preview/build/typecheck, and QA remain with their assigned owners. No deployment or production data changes were made in this slice.
+
 ## Current — V3 core approved, final handoff pending
 
 Nazeeh requested V3 while preserving V1/V2. The separate `design/reviews/v3` study replaces fixed text positions with responsive document flow, explores three font pairings/five taglines, returns memories/stamps to the hero, uses the full Sunset palette, adds an original NASA-textured three.js earth with static/low-end/reduced-motion paths, and updates all three social-card formats. Passport exploration includes a generic colour-selectable cover, a real page curl, mobile single pages, a filterable grid and the UX recommendation. Classes/rules/formula are preserved; mascots, demo rarity, leaderboards and comparison are revised.

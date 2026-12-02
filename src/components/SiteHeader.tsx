@@ -11,7 +11,7 @@ const NAV_LINKS = [
   { href: "/@demo", label: "Explore a passport" },
   { href: "/classes", label: "Traveller types" },
   { href: "/leaderboards", label: "Leaderboards" },
-  { href: "/@demo/vs/@maya", label: "Compare" },
+  { href: "/compare", label: "Compare" },
 ];
 
 function TimeToggle() {
@@ -95,6 +95,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-3 xl:flex">
+          {activeUsername ? <Link prefetch={false} href="/onboarding?edit=1" className="text-sm font-semibold text-[var(--ink)] underline underline-offset-4">Edit passport</Link> : null}
           {signOutButton}
           <TimeToggle />
 
@@ -134,6 +135,7 @@ export function SiteHeader() {
       {mobileOpen ? (
         <div id="mobile-navigation" className="border-t border-[var(--line)] bg-[var(--paper)] px-4 py-5 xl:hidden">
           <nav aria-label="Mobile navigation" className="flex flex-col gap-4">
+            {activeUsername ? <Link prefetch={false} href="/onboarding?edit=1" onClick={() => setMobileOpen(false)} className="text-sm font-semibold text-[var(--ink)] underline underline-offset-4">Edit passport</Link> : null}
             {signOutButton}
             {NAV_LINKS.map((item) => (
               <Link

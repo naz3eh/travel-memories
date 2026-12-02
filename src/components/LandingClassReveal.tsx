@@ -12,7 +12,7 @@ const ShareCardModal = dynamic(() => import("./ShareCardModal").then(m => m.Shar
 export function LandingClassReveal({ profile, score }: { profile: Profile; score: ScoreBreakdown }) {
   const [shareOpen, setShareOpen] = useState(false);
   return <>
-    <TravellerClassReveal profile={profile} score={score} showBreakdown={false} onShare={() => setShareOpen(true)} />
+    <TravellerClassReveal profile={profile} score={score} onShare={() => setShareOpen(true)} />
     {shareOpen ? <ShareCardModal profile={profile} score={score} onClose={() => setShareOpen(false)} /> : null}
   </>;
 }

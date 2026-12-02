@@ -4,8 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeftRight, Lock, Settings2, Share2, Upload } from "lucide-react";
+import { ArrowLeftRight, Lock, Plus, Share2, Upload } from "lucide-react";
 import { ALL_CONTINENTS, getCountryByCode } from "@/lib/countries";
+import { getMostRecentVisitedCountryCode } from "@/lib/most-recent-visited-country";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { usePassports } from "@/lib/passport-store";
 import { ProfileGlobe } from "@/components/ProfileGlobe";
@@ -34,7 +35,6 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
     addMemory,
     addFlightLegs,
     addVisitedCountries,
-    updateProfileSettings,
   } = usePassports();
 
   const [tab, setTab] = useState<TabId>("stamps");
@@ -46,11 +46,13 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
   };
   const [lastSavedStampId, setLastSavedStampId] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
 
   const data = getPassport(username);
 
   const score = useMemo(() => (data ? calculateTravellerScore(data) : null), [data]);
+  const defaultStampCountry = useMemo(() => data
+    ? getMostRecentVisitedCountryCode(data.visitedCountries, data.stamps, data.legs)
+    : "", [data]);
 
   const continentCounts = useMemo(() => {
     if (!data) return [];
@@ -105,7 +107,13 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
   const isOwner = activeUsername === data.profile.username || (!accountEnabled && data.profile.username === "demo");
   const homeCountry = getCountryByCode(data.profile.homeCountryCode);
-  const compareTarget = data.profile.username === "maya" ? "demo" : "maya";
+  const profileStats = [
+    ...(score.visitedCount > 0 ? [{ value: score.visitedCount, label: "Countries", sublabel: `${score.worldPercent}% of the world` }] : []),
+    ...(score.stampedCountriesCount > 0 ? [{ value: score.stampedCountriesCount, label: "Real Stamps", sublabel: `${data.stamps.length} total stamps` }] : []),
+    ...(score.totalFlights > 0 ? [{ value: score.totalFlights, label: "Flights", sublabel: score.totalFlightKm > 0 ? `${(score.totalFlightKm / 40075).toFixed(1)}× Earth laps` : undefined }] : []),
+    ...(score.total > 0 ? [{ value: score.total, label: "Traveller Score", sublabel: score.tier }] : []),
+  ];
+  const visitedContinentCounts = continentCounts.filter(({ count }) => count > 0);
 
   if (data.profile.visibility === "private" && !isOwner) {
     return (
@@ -183,6 +191,15 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               </Link>
             ) : null}
             {isOwner ? (
+              <Link
+                prefetch={false}
+                href="/onboarding?edit=1"
+                className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--rule)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add countries
+              </Link>
+            ) : null}
+            {isOwner ? (
               <button
                 type="button"
                 onClick={(event) => openUpload(event.currentTarget)}
@@ -199,91 +216,20 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               <Share2 className="h-3.5 w-3.5" /> Share
             </button>
             <Link prefetch={false}
-              href={`/@${data.profile.username}/vs/@${compareTarget}`}
+              href={`/compare?left=${encodeURIComponent(data.profile.username)}`}
               className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
             >
-              <ArrowLeftRight className="h-3.5 w-3.5" /> vs @{compareTarget}
+              <ArrowLeftRight className="h-3.5 w-3.5" /> Compare with a friend
             </Link>
-            {isOwner ? (
-              <button
-                type="button"
-                onClick={() => setShowSettings((s) => !s)}
-                aria-label="Passport privacy settings"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
-              >
-                <Settings2 className="h-4 w-4" />
-              </button>
-            ) : null}
           </div>
         </div>
-
-        {/* Inline Privacy & Preferences Drawer */}
-        {showSettings && isOwner ? (
-          <div className="mt-5 grid gap-4 rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-4 sm:grid-cols-3">
-            <div>
-              <label className="font-mono-code block text-[10.5px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                Profile visibility
-              </label>
-              <select
-                value={data.profile.visibility}
-                onChange={(e) =>
-                  updateProfileSettings(data.profile.username, {
-                    visibility: e.target.value as "public" | "unlisted" | "private",
-                  })
-                }
-                className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-xs text-[var(--ink)]"
-              >
-                <option value="public">Public (discoverable)</option>
-                <option value="unlisted">Unlisted (link only)</option>
-                <option value="private">Private (only me)</option>
-              </select>
-            </div>
-            <label className="flex items-center gap-2 text-xs text-[var(--ink)]">
-              <input
-                type="checkbox"
-                checked={data.profile.hideExactDates}
-                onChange={(e) =>
-                  updateProfileSettings(data.profile.username, {
-                    hideExactDates: e.target.checked,
-                  })
-                }
-                className="accent-[var(--coral)]"
-              />
-              Hide exact dates (show year only)
-            </label>
-            <label className="flex items-center gap-2 text-xs text-[var(--ink)]">
-              <input
-                type="checkbox"
-                checked={data.profile.countTerritories}
-                onChange={(e) =>
-                  updateProfileSettings(data.profile.username, {
-                    countTerritories: e.target.checked,
-                  })
-                }
-                className="accent-[var(--coral)]"
-              />
-              Count territories (HK, PR, etc.)
-            </label>
-            <label className="flex items-center gap-2 text-xs text-[var(--ink)]">
-              <input type="checkbox"
-                checked={data.profile.leaderboardOptIn && (Boolean(data.profile.isDemo) || data.profile.leaderboardConsentVersion === 1)}
-                onChange={event => updateProfileSettings(data.profile.username, {
-                  leaderboardOptIn: event.target.checked,
-                  leaderboardConsentVersion: event.target.checked ? 1 : undefined,
-                })}
-                className="accent-[var(--coral)]" />
-              Join public leaderboards (only while public)
-            </label>
-          </div>
-        ) : null}
 
         {/* Lining serif numerals, matching the landing journal strip. */}
-        <div className="mt-6 grid grid-cols-2 gap-5 border-t border-dashed border-[var(--line)] pt-6 sm:grid-cols-4">
-          <ProfileStat value={score.visitedCount} label="Countries" sublabel={`${score.worldPercent}% of the world`} />
-          <ProfileStat value={score.stampedCountriesCount} label="Real Stamps" sublabel={`${data.stamps.length} total stamps`} />
-          <ProfileStat value={score.totalFlights} label="Flights" sublabel={`${(score.totalFlightKm / 40075).toFixed(1)}× Earth laps`} />
-          <ProfileStat value={score.total} label="Traveller Score" sublabel={score.tier} />
-        </div>
+        {profileStats.length > 0 ? (
+          <div className="mt-6 grid grid-cols-2 gap-5 border-t border-dashed border-[var(--rule)] pt-6 sm:grid-cols-4">
+            {profileStats.map((stat) => <ProfileStat key={stat.label} {...stat} />)}
+          </div>
+        ) : null}
       </section>
 
       {/* Interactive 3D Globe + Continent Breakdown */}
@@ -300,10 +246,10 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               CONTINENT BREAKDOWN
             </p>
             <h2 className="font-display mt-1 text-2xl text-[var(--ink)]">
-              {score.continentsCount} of 7 continents
+              {score.continentsCount > 0 ? `${score.continentsCount} of 7 continents` : "A map ready to be filled"}
             </h2>
-            <div className="mt-4 space-y-3">
-              {continentCounts.map(({ continent, count }) => (
+            {visitedContinentCounts.length > 0 ? <div className="mt-4 space-y-3">
+              {visitedContinentCounts.map(({ continent, count }) => (
                 <div key={continent} className="space-y-1">
                   <div className="flex justify-between text-xs">
                     <span className="font-medium text-[var(--ink)]">{continent}</span>
@@ -317,7 +263,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                   </div>
                 </div>
               ))}
-            </div>
+            </div> : <p className="mt-3 text-sm text-[var(--ink-soft)]">Add countries to light up your map.</p>}
           </div>
 
           <p className="mt-4 text-xs italic text-[var(--ink-soft)]">
@@ -398,6 +344,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
       {showUpload ? (
         <StampUploadStudio
           returnFocusTo={uploadTriggerRef.current}
+          defaultCountryCode={defaultStampCountry}
           onSave={async (stamp) => {
             const saved = await addStamp(data.profile.username, stamp);
             if (!saved) return false;

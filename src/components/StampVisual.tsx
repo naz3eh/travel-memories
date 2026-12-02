@@ -44,7 +44,6 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false, appear
       alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} ${direction} stamp`}
       className="passport-inked-image" />
     {stamp.kind === "real" && stamp.inkVerified ? <span className="passport-ink-mark" role="img" aria-label="Verified real ink" title="Verified real ink"><Check size={15} aria-hidden="true" /></span> : null}
-    {stamp.kind === "generated" ? <span className="passport-ink-caption">Illustrated</span> : null}
     <span className="sr-only">{stamp.portOfEntry} · {hideExactDates ? stamp.yearOnly || stamp.stampedDate?.slice(0, 4) || "Date hidden" : stamp.stampedDate || stamp.yearOnly || "Date not recorded"}</span>
   </div>;
 
@@ -60,11 +59,6 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false, appear
           alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} ${direction} stamp`}
           className="h-full w-full object-contain"
         />
-        {stamp.kind === "generated" ? (
-          <span className="font-mono-code absolute right-1.5 top-1.5 rounded-full bg-[var(--paper-warm)] px-1.5 py-0.5 text-[9px] uppercase tracking-[0.08em] text-[var(--ink-soft)] border border-[var(--line)]">
-            Illustrated
-          </span>
-        ) : null}
       </div>
       <div className="text-center">
         <p className="inline-flex items-center justify-center gap-1 text-sm font-semibold text-[var(--ink)]">
