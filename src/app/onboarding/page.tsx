@@ -10,6 +10,7 @@ import { PassportAccountForm } from "@/components/PassportAccountForm";
 import { SearchableCombobox } from "@/components/SearchableCombobox";
 import { ALL_CONTINENTS, COUNTRIES, getCountryByCode } from "@/lib/countries";
 import { countryMatchesSearch, countryOptions } from "@/lib/country-search";
+import { getEligibleLandedCountriesForImport } from "@/lib/flight-countries";
 import { googleProfileDefaults, localeHomeCountry } from "@/lib/onboarding-defaults";
 import { usePassports } from "@/lib/passport-store";
 import { ensureStoredCard } from "@/lib/stored-share-cards";
@@ -111,14 +112,13 @@ export default function OnboardingPage() {
 
   const importFlights = (legs: JourneyLeg[]) => {
     if (saving) return;
+    const landedCountries = getEligibleLandedCountriesForImport(legs, [...allLegs, ...legs], home, visits);
     setStagedLegs(previous => [...previous, ...legs]);
     setSelected(previous => {
       const next = new Map(previous);
-      for (const leg of legs) for (const code of [leg.originCountryCode, leg.destinationCountryCode]) {
-        if (!code || !getCountryByCode(code) || next.has(code.toUpperCase())) continue;
-        const year = Number(leg.departureDate.slice(0, 4));
-        next.set(code.toUpperCase(), { countryCode: code.toUpperCase(), status: "visited",
-          ...(Number.isInteger(year) && year >= 1900 && year <= 2100 ? { visitYear: year } : {}) });
+      for (const { code, year } of landedCountries) {
+        if (next.has(code)) continue;
+        next.set(code, { countryCode: code, status: "visited", visitYear: year });
       }
       return next;
     });
@@ -130,7 +130,7 @@ export default function OnboardingPage() {
     if (!identity.displayName.trim() || !isAccountPassportHandle(identity.username)) {
       setEditDetails(true); setError("Add a name and a handle with 2–30 lowercase letters, numbers or underscores."); return;
     }
-    if (!selected.size && !activePassport) { setError("Pick a country you’ve visited, or import your flights."); return; }
+    if (!selected.size && !stagedLegs.length && !activePassport) { setError("Pick a country you’ve visited, or import your flights."); return; }
     setSaving(true);
     setError("");
     setSaveStage("Saving your passport…");
@@ -224,7 +224,7 @@ export default function OnboardingPage() {
             <li>Upload your CSV (myFlightradar24 and OpenFlights work too).</li>
             <li>Review the preview, then add your flights and places together.</li>
           </ol>
-          {stagedLegs.length ? <p role="status" className="mt-3 text-sm">{stagedLegs.length} {stagedLegs.length === 1 ? "flight" : "flights"} ready to save with your passport.</p> : null}
+          {stagedLegs.length ? <p role="status" className="mt-3 text-sm">{stagedLegs.length} {stagedLegs.length === 1 ? "flight" : "flights"} ready to save. Completed destinations are selected; your home country only counts if you select it.</p> : null}
         </section>
         {showImport && !saving ? <FlightImportPanel existingLegs={allLegs} onClose={() => setShowImport(false)}
           onConfirm={legs => { importFlights(legs); setShowImport(false); }} /> : null}
