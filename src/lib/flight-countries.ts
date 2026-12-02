@@ -121,6 +121,7 @@ function summarizeLandedArrivals(arrivals: readonly LandedArrival[]): LandedCoun
     landings: number;
     firstYear: number;
     visitYear: number;
+    uncertainYear?: number;
     hasKnownVisit: boolean;
     hasUncertainArrival: boolean;
   }>();
@@ -130,12 +131,18 @@ function summarizeLandedArrivals(arrivals: readonly LandedArrival[]): LandedCoun
     if (!candidate) {
       countries.set(country.code, {
         country, landings: 1, firstYear: year, visitYear: year,
+        uncertainYear: connectionUncertain ? year : undefined,
         hasKnownVisit: knownVisit, hasUncertainArrival: connectionUncertain,
       });
       continue;
     }
     candidate.landings += 1;
     candidate.firstYear = Math.min(candidate.firstYear, year);
+    if (connectionUncertain) {
+      candidate.uncertainYear = candidate.uncertainYear === undefined
+        ? year
+        : Math.min(candidate.uncertainYear, year);
+    }
     if (knownVisit) {
       candidate.visitYear = candidate.hasKnownVisit ? Math.min(candidate.visitYear, year) : year;
       candidate.hasKnownVisit = true;
@@ -143,8 +150,8 @@ function summarizeLandedArrivals(arrivals: readonly LandedArrival[]): LandedCoun
     candidate.hasUncertainArrival ||= connectionUncertain;
   }
   return [...countries.values()]
-    .map(({ country, landings, firstYear, visitYear, hasKnownVisit, hasUncertainArrival }) => ({
-      country, landings, firstYear, visitYear: hasKnownVisit ? visitYear : firstYear,
+    .map(({ country, landings, firstYear, visitYear, uncertainYear, hasKnownVisit, hasUncertainArrival }) => ({
+      country, landings, firstYear, visitYear: hasKnownVisit ? visitYear : uncertainYear ?? firstYear,
       layoverOnly: !hasKnownVisit && !hasUncertainArrival,
       connectionUncertain: !hasKnownVisit && hasUncertainArrival,
     }))

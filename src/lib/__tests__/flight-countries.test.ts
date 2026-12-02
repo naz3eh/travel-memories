@@ -52,6 +52,25 @@ describe("landed countries", () => {
       .toMatchObject({ layoverOnly: false, connectionUncertain: false });
   });
 
+  it("uses the uncertain arrival year when a layover happened earlier", () => {
+    const earlierArrival = flight("JFK", "LHR", "2024-12-30", {
+      arrivalDate: "2024-12-30", arrivalTime: "09:00",
+    });
+    const earlierDeparture = flight("LHR", "JFK", "2024-12-31", { departureTime: "08:00" });
+    const uncertainArrival = flight("JFK", "LHR", "2025-05-01");
+    const uncertainDeparture = flight("LHR", "CDG", "2025-05-01", { departureTime: "12:00" });
+    const candidates = getLandedCountries(
+      [uncertainDeparture, earlierArrival, uncertainArrival, earlierDeparture], "US", [],
+    );
+
+    expect(candidates.find(({ country }) => country.code === "GB")).toMatchObject({
+      firstYear: 2024, visitYear: 2025, layoverOnly: false, connectionUncertain: true,
+    });
+    expect(getEligibleLandedCountriesForImport(
+      [uncertainArrival], [earlierArrival, earlierDeparture, uncertainArrival, uncertainDeparture], "US", [],
+    )).toEqual([]);
+  });
+
   it("uses inferred local arrival time from duration for an overnight connection", () => {
     const inbound = flight("LAX", "LHR", "2024-05-01", { departureTime: "15:00", durationMin: 600 });
     const onward = flight("LHR", "JFK", "2024-05-03", { departureTime: "08:00" });
