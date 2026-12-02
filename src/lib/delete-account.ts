@@ -15,7 +15,7 @@ export async function removeOwnedAccountFiles(client: SupabaseClient, ownerId: s
         if (!entries?.length) return;
         const files: string[] = [];
         for (const entry of entries) {
-          if (!entry.name || entry.name === "." || entry.name === ".." || entry.name.includes("/")) throw new Error("Invalid Storage entry.");
+          if (!entry.name || entry.name === "." || entry.name === ".." || /[\\/]/.test(entry.name) || /%2f|%5c|%2e/i.test(entry.name)) throw new Error("Invalid Storage entry.");
           const path = `${directory}/${entry.name}`;
           if (entry.id) files.push(path);
           else await removeDirectory(path);

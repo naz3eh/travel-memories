@@ -137,7 +137,9 @@ export default function OnboardingPage() {
   const importFlights = (legs: JourneyLeg[]) => {
     if (saving) return;
     const landedCountries = getEligibleLandedCountriesForImport(legs, [...allLegs, ...legs], home, visits);
-    setStagedLegs(previous => [...previous, ...legs]);
+    // CSV row IDs are parser keys, not database UUIDs. Allocate once when
+    // staging so a save retry reuses the same row IDs instead of duplicating legs.
+    setStagedLegs(previous => [...previous, ...legs.map(leg => ({ ...leg, id: crypto.randomUUID() }))]);
     setSelected(previous => {
       const next = new Map(previous);
       for (const { code, year } of landedCountries) {
