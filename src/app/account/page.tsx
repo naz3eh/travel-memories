@@ -85,7 +85,7 @@ export default function AccountPage() {
         <h2 id="delete-account-title" className="text-2xl">Delete account</h2>
         <p className="mt-3 break-words font-semibold">{account.email}</p>
         <p className="mt-3 text-sm leading-relaxed">Permanently delete your Travel Memories account, passport, stamps, memories, flights and stored share cards. This cannot be undone. Your Google account is not deleted.</p>
-        {!account.available ? <p role="status" className="mt-5 text-sm">Account deletion is awaiting a backend update. Nothing will be deleted until it is enabled.</p> : <>
+        {!account.available ? <p role="status" className="mt-5 text-sm">Account deletion isn’t available right now.</p> : <>
           {account.pending ? <p role="status" className="mt-5 text-sm">Deletion has started. Your passport is private and uploads are paused. Retry below to finish.</p> : null}
           <label htmlFor="delete-confirmation" className="mt-5 block text-sm font-semibold">Type DELETE to confirm</label>
           <input id="delete-confirmation" value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="off" spellCheck={false} disabled={deleting}
