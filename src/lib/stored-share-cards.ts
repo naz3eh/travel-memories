@@ -135,5 +135,5 @@ export function scheduleStoredCard(passport: TravellerPassportData) {
     void ensureStoredCard(passport.profile.username, passport.profile.shareCardDataVersion).catch(error =>
       console.error("Share card preparation failed", { countryCode: passport.profile.homeCountryCode,
         message: error instanceof Error ? error.message : "Storage or database error" }));
-  }, 800);
+  }, 10_000);
 }
