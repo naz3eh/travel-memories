@@ -91,7 +91,7 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
       for (const theme of ["day", "night"] as const) {
         for (const format of Object.keys(CARD_DIMENSIONS) as CardFormat[]) {
           const file = `${theme}-${format}.png`;
-          await uploadPng(file, await renderCardPng({ ...card, theme }, format, percentiles));
+          if (!existing.has(file)) await uploadPng(file, await renderCardPng({ ...card, theme }, format, percentiles));
         }
       }
       const manifestFile = `${directory}/snapshot.json`;

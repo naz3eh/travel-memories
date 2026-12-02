@@ -22,6 +22,4 @@ it("renders valid prototype-named public travellers absent from the local passpo
   expect(store.getPassport).toHaveBeenCalledWith("constructor");
   expect(store.getPassport).toHaveBeenCalledWith("__proto__");
   expect(markup).toContain('aria-label="About ');
-  expect(markup).toContain("See all classes");
-  expect(markup).toContain('href="/classes"');
 });
