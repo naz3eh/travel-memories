@@ -34,6 +34,7 @@ export default function OnboardingPage() {
   const [bio, setBio] = useState("");
   const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
   const [editDetails, setEditDetails] = useState(false);
+  const [importHandleEdited, setImportHandleEdited] = useState(false);
   const [editHome, setEditHome] = useState(false);
   const [query, setQuery] = useState("");
   const [continent, setContinent] = useState("All");
@@ -69,6 +70,7 @@ export default function OnboardingPage() {
       setContinent("All");
       setSlammed("");
       setEditDetails(false);
+      setImportHandleEdited(false);
       setEditHome(false);
       setSaving(false);
       setSaveStage("");
@@ -208,11 +210,11 @@ export default function OnboardingPage() {
         const current = () => mounted.current && generation === setupGeneration.current;
         setSaving(true);
         try {
-          const handle = isAccountPassportHandle(localPassportHandle) ? localPassportHandle : identity.username;
+          const handle = !importHandleEdited && isAccountPassportHandle(localPassportHandle) ? localPassportHandle : identity.username;
           const imported = await importBrowserPassport(handle);
           if (!current()) return;
           if (imported) router.push(`/@${imported.profile.username}`);
-          else setError("Your browser passport couldn’t be brought over. Try another handle in profile details below.");
+          else { setEditDetails(true); setError("Your browser passport couldn’t be brought over. Try another handle in profile details below."); }
         }
         finally { if (current()) setSaving(false); }
       }}>Keep my browser passport</button><button type="button" disabled={saving} className="min-h-11 underline" onClick={dismissLocalPassport}>Start fresh instead</button></div>
@@ -237,7 +239,7 @@ export default function OnboardingPage() {
             <label className="block text-sm">Name<input className="mt-1 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 text-base" value={identity.displayName} maxLength={80} disabled={saving}
               onChange={event => setIdentity({ ...identity, displayName: event.target.value })} /></label>
             <label className="block text-sm">Handle<input className="mt-1 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 text-base" value={identity.username} maxLength={30} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={saving}
-              onChange={event => setIdentity({ ...identity, username: event.target.value.toLowerCase() })} /></label>
+              onChange={event => { setImportHandleEdited(true); setIdentity({ ...identity, username: event.target.value.toLowerCase() }); }} /></label>
             <label className="block text-sm">About you<textarea className="mt-1 block min-h-20 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] p-3 text-base" value={bio} maxLength={280} disabled={saving}
               placeholder="Add a line about you" onChange={event => setBio(event.target.value)} /></label>
             <SearchableCombobox label="Passport cover" value={coverColor} onChange={value => setCoverColor(value === "coral" || value === "sand" ? value : "navy")} disabled={saving}
