@@ -76,19 +76,20 @@ describe("stored share-card recovery", () => {
     for (const [, , options] of bucket.upload.mock.calls) expect(options.upsert).toBe(false);
   });
 
-  it("removes a stale manifest and republishes it after regenerating missing current-version PNGs", async () => {
+  it("removes stale assets and republishes a current manifest with regenerated PNGs", async () => {
     fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) =>
       init?.method === "POST"
         ? new Response(null, { status: 200 })
         : new Response(JSON.stringify({ renderVersion: "v3", percentiles }), { status: 200 }));
-    bucket.list.mockResolvedValueOnce({ data: [{ name: "day-og.png" }], error: null });
 
     await ensureStoredCard(card.username, dataVersion);
 
     const directory = cardStorageDirectory(card);
-    expect(bucket.remove).toHaveBeenCalledWith([`${directory}/snapshot.json`]);
-    expect(mocks.renderCardPng).toHaveBeenCalledTimes(5);
-    expect(bucket.upload).toHaveBeenCalledTimes(6);
+    const pngFiles = ["day", "night"].flatMap(theme =>
+      Object.keys(CARD_DIMENSIONS).map(format => `${directory}/${theme}-${format}.png`));
+    expect(bucket.remove).toHaveBeenCalledWith([...pngFiles, `${directory}/snapshot.json`]);
+    expect(mocks.renderCardPng).toHaveBeenCalledTimes(6);
+    expect(bucket.upload).toHaveBeenCalledTimes(7);
     const manifestCall = bucket.upload.mock.calls.find(([path]) => path === `${directory}/snapshot.json`);
     expect(manifestCall?.[2].upsert).toBe(false);
     expect(JSON.parse(await (manifestCall?.[1] as Blob).text()).renderVersion).toBe(CARD_ART_VERSION);
