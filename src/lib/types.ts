@@ -52,6 +52,8 @@ export interface Profile {
   id: string;
   username: string;
   displayName: string;
+  /** Owner-only Google display photo; not persisted or returned publicly. */
+  avatarUrl?: string;
   homeCountryCode: string;
   bio: string;
   coverColor: CoverColor;

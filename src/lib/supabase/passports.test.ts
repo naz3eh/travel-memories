@@ -29,12 +29,12 @@ const stamp: Stamp = {
 function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
   const success = { data: null, error: null };
   const insert = vi.fn(async (_table: string, _body: unknown) => success as { data: null; error: unknown });
-  const upsert = vi.fn(async (_table: string, _body: unknown, _options: unknown) => success);
+  const upsert = vi.fn(async (_table: string, _body: unknown, _options: unknown): Promise<{ data: null; error: Error | null }> => success);
   const update = vi.fn(async (_table: string, _body: unknown, _key: string, _value: string) => success);
-  const deleteRows = vi.fn(async (table: string, ownerId: string, keyColumn: string, ids: string[]) => {
+  const deleteRows = vi.fn(async (table: string, ownerKey: string, ownerId: string, keyColumn: string, ids: string[]) => {
     rows[table] = (rows[table] ?? []).filter((row) => {
       const record = row as Record<string, unknown>;
-      return record.profile_id !== ownerId || !ids.includes(String(record[keyColumn]));
+      return record[ownerKey] !== ownerId || !ids.includes(String(record[keyColumn]));
     });
     return success;
   });
@@ -48,7 +48,9 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
     insert: (body: unknown) => insert(table, body),
     upsert: (body: unknown, options: unknown) => upsert(table, body, options),
     update: (body: unknown) => ({ eq: (key: string, value: string) => update(table, body, key, value) }),
-    delete: () => ({ eq: (_key: string, ownerId: string) => ({ in: (column: string, ids: string[]) => deleteRows(table, ownerId, column, ids) }) }),
+    delete: () => ({ eq: (key: string, value: string) => ({
+      in: (column: string, values: string[]) => deleteRows(table, key, value, column, values),
+    }) }),
     select: (selectedColumns?: string) => ({
       eq: (key: string, value: string) => {
         filter(table, key, value);
@@ -265,6 +267,46 @@ describe("Supabase passports", () => {
     const read = mockSupabase({ profiles: [{ id: userId }], journey_legs: rows as unknown[] });
     const loaded = await loadOwnedPassport(read.client, userId);
     expect(loaded?.legs[0]).toMatchObject(leg);
+  });
+
+  it("rejects a duplicate flight before writing its imported country and generated stamp", async () => {
+    const previous = passport();
+    const leg: JourneyLeg = {
+      id: "0aaa0000-0000-4000-8000-000000000003", mode: "flight", originCode: "MIA", destinationCode: "SJU",
+      departureDate: "2025-10-02", distanceKm: 0, source: "flighty", externalId: "same-flight",
+    };
+    const generatedStamp: Stamp = {
+      id: "generated-pr", countryCode: "PR", kind: "generated", direction: "entry",
+      portOfEntry: "PR", yearOnly: 2025,
+    };
+    const mock = mockSupabase();
+    mock.upsert.mockImplementation(async (table) => ({
+      data: null,
+      error: table === "journey_legs" ? new Error("duplicate flight") : null,
+    }));
+
+    await expect(savePassportChanges(mock.client, userId, previous, {
+      ...previous,
+      legs: [leg],
+      visitedCountries: [{ countryCode: "PR", status: "visited", visitYear: 2025 }],
+      stamps: [generatedStamp],
+    })).rejects.toThrow("duplicate flight");
+
+    expect(mock.upsert).toHaveBeenCalledOnce();
+    expect(mock.upsert).toHaveBeenCalledWith("journey_legs", expect.any(Array), { onConflict: "id" });
+  });
+
+  it("deletes removed flight legs only from the owning profile", async () => {
+    const leg: JourneyLeg = {
+      id: stampId, mode: "flight", originCode: "SFO", destinationCode: "NRT", distanceKm: 8222,
+      departureDate: "2025-10-02", source: "manual",
+    };
+    const previous = { ...passport(), legs: [leg] };
+    const mock = mockSupabase();
+
+    await savePassportChanges(mock.client, userId, previous, { ...previous, legs: [] });
+
+    expect(mock.deleteRows).toHaveBeenCalledWith("journey_legs", "profile_id", userId, "id", [leg.id]);
   });
 
   it("fetches every owner list page even when the server limit is lower than the requested range", async () => {

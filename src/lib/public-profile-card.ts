@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { loadCanonicalShareCard } from "./canonical-share-card";
-import { cardRevision, isCardOwner, storedCardUrl, type CardSnapshot } from "./share-card";
+import { cardRevision, hasCurrentShareCardManifest, isCardOwner, storedCardUrl, type CardSnapshot } from "./share-card";
 
 // Cached anonymous reader; never trust storage manifest content as statistics.
 export const publicProfileCard = unstable_cache(async (username: string): Promise<CardSnapshot | null> => {
@@ -15,6 +15,7 @@ export const publicProfileCard = unstable_cache(async (username: string): Promis
     const legacyRevision = cardRevision({ ...card, dataVersion: undefined });
     if (revisionPointer !== cardRevision(card) && revisionPointer !== legacyRevision) return null;
     const manifest = await fetch(storedCardUrl(`${card.storageOwner}/${revisionPointer}`, "snapshot.json"), { cache: "no-store" });
-    return manifest.ok ? { ...card, publishedRevision: revisionPointer } : null;
+    if (!manifest.ok || !hasCurrentShareCardManifest(await manifest.json())) return null;
+    return { ...card, publishedRevision: revisionPointer };
   } catch { return null; }
-}, ["public-cards-v3"], { revalidate: 600, tags: ["public-cards"] });
+}, ["public-cards-v5"], { revalidate: 600, tags: ["public-cards"] });

@@ -3,7 +3,7 @@ import path from "node:path";
 import { ImageResponse } from "next/og";
 import demos from "../src/lib/demo-passports.json";
 import { calculateTravellerScore } from "../src/lib/scoring";
-import { CARD_DIMENSIONS, cardStorageDirectory, demoCardPercentiles, getCardClass, makeCardSnapshot, type CardFormat } from "../src/lib/share-card";
+import { CARD_DIMENSIONS, cardStorageDirectory, getCardClass, makeCardSnapshot, type CardFormat } from "../src/lib/share-card";
 import { loadCardAssets } from "../src/lib/share-card-assets";
 import { shareCardArtwork } from "../src/lib/share-card-artwork";
 import { COUNTRIES } from "../src/lib/countries";
@@ -27,12 +27,11 @@ for (const data of Object.values(demos) as unknown as TravellerPassportData[]) {
     const bytes = await fs.readFile(path.join(publicDir, file));
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   }, getCardClass(card).id, card.homeCountryCode);
-  const percentiles = demoCardPercentiles(card.points);
   for (const theme of ["day", "night"] as const) {
     for (const format of Object.keys(CARD_DIMENSIONS) as CardFormat[]) {
       const file = path.join(folder, `${theme}-${format}.png`);
       try { await fs.access(file); continue; } catch { /* Generate missing versions once. */ }
-      const png = new ImageResponse(shareCardArtwork({ ...card, theme }, format, artwork, percentiles), {
+      const png = new ImageResponse(shareCardArtwork({ ...card, theme }, format, artwork), {
         ...CARD_DIMENSIONS[format], fonts,
       });
       await fs.writeFile(file, Buffer.from(await png.arrayBuffer()));

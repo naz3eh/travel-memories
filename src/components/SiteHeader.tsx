@@ -95,8 +95,15 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-3 xl:flex">
-          {activeUsername ? <Link prefetch={false} href="/onboarding?edit=1" className="text-sm font-semibold text-[var(--ink)] underline underline-offset-4">Edit passport</Link> : null}
-          {signOutButton}
+          {signedIn ? <details className="relative text-sm font-semibold text-[var(--ink)]">
+            <summary className="cursor-pointer py-3">Account</summary>
+            <div className="absolute right-0 top-full z-50 grid min-w-44 gap-4 rounded-xl border border-[var(--rule)] bg-[var(--paper)] p-5 shadow-lg"
+              onClick={event => { if ((event.target as HTMLElement).closest("a,button")) event.currentTarget.closest("details")?.removeAttribute("open"); }}>
+              {activeUsername ? <Link prefetch={false} href="/onboarding?edit=1">Edit passport</Link> : null}
+              <Link prefetch={false} href="/account">Account settings</Link>
+              {signOutButton}
+            </div>
+          </details> : null}
           <TimeToggle />
 
           {showCta ? <Link
@@ -136,6 +143,7 @@ export function SiteHeader() {
         <div id="mobile-navigation" className="border-t border-[var(--line)] bg-[var(--paper)] px-4 py-5 xl:hidden">
           <nav aria-label="Mobile navigation" className="flex flex-col gap-4">
             {activeUsername ? <Link prefetch={false} href="/onboarding?edit=1" onClick={() => setMobileOpen(false)} className="text-sm font-semibold text-[var(--ink)] underline underline-offset-4">Edit passport</Link> : null}
+            {signedIn ? <Link prefetch={false} href="/account" onClick={() => setMobileOpen(false)} className="text-sm font-semibold text-[var(--ink)] underline underline-offset-4">Account settings</Link> : null}
             {signOutButton}
             {NAV_LINKS.map((item) => (
               <Link

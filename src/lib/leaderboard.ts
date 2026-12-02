@@ -2,6 +2,7 @@ import type { LeaderboardEntry } from "./demo-data";
 import { calculateTravellerScore } from "./scoring";
 import { getCountryByCode } from "./countries";
 import type { TravellerPassportData } from "./types";
+import type { ShareCardPercentiles } from "./share-card";
 
 export type LeaderboardTimeframe = "all" | "year";
 
@@ -39,14 +40,17 @@ export function passportLeaderboardEntry(raw: TravellerPassportData): Leaderboar
   };
 }
 
-export function leaderboardPercentiles(entries: LeaderboardEntry[], username: string, home: string, points: number) {
+export function leaderboardPercentiles(entries: LeaderboardEntry[], username: string, home: string, points: number): ShareCardPercentiles {
   const others = entries.filter(entry => entry.username !== username);
   const percentile = (cohort: LeaderboardEntry[]) => Math.ceil(
     (1 + cohort.filter(entry => entry.scoreAllTime > points).length) * 100 / (cohort.length + 1),
   );
+  const homeCohort = others.filter(entry => entry.homeCountryCode === home);
   return {
-    homePct: percentile(others.filter(entry => entry.homeCountryCode === home)),
+    homePct: percentile(homeCohort),
     worldPct: percentile(others),
+    homeCohortSize: entries.filter(entry => entry.homeCountryCode === home).length,
+    worldCohortSize: entries.length,
   };
 }
 

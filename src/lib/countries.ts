@@ -33,7 +33,8 @@ const RAW_COUNTRIES: RawCountry[] = [
   ["KH", "Cambodia", "Asia", 12.57, 104.99, 0.31, "PNH"],
   ["CN", "China", "Asia", 35.86, 104.20, 0.04, "PEK"],
   ["CY", "Cyprus", "Asia", 35.13, 33.43, 0.36, "LCA"],
-  ["GE", "Georgia", "Asia", 42.32, 43.36, 0.31, "TBS"],
+  // Use the European travel-region convention for transcontinental Georgia.
+  ["GE", "Georgia", "Europe", 42.32, 43.36, 0.31, "TBS"],
   ["IN", "India", "Asia", 20.59, 78.96, 0.22, "BOM"],
   ["ID", "Indonesia", "Asia", -0.79, 113.92, 0.24, "DPS"],
   ["IR", "Iran", "Asia", 32.43, 53.69, 0.30, "IKA"],

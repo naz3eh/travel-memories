@@ -1,7 +1,7 @@
 import React from "react";
-import { getCountryByCode } from "@/lib/countries";
 import { getCabinTier } from "@/lib/scoring";
-import { CARD_DIMENSIONS, getCardClass, type CardFormat, type CardSnapshot } from "@/lib/share-card";
+import { CARD_DIMENSIONS, getCardClass, type CardFormat, type CardSnapshot, type ShareCardPercentiles } from "@/lib/share-card";
+import { isPositiveShareCardStat, shareCardHighlights, shareCardStats } from "@/lib/share-card-highlights";
 
 export type CardArtworkAssets = {
   stampWatermarks: string[];
@@ -15,7 +15,7 @@ export function shareCardArtwork(
   card: CardSnapshot,
   format: CardFormat,
   assets: CardArtworkAssets,
-  percentiles?: { homePct: number; worldPct: number } | null,
+  percentiles?: ShareCardPercentiles | null,
 ) {
   const displayName = card.name;
   const firstName = displayName.split(/\s+/)[0] || card.username;
@@ -25,13 +25,8 @@ export function shareCardArtwork(
   const classId = travellerClass.id;
   const tagline = travellerClass.oneLiner;
   const visitedCount = card.countries;
-  const continentsCount = card.continents;
-  const realStampsCount = card.stamps;
   const totalPoints = card.points;
-  const home = getCountryByCode(card.homeCountryCode ?? "");
-  const percentileLine = home && visitedCount > 0 && percentiles
-    ? [`Top ${percentiles.homePct}% in ${home.name}`, `Top ${percentiles.worldPct}% worldwide`]
-    : null;
+  const highlights = shareCardHighlights(card, percentiles);
   const mascotSrc = assets.mascots[classId] || assets.mascots["ink-collector"];
 
   const { width, height } = CARD_DIMENSIONS[format];
@@ -57,7 +52,8 @@ export function shareCardArtwork(
       url: 24, mascot: 400,
     },
   }[format];
-  const serialBadge = `${firstName.toUpperCase()} / ${String(visitedCount).padStart(3, "0")}`;
+  const serialBadge = isPositiveShareCardStat(visitedCount)
+    ? `${firstName.toUpperCase()} / ${String(visitedCount).padStart(3, "0")}` : null;
   const night = card.theme === "night";
   const ink = night ? "#FFF0DB" : "#202D48";
   const muted = night ? "#C2CFD9" : "#566277";
@@ -175,7 +171,7 @@ export function shareCardArtwork(
     />
   );
 
-  const percentile = percentileLine ? (
+  const highlight = highlights.lines.length ? (
     <div
       style={{
         display: "flex",
@@ -191,22 +187,23 @@ export function shareCardArtwork(
         color: ink,
       }}
     >
-      {assets.homeFlag ? <img src={assets.homeFlag} alt="" width={isStory ? 46 : 34} height={isStory ? 34 : 26}
+      {highlights.includesHomePercentile && assets.homeFlag ? <img src={assets.homeFlag} alt="" width={isStory ? 46 : 34} height={isStory ? 34 : 26}
         style={{ marginRight: 8, borderRadius: 2 }} /> : null}
       {isStory ? (
-        percentileLine.map((line) => (
+        highlights.lines.map((line) => (
           <div key={line} style={{ display: "flex" }}>
             {line}
           </div>
         ))
       ) : (
-        `${percentileLine[0]} · ${percentileLine[1]}`
+        highlights.lines.join(" · ")
       )}
     </div>
   ) : null;
 
   const stat = (value: number, label: string) => (
     <div
+      key={label}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -241,7 +238,7 @@ export function shareCardArtwork(
     </div>
   );
 
-  const score = (
+  const score = isPositiveShareCardStat(totalPoints) ? (
     <div style={{ display: "flex", alignItems: "center", gap: isWide ? 16 : 24 }}>
       <div
         style={{
@@ -273,9 +270,10 @@ export function shareCardArtwork(
         </div>
       </div>
     </div>
-  );
+  ) : null;
 
-  const stats = (
+  const cardStats = shareCardStats(card);
+  const stats = cardStats.length ? (
     <div
       style={{
         display: "flex",
@@ -286,11 +284,9 @@ export function shareCardArtwork(
         marginRight: isWide ? 18 : 0,
       }}
     >
-      {stat(visitedCount, "countries")}
-      {stat(continentsCount, "continents")}
-      {stat(realStampsCount, "real stamps")}
+      {cardStats.map(({ value, label }) => stat(value, label))}
     </div>
-  );
+  ) : null;
 
   const url = (
     <div style={{ display: "flex", fontFamily: "Manrope", fontWeight: 600, fontSize: sz.url, color: ink }}>
@@ -320,7 +316,7 @@ export function shareCardArtwork(
         {mascot}
         {identity}
       </div>
-      {percentile}
+      {highlight}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: 56 }}>
         {divider}
         {score}
@@ -335,13 +331,13 @@ export function shareCardArtwork(
     <div style={column}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
         {wordmark}
-        <div style={{ ...mono, color: muted }}>{serialBadge}</div>
+        {serialBadge ? <div style={{ ...mono, color: muted }}>{serialBadge}</div> : null}
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
         {identity}
         {mascot}
       </div>
-      {percentile}
+      {highlight}
       <div
         style={{
           display: "flex",

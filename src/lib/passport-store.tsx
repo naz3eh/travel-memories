@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import demoSeed from "@/lib/demo-passports.json";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { createMemoryId } from "@/lib/memory-identity";
+import { databaseGeneratedStampId, databaseSafeLegId } from "@/lib/flight-leg-id";
 import {
   ACTIVE_USER_KEY, isAccountPassportHandle, loadPassportSetup, prepareLocalPassport, STORAGE_KEY,
 } from "@/lib/supabase/local-passport";
 import { savePassportChanges } from "@/lib/supabase/passports";
 import { resetStoredCardSession } from "@/lib/stored-share-cards";
+import { googleProfileDefaults } from "@/lib/onboarding-defaults";
 import type {
   JourneyLeg,
   Memory,
@@ -46,14 +48,22 @@ interface PassportContextValue {
   localPassportHandle: string | null;
   dismissLocalPassport: () => void;
   importBrowserPassport: (handle: string) => Promise<TravellerPassportData | null>;
-  createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }) => Promise<TravellerPassportData | null>;
+  createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }, setup?: {
+    visitedCountries: readonly VisitedCountry[]; legs?: readonly JourneyLeg[]; originalUsername?: string;
+  }) => Promise<TravellerPassportData | null>;
   toggleVisitedCountry: (username: string, countryCode: string, year?: number) => Promise<boolean>;
   addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => Promise<boolean>;
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Promise<Stamp | null>;
   addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
   deleteStamp: (username: string, stampId: string) => Promise<boolean>;
   deleteMemory: (username: string, memoryId: string) => Promise<boolean>;
-  addFlightLegs: (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => Promise<boolean>;
+  addFlightLegs: (
+    username: string,
+    legs: JourneyLeg[],
+    updates?: ReadonlyMap<JourneyLeg, JourneyLeg>,
+    options?: { landedCountries?: readonly { code: string; year: number }[] },
+  ) => Promise<boolean>;
+  deleteFlightLeg: (username: string, legId: string) => Promise<boolean>;
   updateProfileSettings: (username: string, patch: Partial<Profile>) => Promise<boolean>;
   toggleItemHidden: (username: string, kind: "stamp" | "memory" | "leg", id: string) => Promise<boolean>;
 }
@@ -126,6 +136,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
             if (!current()) return;
             setLocalPassport(local);
             if (!passport) return;
+            // Owner display only: never add auth metadata to anonymous RPCs.
+            passport.profile.avatarUrl = session ? googleProfileDefaults(session.user).avatarUrl : undefined;
             ownerPassport.current = passport;
             setUserPassports({ [passport.profile.username]: passport });
             setActiveUsernameState(passport.profile.username);
@@ -185,10 +197,16 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       // Fall back to in-memory state
     }
 
-    const merged = { ...latestStored, [key]: nextPassport };
+    const nextKey = nextPassport.profile.username;
+    const merged = { ...latestStored, [nextKey]: nextPassport };
+    if (nextKey !== key) delete merged[key];
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
       setUserPassports(merged);
+      if (nextKey !== key) {
+        setActiveUsernameState(nextKey);
+        try { window.localStorage.setItem(ACTIVE_USER_KEY, nextKey); } catch { /* Passport itself is saved. */ }
+      }
       setStorageError(null);
       return true;
     } catch {
@@ -303,8 +321,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         }
         if (!current()) return null;
         ownerPassport.current = saved;
-        setUserPassports({ [key]: saved });
-        setActiveUsernameState(key);
+        setUserPassports({ [saved.profile.username]: saved });
+        setActiveUsernameState(saved.profile.username);
         setStorageError(mediaCleanupFailed
           ? "Passport item deleted, but private photo cleanup could not be confirmed. Contact support if a photo remains."
           : null);
@@ -312,7 +330,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       } catch (error) {
         if (reportError && current()) {
           const code = typeof error === "object" && error !== null && "code" in error ? error.code : null;
-          setStorageError(code === "23505" && !previous
+          setStorageError(code === "23505"
             ? "That passport handle is taken. Pick another one."
             : "We couldn't save to your account. Please try again.");
         }
@@ -346,19 +364,26 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
 
   const createOrUpdateUserPassport = async (
     patch: Partial<Profile> & { username: string; displayName: string },
+    setup?: { visitedCountries: readonly VisitedCountry[]; legs?: readonly JourneyLeg[]; originalUsername?: string },
   ): Promise<TravellerPassportData | null> => {
-    const key = patch.username.toLowerCase().replace(/[^a-z0-9_]/g, "") || "traveller";
+    const nextHandle = patch.username.toLowerCase();
+    if (!isAccountPassportHandle(nextHandle)) {
+      setStorageError("Choose a handle with 2–30 lowercase letters, numbers or underscores, not an example passport’s handle.");
+      return null;
+    }
+    const key = setup?.originalUsername ?? nextHandle;
     const saved = await mutatePassport(key, (base, userId) => {
       const homeCode = (patch.homeCountryCode || base?.profile.homeCountryCode || "IN").toUpperCase();
 
       const nextProfile: Profile = {
         id: userId ?? base?.profile.id ?? `user-${key}`,
-        username: key,
+        username: nextHandle,
         displayName: patch.displayName.trim() || key,
+        avatarUrl: patch.avatarUrl ?? base?.profile.avatarUrl,
         homeCountryCode: homeCode,
-        bio: patch.bio ?? base?.profile.bio ?? "Collecting real ink before the e-gates win.",
+        bio: patch.bio ?? base?.profile.bio ?? "",
         coverColor: patch.coverColor ?? base?.profile.coverColor ?? "navy",
-        visibility: patch.visibility ?? base?.profile.visibility ?? (userId ? "private" : "public"),
+        visibility: patch.visibility ?? base?.profile.visibility ?? "public",
         countTerritories: patch.countTerritories ?? base?.profile.countTerritories ?? false,
         hideExactDates: patch.hideExactDates ?? base?.profile.hideExactDates ?? false,
         leaderboardOptIn: patch.leaderboardOptIn ?? base?.profile.leaderboardOptIn ?? false,
@@ -367,25 +392,44 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         themeMode: patch.themeMode ?? base?.profile.themeMode ?? themeMode,
       };
 
-      const existingCountries = base?.visitedCountries ?? [];
-      const hasHome = existingCountries.some((c) => c.countryCode.toUpperCase() === homeCode);
-      const visitedCountries: VisitedCountry[] = hasHome
-        ? existingCountries
-        : [{ countryCode: homeCode, status: "visited", visitYear: new Date().getFullYear() }, ...existingCountries];
+      // Home counts only when explicitly selected, just like any other place.
+      const visitedCountries = base?.visitedCountries ?? [];
+
+      const chosen = setup ? [...new Map(setup.visitedCountries.map(country => [country.countryCode.toUpperCase(), {
+        ...country, countryCode: country.countryCode.toUpperCase(), status: "visited" as const,
+      }])).values()] : visitedCountries;
+      const selectedCodes = new Set(chosen.map(country => country.countryCode));
+      const nextStamps = (base?.stamps ?? []).filter(stamp =>
+        !setup || stamp.kind !== "generated" || selectedCodes.has(stamp.countryCode.toUpperCase()));
+      if (setup) for (const country of chosen) {
+        if (nextStamps.some(stamp => stamp.countryCode.toUpperCase() === country.countryCode)) continue;
+        nextStamps.push({
+          id: userId ? databaseGeneratedStampId(userId, country.countryCode) : crypto.randomUUID(),
+          countryCode: country.countryCode, kind: "generated", direction: "entry",
+          portOfEntry: "", yearOnly: country.visitYear,
+        });
+      }
+      const nextLegs = [...(base?.legs ?? [])];
+      for (const leg of setup?.legs ?? []) {
+        const storedLeg = userId ? { ...leg, id: databaseSafeLegId(userId, leg) } : leg;
+        if (!nextLegs.some(existing => existing.id === storedLeg.id)) nextLegs.push(storedLeg);
+      }
 
       const nextPassport: TravellerPassportData = {
         profile: nextProfile,
-        visitedCountries,
-        stamps: base?.stamps ?? [],
+        visitedCountries: setup ? [
+          ...chosen, ...visitedCountries.filter(country => country.status === "transit" && !selectedCodes.has(country.countryCode.toUpperCase())),
+        ] : visitedCountries,
+        stamps: nextStamps,
         memories: base?.memories ?? [],
-        legs: base?.legs ?? [],
+        legs: nextLegs,
         landBorders: base?.landBorders ?? [],
       };
 
       return { next: nextPassport, value: nextPassport };
     }, true);
-    if (saved && !accountEnabled) setActiveUsername(key);
-    return saved;
+    if (saved && !accountEnabled) setActiveUsername(saved.profile.username);
+    return saved && accountEnabled ? ownerPassport.current : saved;
   };
 
   const toggleVisitedCountry = async (username: string, countryCode: string, year?: number) => {
@@ -421,7 +465,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       visitedCountries.push({ countryCode: code, status: "visited", visitYear: country.year });
       if (!stamped.has(code)) {
         stamps.push({
-          id: userId ? crypto.randomUUID() : `st-${code.toLowerCase()}-${Date.now()}`,
+          id: userId ? databaseGeneratedStampId(userId, code) : `st-${code.toLowerCase()}-${Date.now()}`,
           countryCode: code,
           kind: "generated",
           direction: "entry",
@@ -517,13 +561,31 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const addFlightLegs = async (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => {
+  const addFlightLegs: PassportContextValue["addFlightLegs"] = async (username, legs, updates, options) => {
     const key = username.toLowerCase().replace(/^@/, "");
     return Boolean(await mutatePassport(key, (previous, userId) => {
       const target = previous!;
-      const added = userId ? legs.map((leg) => ({ ...leg, id: crypto.randomUUID() })) : legs;
+      const added = userId ? legs.map((leg) => ({ ...leg, id: databaseSafeLegId(userId, leg) })) : legs;
+      const withFlights = { ...target, legs: [...added, ...target.legs.map((leg) => updates?.get(leg) ?? leg)] };
+      const homeCountryCode = withFlights.profile.homeCountryCode.toUpperCase();
+      const landedCountries = (options?.landedCountries ?? [])
+        .filter(({ code }) => code.toUpperCase() !== homeCountryCode);
       return {
-        next: { ...target, legs: [...added, ...target.legs.map((leg) => updates?.get(leg) ?? leg)] },
+        next: landedCountries.length ? withVisitedCountries(withFlights, landedCountries, userId) : withFlights,
+        value: true,
+      };
+    }));
+  };
+
+  const deleteFlightLeg: PassportContextValue["deleteFlightLeg"] = async (username, legId) => {
+    const key = username.toLowerCase().replace(/^@/, "");
+    return Boolean(await mutatePassport(key, (previous) => {
+      const target = previous!;
+      if (!target.legs.some((leg) => leg.id === legId && leg.mode === "flight")) {
+        return { next: target, value: false };
+      }
+      return {
+        next: { ...target, legs: target.legs.filter((leg) => leg.id !== legId) },
         value: true,
       };
     }));
@@ -581,6 +643,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         deleteStamp,
         deleteMemory,
         addFlightLegs,
+        deleteFlightLeg,
         updateProfileSettings,
         toggleItemHidden,
       }}
