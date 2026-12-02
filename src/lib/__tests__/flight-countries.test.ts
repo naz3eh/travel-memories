@@ -149,7 +149,7 @@ describe("landed countries", () => {
       arrivalDate: "2024-05-01", arrivalTime: "09:00",
     });
     const savedOnward = flight("LHR", "CDG", "2024-05-02", { departureTime: "08:00" });
-    expect(getEligibleLandedCountries(
+    expect(getEligibleLandedCountriesForImport(
       [importedLayover], [earlierVisit, importedLayover, savedOnward], "US", [],
     )).toEqual([]);
   });
