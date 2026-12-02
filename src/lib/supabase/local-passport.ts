@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isMemoryIdVersion7 } from "@/lib/memory-identity";
 import demoProfiles from "@/lib/demo-passports.json";
 import type { TravellerPassportData } from "@/lib/types";
 import { loadOwnedPassport } from "./passports";
@@ -45,7 +46,10 @@ export function prepareLocalPassport(source: TravellerPassportData, userId: stri
     ...source,
     profile: { ...source.profile, id: userId, username: handle, visibility: "private" },
     stamps: source.stamps.map((stamp) => ({ ...stamp, id: crypto.randomUUID(), inkVerified: false })),
-    memories: source.memories.map((memory) => ({ ...memory, id: crypto.randomUUID() })),
+    memories: source.memories.map((memory) => ({
+      ...memory,
+      id: isMemoryIdVersion7(memory.id) ? memory.id : crypto.randomUUID(),
+    })),
     legs: source.legs.map((leg) => ({ ...leg, id: crypto.randomUUID(), journeyId: undefined })),
     landBorders: source.landBorders.map((border) => ({ ...border, id: crypto.randomUUID() })),
   };

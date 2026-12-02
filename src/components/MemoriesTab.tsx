@@ -5,6 +5,7 @@ import { CountryFlag } from "@/components/CountryFlag";
 import Link from "next/link";
 import { Calendar, MapPin, Plus, Share2, Trash2, X } from "lucide-react";
 import { COUNTRIES, getCountryByCode } from "@/lib/countries";
+import { isMemoryIdVersion7 } from "@/lib/memory-identity";
 import type { Memory, Profile } from "@/lib/types";
 
 interface MemoriesTabProps {
@@ -175,7 +176,7 @@ export function MemoriesTab({
                     <span className="font-mono-code text-[10.5px] uppercase tracking-[0.1em] text-[var(--ink-soft)]">
                       @{profile.username}
                     </span>
-                    <Link prefetch={false} href={`/@${profile.username}/memory/${mem.id}`}
+                    <Link prefetch={false} href={`/@${profile.username}/memory/${isMemoryIdVersion7(mem.id) ? mem.id : mem.serialNumber}`}
                       className="font-mono-code inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.1em] text-[var(--coral)] hover:underline"
                     >
                       <Share2 className="h-3 w-3" /> Open card
