@@ -38,14 +38,18 @@ describe("landed countries", () => {
     });
   });
 
-  it("uses the same-day fallback when times are missing and ignores hidden or over-24-hour connections", () => {
+  it("marks same-day connections uncertain when arrival timing is missing", () => {
     const arrival = flight("BOM", "LHR", "2024-05-01");
     const next = flight("LHR", "BOM", "2024-05-01", { departureTime: "12:00" });
-    expect(getLandedCountries([arrival, next], "IN", [])[0].layoverOnly).toBe(true);
-    expect(getLandedCountries([arrival, { ...next, departureDate: "2024-05-02" }], "IN", [])[0].layoverOnly).toBe(false);
-    expect(getLandedCountries([arrival, { ...next, isHidden: true }], "IN", [])[0].layoverOnly).toBe(false);
+    expect(getLandedCountries([arrival, next], "IN", [])[0])
+      .toMatchObject({ layoverOnly: false, connectionUncertain: true });
+    expect(getLandedCountries([arrival, { ...next, departureDate: "2024-05-02" }], "IN", [])[0])
+      .toMatchObject({ layoverOnly: false, connectionUncertain: false });
+    expect(getLandedCountries([arrival, { ...next, isHidden: true }], "IN", [])[0])
+      .toMatchObject({ layoverOnly: false, connectionUncertain: false });
     const timedDeparture = { ...arrival, departureTime: "08:00", durationMin: 540 };
-    expect(getLandedCountries([timedDeparture, { ...next, departureDate: "2024-05-02", departureTime: "12:31" }], "IN", [])[0].layoverOnly).toBe(false);
+    expect(getLandedCountries([timedDeparture, { ...next, departureDate: "2024-05-02", departureTime: "12:31" }], "IN", [])[0])
+      .toMatchObject({ layoverOnly: false, connectionUncertain: false });
   });
 
   it("uses inferred local arrival time from duration for an overnight connection", () => {
@@ -55,11 +59,11 @@ describe("landed countries", () => {
       .toMatchObject({ country: { code: "GB" }, layoverOnly: true });
   });
 
-  it("does not use an earlier same-day departure as an untimed round trip's onward flight", () => {
+  it("does not infer same-day chronology from CSV row order when times are absent", () => {
     const csv = "Date,From,To,Flight_Number\n2024-05-01,LHR,BOM,BA139\n2024-05-01,BOM,LHR,BA138";
     const flights = prepareFlightImport(parseFlightCsv(csv), []).unique;
     expect(getLandedCountries(flights, "SG", []).map(({ country, layoverOnly }) => [country.code, layoverOnly]))
-      .toEqual([["IN", true], ["GB", false]]);
+      .toEqual([["IN", false], ["GB", false]]);
     expect(getLandedCountries([flight("LHR", "LHR", "2024-05-01")], "SG", [])[0].layoverOnly).toBe(false);
   });
 
@@ -137,10 +141,26 @@ describe("landed countries", () => {
     )).toEqual([]);
   });
 
-  it("uses a saved same-day onward flight when classifying an imported untimed arrival", () => {
+  it("keeps imported countries unconfirmed when same-day connection timing is unknown, regardless of order", () => {
     const inbound = flight("BOM", "LHR", "2024-05-01");
     const savedOnward = flight("LHR", "CDG", "2024-05-01");
-    expect(getEligibleLandedCountriesForImport([inbound], [inbound, savedOnward], "IN", [])).toEqual([]);
+    for (const resultingLegs of [[inbound, savedOnward], [savedOnward, inbound]]) {
+      expect(getLandedCountries(resultingLegs, "IN", []).find(({ country }) => country.code === "GB"))
+        .toMatchObject({ layoverOnly: false, connectionUncertain: true });
+      expect(getEligibleLandedCountriesForImport([inbound], resultingLegs, "IN", [])).toEqual([]);
+    }
+  });
+
+  it("uses known departure clocks to rule out an earlier saved same-day departure", () => {
+    const inbound = flight("JFK", "LHR", "2024-05-01", { departureTime: "12:00" });
+    const earlierSavedDeparture = flight("LHR", "CDG", "2024-05-01", { departureTime: "08:00" });
+    for (const resultingLegs of [[inbound, earlierSavedDeparture], [earlierSavedDeparture, inbound]]) {
+      expect(getLandedCountries(resultingLegs, "US", []).find(({ country }) => country.code === "GB"))
+        .toMatchObject({ layoverOnly: false, connectionUncertain: false });
+      expect(getEligibleLandedCountriesForImport([inbound], resultingLegs, "US", [])).toEqual([
+        { code: "GB", year: 2024 },
+      ]);
+    }
   });
 
   it("does not let an earlier visit make an imported layover eligible for that country", () => {
