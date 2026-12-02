@@ -44,7 +44,7 @@ describe("stored share images", () => {
     };
     vi.mocked(publicProfileCard).mockResolvedValue(realCard);
 
-    const realResponse = await GET(new Request("http://localhost/api/og?username=qa_person"));
+    const realResponse = await GET(new Request(`http://localhost/api/og?username=qa_person&revision=${realCard.publishedRevision}&palette=b`));
     expect(realResponse.status).toBe(404);
     expect(realResponse.headers.get("location")).toBeNull();
     expect(realResponse.headers.get("cache-control")).toBe("no-store");

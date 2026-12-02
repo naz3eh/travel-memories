@@ -78,7 +78,7 @@ describe("ShareCardModal fallback states", () => {
 
     expect(markup).toContain("Card images are off in this shared preview");
     expect(markup).toContain("Share on X");
-    expect(markup).toContain("Copy profile link");
+    expect(markup).toContain("Copy link");
     expect(markup).not.toContain("Preparing your share card");
     expect(markup).not.toContain("Download PNG");
     expect(markup).not.toContain("Copy image");
