@@ -91,7 +91,20 @@ describe("rankLeaderboard", () => {
       homePct: 41, worldPct: 41, homeCohortSize: 100, worldCohortSize: 100,
     });
     expect(leaderboardPercentiles([], "self", "IN", 100)).toEqual({
-      homePct: 100, worldPct: 100, homeCohortSize: 1, worldCohortSize: 1,
+      homePct: 100, worldPct: 100, homeCohortSize: 0, worldCohortSize: 0,
+    });
+  });
+
+  it("does not count an unlisted candidate as an eligible cohort member", () => {
+    const row = passportLeaderboardEntry(DEMO_PROFILES.demo);
+    const eligible = Array.from({ length: 99 }, (_, index) => ({
+      ...row,
+      username: `peer-${index}`,
+      homeCountryCode: "IN",
+      scoreAllTime: 0,
+    }));
+    expect(leaderboardPercentiles(eligible, "unlisted", "IN", 100)).toEqual({
+      homePct: 1, worldPct: 1, homeCohortSize: 99, worldCohortSize: 99,
     });
   });
 
