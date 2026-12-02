@@ -18,7 +18,8 @@ async function getCard({ params, searchParams }: SharePageProps): Promise<{ card
   const query = await searchParams;
   const requestedHandle = (await params).username;
   const username = await resolvePublicPassportHandle(requestedHandle.toLowerCase());
-  const publishedCard = await publicProfileCard(username);
+  const requestedPalette = query.palette === undefined ? undefined : resolvePalette(query.palette);
+  const publishedCard = await publicProfileCard(username, requestedPalette);
   if (username !== requestedHandle) {
     const redirectQuery = new URLSearchParams({ palette: resolvePalette(query.palette) });
     if (query.theme === "night") redirectQuery.set("theme", "night");
