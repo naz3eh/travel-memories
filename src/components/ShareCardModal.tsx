@@ -75,9 +75,8 @@ export function ShareCardPreparationStatus({ status, onRetry }: {
   ) : <p role="status" className="mt-5 text-sm text-[var(--muted)]">Preparing your share card…</p>;
 }
 
-export function fallbackToIntent(error: unknown, navigate: () => void) {
-  if (typeof error === "object" && error !== null && "name" in error && error.name === "AbortError") return;
-  navigate();
+export function NativeShareIntentFallback({ href, visible }: { href: string; visible: boolean }) {
+  return visible ? <a href={href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-full border border-[var(--rule)] px-4 text-xs font-semibold">Open X</a> : null;
 }
 
 export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps) {
@@ -89,6 +88,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
   const [retry, setRetry] = useState(0);
   const [prepared, setPrepared] = useState<StoredCard | null>(null);
   const [shareFile, setShareFile] = useState<File | null>(null);
+  const [showXComposer, setShowXComposer] = useState(false);
   const [imageCopyStatus, setImageCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const shareable = profile.visibility !== "private";
@@ -175,9 +175,12 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
       if (!navigator.canShare({ files: [shareFile] })) return;
     } catch { return; }
     event.preventDefault();
-    void navigator.share({ files: [shareFile], text: tweetText, url: shareUrl }).catch(error => {
-      fallbackToIntent(error, () => window.location.assign(intentUrl));
-    });
+    try {
+      void navigator.share({ files: [shareFile], text: tweetText, url: shareUrl }).then(
+        () => setShowXComposer(true),
+        () => setShowXComposer(true),
+      );
+    } catch { setShowXComposer(true); }
   };
 
   return (
@@ -245,6 +248,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
             >
               <ExternalLink className="h-3.5 w-3.5" /> Share on X
             </a>
+            <NativeShareIntentFallback href={intentUrl} visible={showXComposer} />
             <button
               type="button"
               onClick={copyImage}
