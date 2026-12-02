@@ -110,14 +110,14 @@ export default function ComparePassportsClient() {
         className="grid grid-cols-[1fr_20px_1fr] items-start gap-1 text-center sm:grid-cols-[1fr_70px_1fr] sm:items-center sm:gap-5"
         data-testid="compare-people"
       >
-        <Person data={leftData} score={leftScore} />
+        <Person data={leftData} score={leftScore} hasLocalPassport={Boolean(leftRaw)} />
         <span
           className="font-display mt-16 text-[27px] text-[var(--coral)] sm:mt-0 sm:text-[52px]"
           aria-hidden="true"
         >
           &amp;
         </span>
-        <Person data={rightData} score={rightScore} />
+        <Person data={rightData} score={rightScore} hasLocalPassport={Boolean(rightRaw)} />
       </section>
 
       <section className="mx-auto mb-9 mt-9 max-w-[900px] sm:mt-14" data-testid="compare-table">
@@ -177,9 +177,11 @@ export default function ComparePassportsClient() {
 function Person({
   data,
   score,
+  hasLocalPassport,
 }: {
   data: ComparePassport;
   score: ComparePassport["score"];
+  hasLocalPassport: boolean;
 }) {
   const home = getCountryByCode(data.profile.homeCountryCode);
   const first = data.profile.displayName.split(/\s+/)[0] || data.profile.username;
@@ -192,9 +194,11 @@ function Person({
       />
       <p className="font-mono-code text-[7px] uppercase tracking-[0.14em] text-[var(--coral)] sm:text-xs">
         <CountryFlag code={home?.code} /> {first} ·{" "}
-        <Link prefetch={false} href={`/@${data.profile.username}`} className="hover:underline">
-          @{data.profile.username}
-        </Link>
+        {hasLocalPassport ? (
+          <Link prefetch={false} href={`/@${data.profile.username}`} className="hover:underline">
+            @{data.profile.username}
+          </Link>
+        ) : <span>@{data.profile.username}</span>}
       </p>
       <h2 className="font-display min-h-[58px] text-[26px] leading-tight text-[var(--ink)] sm:min-h-[1.2em] sm:text-[35px]">
         {score.travellerClass.name}
