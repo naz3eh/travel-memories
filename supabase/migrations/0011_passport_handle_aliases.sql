@@ -18,6 +18,11 @@ create or replace function public.reserve_passport_handle() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare handle_to_lock text;
 begin
+  -- Older clients resend username on ordinary profile saves. Preserve existing
+  -- handles, including historical reserved names, unless the owner renames.
+  if tg_op = 'UPDATE' and new.username is not distinct from old.username then
+    return new;
+  end if;
   -- Serialize a rename with simultaneous claims of either name. A check alone
   -- would allow an INSERT waiting on the old unique username to steal its alias.
   for handle_to_lock in
