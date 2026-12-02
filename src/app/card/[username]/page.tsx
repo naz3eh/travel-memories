@@ -12,7 +12,7 @@ type SharePageProps = {
 
 async function getCard({ params, searchParams }: SharePageProps) {
   const query = await searchParams;
-  if (Object.keys(query).some(key => key !== "theme")) notFound();
+  // Ignore stats in legacy links. Current card data comes only from the database.
   const card = await publicProfileCard((await params).username.toLowerCase());
   if (!card) notFound();
   return { ...card, theme: query.theme === "night" ? "night" as const : "day" as const };

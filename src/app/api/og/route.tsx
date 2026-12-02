@@ -1,12 +1,9 @@
 import { cardImagePath, isCardFormat } from "@/lib/share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
 
-// Only username/format/theme; resolver never renders an image or trusts query stats.
+// Old links may still contain stats. Ignore them, always use canonical DB facts.
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  if ([...searchParams.keys()].some(key => !["username", "format", "theme"].includes(key))) {
-    return new Response("Only username, format and theme are supported.", { status: 400 });
-  }
   const format = searchParams.get("format") ?? "og";
   if (!isCardFormat(format)) return new Response("Unsupported format", { status: 400 });
   const username = (searchParams.get("username") ?? "demo").toLowerCase().replace(/^@/, "");

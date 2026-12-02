@@ -12,14 +12,19 @@ beforeEach(() => vi.mocked(publicProfileCard).mockImplementation(async username 
   username === "demo" ? makeCardSnapshot(DEMO_SAM_DATA.profile, calculateTravellerScore(DEMO_SAM_DATA)) : null));
 
 describe("stored share images", () => {
-  it("rejects forged stats even for real-user requests", async () => {
+  it("never trusts forged stats on old real-user requests", async () => {
     const response = await GET(new Request("http://localhost/api/og?username=qa_person&countries=3&home=IN"));
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(404);
     expect(response.headers.get("content-type")).not.toBe("image/png");
-    expect(vi.mocked(publicProfileCard)).not.toHaveBeenCalled();
+    expect(vi.mocked(publicProfileCard)).toHaveBeenCalledWith("qa_person");
   });
   it("rejects arbitrary output sizes", async () => {
     expect((await GET(new Request("http://localhost/api/og?format=arbitrary&width=8000"))).status).toBe(400);
+  });
+  it("preserves old demo URLs while discarding forged stats", async () => {
+    const response = await GET(new Request("http://localhost/api/og?username=demo&countries=9999&points=999999"));
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toContain("/assets/share-cards/demo/");
   });
   it.each(Object.entries(CARD_DIMENSIONS))("redirects %s to an already-built PNG at the exact size", async (format, size) => {
     const response = await GET(new Request(`http://localhost/api/og?username=demo&format=${format}`));
