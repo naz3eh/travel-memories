@@ -19,7 +19,7 @@ export function PassportAliasBoundary({ username, children }: { username: string
     if (!client) return;
     let current = true;
     setPending(true);
-    void client.rpc("resolve_passport_handle", { p_handle: username.toLowerCase() }).then(({ data }) => {
+    void Promise.resolve(client.rpc("resolve_passport_handle", { p_handle: username.toLowerCase() })).then(({ data }) => {
       if (!current) return;
       if (typeof data === "string" && isPassportHandle(data) && data !== username.toLowerCase()) {
         const path = window.location.pathname;
