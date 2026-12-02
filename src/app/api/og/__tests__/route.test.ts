@@ -8,7 +8,7 @@ describe("/api/og share cards", () => {
   it("does not cache a temporary rankings outage as a share snapshot", async () => {
     const lookup = vi.spyOn(rankings, "publicLeaderboardEntries").mockRejectedValueOnce(new Error("offline"));
     try {
-      const response = await GET(new Request("http://localhost/api/og?username=qa_real_person&countries=3"));
+      const response = await GET(new Request("http://localhost/api/og?username=qa_real_person&countries=3&home=IN"));
       expect(response.status).toBe(503);
       expect(response.headers.get("cache-control")).toBe("no-store");
       expect(response.headers.get("vercel-cdn-cache-control")).toBeNull();
@@ -16,6 +16,17 @@ describe("/api/og share cards", () => {
       lookup.mockRestore();
     }
   });
+  it("does not enrich an old real-user link with an unshared backend home country", async () => {
+    const lookup = vi.spyOn(rankings, "publicLeaderboardEntries").mockResolvedValue([]);
+    try {
+      const response = await GET(new Request("http://localhost/api/og?username=qa_real_person&countries=3"));
+      expect(response.status).toBe(200);
+      expect(lookup).not.toHaveBeenCalled();
+      expect(pngSize(Buffer.from(await response.arrayBuffer()))).toEqual({ width: 1600, height: 900 });
+    } finally {
+      lookup.mockRestore();
+    }
+  }, 30000);
   it("caches real-user card snapshots in the browser and CDN instead of regenerating each request", async () => {
     const response = await GET(new Request("http://localhost/api/og?username=qa_real_person&countries=0"));
     expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");

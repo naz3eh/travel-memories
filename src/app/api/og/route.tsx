@@ -125,16 +125,18 @@ export async function GET(request: Request) {
   );
   const totalPoints = clampNum(searchParams.get("points"), computed.total, 999999);
 
+  // A cached snapshot may only expose a home country explicitly shared in its
+  // URL. Never enrich legacy real-user links from a profile that can go private.
+  const home = getCountryByCode(searchParams.get("home") ?? (
+    isDemo ? passport.profile.homeCountryCode : ""
+  ));
   let cohort: Awaited<ReturnType<typeof publicLeaderboardEntries>> = [];
-  if (!isDemo && visitedCount > 0) {
+  if (!isDemo && home && visitedCount > 0) {
     try { cohort = await publicLeaderboardEntries(); }
     catch { return new Response("Public rankings are unavailable. Please try again.", {
       status: 503, headers: { "Cache-Control": "no-store" },
     }); }
   }
-  const home = getCountryByCode(searchParams.get("home") ?? (
-    isDemo ? passport.profile.homeCountryCode : cohort.find(entry => entry.username === rawUser)?.homeCountryCode ?? ""
-  ));
   const { homePct, worldPct } = isDemo ? estimatePercentiles(totalPoints)
     : leaderboardPercentiles(cohort, rawUser, home?.code ?? "", totalPoints);
   const percentileLine =
