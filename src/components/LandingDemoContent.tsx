@@ -1,7 +1,7 @@
 "use client";
-import { PassportBooklet } from "./PassportBooklet";
+import { LandingPassportScroll } from "./LandingPassportScroll";
 import { DEMO_SAM_DATA } from "@/lib/demo-data";
 
 export function LandingPassport() {
-  return <PassportBooklet profile={DEMO_SAM_DATA.profile} stamps={DEMO_SAM_DATA.stamps} />;
+  return <LandingPassportScroll profile={DEMO_SAM_DATA.profile} stamps={DEMO_SAM_DATA.stamps} />;
 }

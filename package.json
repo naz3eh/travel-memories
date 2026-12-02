@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "tsx scripts/build-share-cards.ts && next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
@@ -16,8 +16,10 @@
     "qa:cleanup": "node scripts/qa-cleanup.mjs"
   },
   "dependencies": {
+    "@noble/hashes": "1.8.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
+    "flag-icons": "7.3.2",
     "framer-motion": "^12.12.1",
     "gsap": "^3.13.0",
     "lucide-react": "^0.511.0",
@@ -25,6 +27,7 @@
     "page-flip": "2.0.7",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "satori": "0.15.2",
     "three": "^0.176.0"
   },
   "devDependencies": {
@@ -39,6 +42,7 @@
     "pngjs": "^7.0.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^4.1.7",
+    "tsx": "4.19.4",
     "typescript": "^5.8.3",
     "vitest": "^3.1.4"
   }

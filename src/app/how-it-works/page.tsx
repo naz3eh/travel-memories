@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+export const dynamic = "force-static";
+
 const topics = [
   ["What’s kept in my passport?", "Your places, real immigration stamps, travel memories and flight log. The demo passports are fictional examples. Your own passport is saved in this browser; use export in your flight log to keep a copy of those records."],
   ["How do stamp photos work?", "Crop to the stamp, then cover private areas before saving. The studio can suggest machine-readable-zone bands, but suggestions are not a privacy guarantee: check the whole photo for your name, face, passport number, barcodes and dates of birth. Solid redaction is safer than blur. Only save once you have checked the processed preview."],

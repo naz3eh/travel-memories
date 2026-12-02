@@ -1,23 +1,32 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "../route";
+import { CARD_DIMENSIONS, makeCardSnapshot } from "@/lib/share-card";
+import { publicProfileCard } from "@/lib/public-profile-card";
+import { DEMO_SAM_DATA } from "@/lib/demo-data";
+import { calculateTravellerScore } from "@/lib/scoring";
 
-const pngSize = (buf: Buffer) => ({ width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) });
+vi.mock("@/lib/public-profile-card", () => ({ publicProfileCard: vi.fn() }));
+beforeEach(() => vi.mocked(publicProfileCard).mockImplementation(async username =>
+  username === "demo" ? makeCardSnapshot(DEMO_SAM_DATA.profile, calculateTravellerScore(DEMO_SAM_DATA)) : null));
 
-describe("/api/og share cards", () => {
-  it.each([
-    ["og", 1200, 630],
-    ["square", 1080, 1080],
-    ["story", 1080, 1920],
-  ])("renders %s at %ix%i", async (format, width, height) => {
-    const res = await GET(new Request(`http://localhost/api/og?username=demo&format=${format}`));
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("image/png");
-    const buf = Buffer.from(await res.arrayBuffer());
-    expect(pngSize(buf)).toEqual({ width, height });
-  }, 30000);
-  it.each(["og", "square", "story"])("renders a distinct moonlit %s card", async format => {
-    const [day, night] = await Promise.all(["day", "night"].map(theme => GET(new Request(`http://localhost/api/og?username=demo&format=${format}&theme=${theme}`)).then(async response => Buffer.from(await response.arrayBuffer()))));
-    expect(pngSize(night)).toEqual(pngSize(day));
-    expect(night.equals(day)).toBe(false);
-  }, 30000);
+describe("stored share images", () => {
+  it("rejects forged stats even for real-user requests", async () => {
+    const response = await GET(new Request("http://localhost/api/og?username=qa_person&countries=3&home=IN"));
+    expect(response.status).toBe(400);
+    expect(response.headers.get("content-type")).not.toBe("image/png");
+    expect(vi.mocked(publicProfileCard)).not.toHaveBeenCalled();
+  });
+  it("rejects arbitrary output sizes", async () => {
+    expect((await GET(new Request("http://localhost/api/og?format=arbitrary&width=8000"))).status).toBe(400);
+  });
+  it.each(Object.entries(CARD_DIMENSIONS))("redirects %s to an already-built PNG at the exact size", async (format, size) => {
+    const response = await GET(new Request(`http://localhost/api/og?username=demo&format=${format}`));
+    expect(response.status).toBe(302);
+    const image = new URL(response.headers.get("location")!);
+    expect(image.pathname).toMatch(/^\/assets\/share-cards\/demo\/[a-f0-9]{64}\/day-/);
+    const png = fs.readFileSync(path.join(process.cwd(), "public", image.pathname));
+    expect({width: png.readUInt32BE(16), height: png.readUInt32BE(20)}).toEqual(size);
+  });
 });

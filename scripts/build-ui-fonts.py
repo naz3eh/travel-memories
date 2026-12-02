@@ -29,3 +29,18 @@ for original, output, family, italic in [
             record.string = value.encode(record.getEncoding())
     font.flavor = "woff2"
     font.save(root / f"{output}.woff2")
+
+# The brand always uses this exact text and these fixed, approved axes.
+# Do not preload a full variable italic alphabet just to paint the header.
+font = TTFont(root / "fraunces-italic.woff2")
+worker = subset.Subsetter()
+worker.populate(text="Travel Memories")
+worker.subset(font)
+font = instantiateVariableFont(font, {"SOFT":100, "WONK":0, "wght":500, "opsz":24}, inplace=True)
+family = "Travel Memories Wordmark"
+for record in font["name"].names:
+    value = {1:family, 2:"Italic", 3:"TravelMemoriesWordmark-Italic", 4:f"{family} Italic", 6:"TravelMemoriesWordmark-Italic", 16:family, 17:"Italic"}.get(record.nameID)
+    if value is not None:
+        record.string = value.encode(record.getEncoding())
+font.flavor = "woff2"
+font.save(root / "wordmark.woff2")

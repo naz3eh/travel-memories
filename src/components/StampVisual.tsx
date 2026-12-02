@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Check } from "lucide-react";
 import { generateOriginalStampSvg } from "@/lib/generated-stamps";
 import { getCountryByCode } from "@/lib/countries";
@@ -39,7 +40,7 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false, appear
   const direction = stamp.direction === "both" ? "entry and exit" : stamp.direction;
 
   if (appearance === "ink") return <div className="passport-inked-stamp">
-    <img src={src} loading="lazy"
+    <img src={src} loading="lazy" decoding="async"
       alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} ${direction} stamp`}
       className="passport-inked-image" />
     {stamp.kind === "real" && stamp.inkVerified ? <span className="passport-ink-mark" role="img" aria-label="Verified real ink" title="Verified real ink"><Check size={15} aria-hidden="true" /></span> : null}
@@ -53,6 +54,7 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false, appear
         className={`relative flex ${boxSize} max-w-full items-center justify-center overflow-hidden rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-2 shadow-sm transition-transform duration-200 motion-safe:group-hover:-rotate-1 motion-safe:group-hover:scale-[1.03]`}
       >
         <img
+          decoding="async"
           src={src}
           loading="lazy"
           alt={`${country?.name ?? stamp.countryCode} ${stamp.kind === "real" ? "real immigration" : "illustrated"} ${direction} stamp`}
@@ -66,7 +68,7 @@ export function StampVisual({ stamp, size = "md", hideExactDates = false, appear
       </div>
       <div className="text-center">
         <p className="inline-flex items-center justify-center gap-1 text-sm font-semibold text-[var(--ink)]">
-          {country ? `${country.flag} ${country.name}` : stamp.countryCode}
+          {country ? <><CountryFlag code={country.code} /> {country.name}</> : stamp.countryCode}
           {stamp.kind === "real" && stamp.inkVerified ? <span role="img" aria-label="Verified real ink" title="Verified real ink"><Check size={14} aria-hidden="true" /></span> : null}
         </p>
         {stamp.kind === "real" && !stamp.inkVerified ? <p className="font-mono-code text-[9px] text-[var(--ink-soft)]">Real ink</p> : null}

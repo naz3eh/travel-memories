@@ -14,6 +14,7 @@ interface TravelGlobeProps {
   height?: number;
   interactive?: boolean;
   onSelectCountry?: (code: string) => void;
+  onInteractiveReady?: (control: HTMLDivElement) => void;
   variant?: "card" | "hero";
 }
 
@@ -47,6 +48,7 @@ export function TravelGlobe({
   height = 420,
   interactive = true,
   onSelectCountry,
+  onInteractiveReady,
   variant = "card",
 }: TravelGlobeProps) {
   const { themeMode } = usePassports();
@@ -133,13 +135,13 @@ export function TravelGlobe({
     // Original painted texture from public-domain Natural Earth coastlines.
     const sphereGeo = new THREE.SphereGeometry(1, 64, 44);
     const textureLoader = new THREE.TextureLoader();
-    const texturePath = `/assets/v4/world-${themeMode}.webp`;
+    const texturePath = `/assets/v4/cache-v1/world-${themeMode}.webp`;
     const earthTex = textureLoader.load(texturePath, () => {
       needsRender = true;
     });
     earthTex.colorSpace = THREE.SRGBColorSpace;
     earthTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    const paperBump = textureLoader.load("/assets/v4/crinkle.webp", () => { needsRender = true; });
+    const paperBump = textureLoader.load("/assets/v4/cache-v1/crinkle.webp", () => { needsRender = true; });
     paperBump.wrapS = paperBump.wrapT = THREE.RepeatWrapping;
     paperBump.repeat.set(3, 1.5);
     const sphereMat = new THREE.MeshStandardMaterial({
@@ -188,7 +190,7 @@ export function TravelGlobe({
         mesh: pin,
         normal,
         code: info.code,
-        name: `${info.flag} ${info.name}`,
+        name: info.name,
       });
     }
 
@@ -339,6 +341,12 @@ export function TravelGlobe({
       // Keep the unit sphere comfortably inside narrow viewports without cropping
       camera.position.z = w < h ? Math.max(3.65, (h / w) * 2.55) : 3.65;
       camera.updateProjectionMatrix();
+      // Fit the focus halo to the projected atmosphere, not the rectangular
+      // WebGL viewport. Keep it inset where a narrow screen clips the sphere.
+      const rimRadius = 1.028;
+      const focalLength = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      const rimDiameter = 2 * focalLength * rimRadius / Math.sqrt(camera.position.z ** 2 - rimRadius ** 2);
+      container.style.setProperty("--globe-focus-size", `${Math.max(0, Math.min(w - 12, h - 12, rimDiameter + 8))}px`);
       renderer.setSize(w, h, false);
       updateVisibilityAndRender();
     };
@@ -371,6 +379,7 @@ export function TravelGlobe({
       updateVisibilityAndRender();
     };
     let raf = window.requestAnimationFrame(animate);
+    if (interactive) onInteractiveReady?.(container);
 
     return () => {
       window.cancelAnimationFrame(raf);
@@ -404,7 +413,7 @@ export function TravelGlobe({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry, themeMode, variant]);
+  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry, onInteractiveReady, themeMode, variant]);
 
   return (
     <section aria-label="Travel globe" className={`travel-globe ${variant === "hero" ? "is-hero" : ""}`}>
@@ -415,7 +424,7 @@ export function TravelGlobe({
         {fallback ? (
           <div className="flex h-full items-center justify-center">
             <img
-              src={`/assets/v4/globe-${variant === "hero" ? "" : "base-"}${themeMode}.webp`}
+              src={`/assets/v4/cache-v1/globe-${variant === "hero" ? "" : "base-"}${themeMode}.webp`}
               alt={variant === "hero" ? "Painted atlas globe with Lisbon, Marrakesh, Istanbul and Mumbai marked" : "Painted atlas globe; your countries are listed below"}
               className="h-full w-full object-contain"
             />
@@ -428,7 +437,7 @@ export function TravelGlobe({
             aria-describedby={interactive ? guideId : undefined}
             aria-hidden={interactive ? undefined : true}
             tabIndex={interactive ? 0 : undefined}
-            className={`${focusRing} h-full w-full overflow-hidden`}
+            className="globe-focus-target h-full w-full overflow-hidden"
             data-globe-canvas
           />
         )}

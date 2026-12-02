@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Search, Sparkles } from "lucide-react";
 import { PassportAccountForm } from "@/components/PassportAccountForm";
@@ -315,7 +316,7 @@ export default function OnboardingPage() {
                   <option value="" disabled>Select your home country</option>
                   {COUNTRIES.filter((c) => !c.isTerritory).map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.flag} {c.name}
+                      {c.name}
                     </option>
                   ))}
                 </select>
@@ -449,7 +450,7 @@ export default function OnboardingPage() {
                       }`}
                     >
                       <span>
-                        {c.flag} {c.name}
+                        {c.name}
                       </span>
                       {active ? <Check className="h-3.5 w-3.5 shrink-0 text-[var(--coral)]" /> : null}
                     </button>
@@ -481,7 +482,7 @@ export default function OnboardingPage() {
                   </p>
                   <p className="font-display text-2xl text-[var(--ink)]">
                     {lastSlammedCode
-                      ? `${getCountryByCode(lastSlammedCode)?.flag ?? ""} ${getCountryByCode(lastSlammedCode)?.name ?? lastSlammedCode}`
+                      ? <><CountryFlag code={lastSlammedCode} /> {getCountryByCode(lastSlammedCode)?.name ?? lastSlammedCode}</>
                       : "Tap any country"}
                   </p>
                 </div>

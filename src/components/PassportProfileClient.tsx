@@ -1,23 +1,29 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeftRight, Lock, Settings2, Share2, Upload } from "lucide-react";
 import { ALL_CONTINENTS, getCountryByCode } from "@/lib/countries";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { usePassports } from "@/lib/passport-store";
-import { TravelGlobe } from "@/components/TravelGlobe";
+import { ProfileGlobe } from "@/components/ProfileGlobe";
 import { ProfileStat } from "@/components/ProfileStat";
 import { PassportBooklet } from "@/components/PassportBooklet";
-import { MemoriesTab } from "@/components/MemoriesTab";
-import { FlightsTab } from "@/components/FlightsTab";
-import { TravellerClassReveal } from "@/components/TravellerClassReveal";
-import { StampUploadStudio } from "@/components/StampUploadStudio";
-import { ShareCardModal } from "@/components/ShareCardModal";
+const MemoriesTab = dynamic(() => import("./MemoriesTab").then(module => module.MemoriesTab));
+const FlightsTab = dynamic(() => import("./FlightsTab").then(module => module.FlightsTab));
+const TravellerClassReveal = dynamic(() => import("./TravellerClassReveal").then(module => module.TravellerClassReveal));
+const StampUploadStudio = dynamic(() => import("./StampUploadStudio").then(module => module.StampUploadStudio));
+const ShareCardModal = dynamic(() => import("./ShareCardModal").then(module => module.ShareCardModal));
 
 type TabId = "stamps" | "memories" | "flights" | "score";
 
 export function PassportProfileClient({ username, reveal = false }: { username: string; reveal?: boolean }) {
+  const [queryReveal, setQueryReveal] = useState(false);
+  useEffect(() => {
+    setQueryReveal(new URLSearchParams(window.location.search).get("reveal") === "1");
+  }, [username]);
   const {
     ready,
     accountEnabled,
@@ -33,6 +39,11 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
   const [tab, setTab] = useState<TabId>("stamps");
   const [showUpload, setShowUpload] = useState(false);
+  const uploadTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const openUpload = (trigger: HTMLButtonElement) => {
+    uploadTriggerRef.current = trigger;
+    setShowUpload(true);
+  };
   const [lastSavedStampId, setLastSavedStampId] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -77,14 +88,12 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               : "This passport isn’t on this device. You can still create your own or explore an example."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
-            href="/onboarding"
+          <Link prefetch={false} href="/onboarding"
             className="rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[#FCF8F2]"
           >
             Create my passport
           </Link>
-          <Link
-            href="/@demo"
+          <Link prefetch={false} href="/@demo"
             className="font-mono-code rounded-full border border-[var(--line)] px-5 py-3 text-xs uppercase tracking-[0.12em] text-[var(--ink)]"
           >
             Explore @demo
@@ -120,10 +129,10 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
     />
   ) : null;
 
-  if (reveal && isOwner) {
+  if ((reveal || queryReveal) && isOwner) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
-        <Link href={`/@${data.profile.username}`} className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--ink)] underline underline-offset-4">
+        <Link prefetch={false} href={`/@${data.profile.username}`} onClick={() => setQueryReveal(false)} className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--ink)] underline underline-offset-4">
           View my passport
         </Link>
         <TravellerClassReveal
@@ -141,7 +150,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
       {/* Boarding-Pass Header */}
       <section className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-6">
-          <div className="flex items-start gap-4">
+          <div className="flex min-w-0 max-w-full items-start gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-2">
               <img
                 src={score.travellerClass.mascotAsset}
@@ -149,9 +158,9 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                 className="h-full w-full object-contain"
               />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-3xl leading-none text-[var(--ink)] sm:text-4xl">
+                <h1 className="font-display min-w-0 max-w-full text-3xl leading-none text-[var(--ink)] [overflow-wrap:anywhere] sm:text-4xl">
                   {data.profile.displayName}
                 </h1>
                 <span className="font-mono-code rounded-full bg-[var(--ink)] px-2.5 py-1 text-[10.5px] uppercase tracking-[0.1em] text-[var(--paper)]">
@@ -159,7 +168,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                 </span>
               </div>
               <p className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                @{data.profile.username} · {homeCountry ? `${homeCountry.flag} Based in ${homeCountry.name}` : data.profile.homeCountryCode} · {score.travellerClass.name}
+                @{data.profile.username} · {homeCountry ? <><CountryFlag code={homeCountry.code} /> Based in {homeCountry.name}</> : data.profile.homeCountryCode} · {score.travellerClass.name}
               </p>
               {data.profile.bio ? (
                 <p className="max-w-xl pt-1 text-sm text-[var(--ink-soft)]">{data.profile.bio}</p>
@@ -169,15 +178,15 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
           <div className="flex flex-wrap items-center gap-2">
             {!activeUsername ? (
-              <Link href="/onboarding" className="inline-flex min-h-11 items-center rounded-full bg-[var(--coral)] px-4 text-sm font-semibold text-[#FCF8F2]">
+              <Link prefetch={false} href="/onboarding" className="inline-flex min-h-11 items-center rounded-full bg-[var(--coral)] px-4 text-sm font-semibold text-[#FCF8F2]">
                 Create my passport
               </Link>
             ) : null}
             {isOwner ? (
               <button
                 type="button"
-                onClick={() => setShowUpload(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+                onClick={(event) => openUpload(event.currentTarget)}
+                className="inline-flex scroll-my-24 items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
               >
                 <Upload className="h-3.5 w-3.5" /> Upload real stamp
               </button>
@@ -189,7 +198,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             >
               <Share2 className="h-3.5 w-3.5" /> Share
             </button>
-            <Link
+            <Link prefetch={false}
               href={`/@${data.profile.username}/vs/@${compareTarget}`}
               className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
             >
@@ -255,6 +264,16 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               />
               Count territories (HK, PR, etc.)
             </label>
+            <label className="flex items-center gap-2 text-xs text-[var(--ink)]">
+              <input type="checkbox"
+                checked={data.profile.leaderboardOptIn && (Boolean(data.profile.isDemo) || data.profile.leaderboardConsentVersion === 1)}
+                onChange={event => updateProfileSettings(data.profile.username, {
+                  leaderboardOptIn: event.target.checked,
+                  leaderboardConsentVersion: event.target.checked ? 1 : undefined,
+                })}
+                className="accent-[var(--coral)]" />
+              Join public leaderboards (only while public)
+            </label>
           </div>
         ) : null}
 
@@ -270,10 +289,9 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
       {/* Interactive 3D Globe + Continent Breakdown */}
       <section className="mt-8 grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8">
-          <TravelGlobe
+          <ProfileGlobe
             visitedCountries={data.visitedCountries}
             legs={data.legs}
-            height={380}
           />
         </div>
         <div className="flex flex-col justify-between rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 lg:col-span-4">
@@ -344,7 +362,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             focusStampId={lastSavedStampId}
             onStampFocused={() => setLastSavedStampId(null)}
             canEdit={isOwner}
-            onOpenUpload={() => setShowUpload(true)}
+            onOpenUpload={openUpload}
           />
         ) : null}
 
@@ -379,6 +397,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
       {showUpload ? (
         <StampUploadStudio
+          returnFocusTo={uploadTriggerRef.current}
           onSave={async (stamp) => {
             const saved = await addStamp(data.profile.username, stamp);
             if (!saved) return false;

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useId, useMemo, useRef, useState } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
 import { Download, Plane, Plus, ShieldCheck, Upload, X } from "lucide-react";
 import { computeFlightDistanceKm } from "@/lib/airports";
 import { getLandedCountries } from "@/lib/flight-countries";
@@ -570,7 +571,7 @@ function LandedCountriesPanel({ candidates, saving, onConfirm, onDismiss }: {
                   });
                 }}
               />
-              <span aria-hidden="true" className="text-lg">{country.flag}</span>
+              <CountryFlag code={country.code} />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-[var(--ink)]">{country.name}</span>
                 <span className="font-mono-code block text-[11px] text-[var(--ink-soft)]">

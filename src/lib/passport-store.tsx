@@ -213,9 +213,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    if (accountEnabled && ownerPassport.current) {
-      void updateProfileSettings(ownerPassport.current.profile.username, { themeMode: mode });
-    }
+    // Palette switching is local-only, including for signed-in owners.
   };
 
   const toggleTheme = () => setThemeMode(themeMode === "day" ? "night" : "day");
@@ -279,10 +277,18 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       if (previous ? previous.profile.username !== key : !allowCreate) return null;
       try {
         const { next, value } = change(previous, id);
-        if (next !== previous) await savePassportChanges(client, id, previous, next);
+        let saved = next;
+        if (next !== previous) {
+          const shareCardDataVersion = await savePassportChanges(client, id, previous, next);
+          saved = { ...next, profile: { ...next.profile, shareCardDataVersion } };
+          void import("./stored-share-cards").then(({ scheduleStoredCard, revalidatePublicPages }) => {
+            scheduleStoredCard(saved);
+            return revalidatePublicPages();
+          }).catch(() => undefined);
+        }
         if (!current()) return null;
-        ownerPassport.current = next;
-        setUserPassports({ [key]: next });
+        ownerPassport.current = saved;
+        setUserPassports({ [key]: saved });
         setActiveUsernameState(key);
         setStorageError(null);
         return value;
@@ -338,7 +344,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         visibility: patch.visibility ?? base?.profile.visibility ?? (userId ? "private" : "public"),
         countTerritories: patch.countTerritories ?? base?.profile.countTerritories ?? false,
         hideExactDates: patch.hideExactDates ?? base?.profile.hideExactDates ?? false,
-        leaderboardOptIn: patch.leaderboardOptIn ?? base?.profile.leaderboardOptIn ?? true,
+        leaderboardOptIn: patch.leaderboardOptIn ?? base?.profile.leaderboardOptIn ?? false,
+        leaderboardConsentVersion: patch.leaderboardConsentVersion ?? base?.profile.leaderboardConsentVersion,
         preferredAlbumView: patch.preferredAlbumView ?? base?.profile.preferredAlbumView ?? "passport",
         themeMode: patch.themeMode ?? base?.profile.themeMode ?? themeMode,
       };

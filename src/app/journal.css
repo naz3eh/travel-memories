@@ -1,4 +1,8 @@
 /* V4: original paper materials and the approved day/night composition. */
+/* Keyboard focus follows the painted sphere rather than the canvas bounds. */
+.globe-focus-target { position:relative; outline:none; }
+.globe-focus-target:focus-visible { outline:none; }
+.globe-focus-target:focus-visible::after { content:""; position:absolute; pointer-events:none; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%); width:var(--globe-focus-size,min(calc(100% - 12px),312px)); aspect-ratio:1; border-radius:50%; outline:2px solid var(--ink); outline-offset:3px; }
 .journal-landing { overflow:clip; }
 .journal-landing h1,.journal-landing h2,.journal-landing h3 { font-family:var(--font-display); font-weight:400; }
 .journal-landing h1 { font-size:clamp(46px,5.2vw,76px); line-height:1.05; letter-spacing:-.048em; }
@@ -31,6 +35,51 @@
 .journal-globe-live .travel-globe { height:100%; }
 .landing-passport-demo { min-height:620px; }
 @media(min-width:768px) { .landing-passport-demo { min-height:780px; } }
+.landing-book-scroll { position:relative; }
+.landing-book-sticky { position:sticky; top:0; height:100svh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:15px; }
+.landing-book-title { width:min(100%,870px); display:flex; justify-content:space-between; gap:12px; color:var(--ink-soft); font:10px var(--font-mono); letter-spacing:.11em; text-transform:uppercase; }
+.landing-book-pages { position:relative; width:min(100%,870px); height:min(65svh,590px); min-height:360px; overflow:hidden; border-radius:10px; box-shadow:0 25px 45px #1e2d3e34; perspective:1500px; isolation:isolate; }
+.landing-book-left,.landing-book-right,.landing-book-leaf { position:absolute; top:0; bottom:0; width:50%; }
+.landing-book-left { left:0; }.landing-book-right,.landing-book-leaf { left:50%; }
+.landing-book-leaf { z-index:2; transform-origin:left center; transform-style:preserve-3d; will-change:transform; }
+.landing-book-front,.landing-book-back { position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+.landing-book-front { transform:translateZ(1px); box-shadow:-6px 1px 12px #17243934; }
+.landing-book-back { transform:rotateY(180deg) translateZ(1px); box-shadow:6px 1px 12px #17243934; }
+.landing-book-paper,.landing-book-cover { height:100%; width:100%; overflow:hidden; }
+.landing-book-paper { display:flex; flex-direction:column; padding:14px 17px; color:#24394b; background:#ede1cf url('/assets/v4/cache-v1/crinkle.webp') center/300px repeat; border:1px solid #aa9f8c55; box-shadow:inset 0 0 22px #9b897242; }
+[data-theme=night] .landing-book-paper { background-color:#c6d1cc; color:#233448; border-color:#8fa2a566; }
+.landing-book-paper header,.landing-book-paper footer { display:flex; justify-content:space-between; font:9px var(--font-mono); letter-spacing:.08em; text-transform:uppercase; }
+.landing-book-paper footer { margin-top:auto; }
+.landing-book-stamps { position:relative; flex:1; min-height:0; }
+.landing-book-stamp { position:absolute; width:44%; max-width:220px; mix-blend-mode:multiply; }
+.landing-book-stamp-0 { left:3%; top:4%; transform:rotate(-7deg); }
+.landing-book-stamp-1 { right:3%; top:15%; transform:rotate(5deg); }
+.landing-book-stamp-2 { left:7%; top:49%; transform:rotate(7deg); }
+.landing-book-stamp-3 { right:5%; top:55%; transform:rotate(-6deg); }
+.landing-book-stamp .passport-inked-image { max-height:clamp(105px,25svh,210px); }
+.landing-book-empty { padding:35% 10px 0; text-align:center; font:italic 22px var(--font-display); }
+.landing-book-cover { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; text-align:center; padding:28px; color:#e9d3af; background:#253550 url('/assets/v4/cache-v1/crinkle.webp') center/300px repeat; background-blend-mode:soft-light; box-shadow:inset -18px 0 24px #15243966; }
+.landing-book-cover .wordmark { font:italic 26px var(--font-display); }
+.landing-book-cover-seal { font-size:42px; }.landing-book-cover span:nth-last-child(2) { font:9px var(--font-mono); letter-spacing:.13em; }
+.landing-book-cover strong { font:italic 22px var(--font-display); }
+.landing-book-controls { display:flex; align-items:center; justify-content:center; gap:22px; color:var(--ink); }
+.landing-book-controls p { min-width:100px; text-align:center; font:11px var(--font-mono); }
+.landing-book-controls button { display:grid; place-items:center; width:44px; height:44px; border:1px solid var(--rule); border-radius:50%; background:var(--paper); }
+.landing-book-controls button:disabled { opacity:.4; cursor:not-allowed; }
+.landing-book-reduced { display:grid; gap:24px; }
+@media(max-width:767px) {
+  .landing-book-title { flex-wrap:wrap; font-size:9px; }
+  .landing-book-pages { width:min(100%,430px); height:min(68svh,570px); min-height:340px; }
+  .landing-book-left,.landing-book-back { display:none; }
+  .landing-book-right,.landing-book-leaf { left:0; width:100%; }
+  .landing-book-paper { padding:11px 15px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .landing-book-sticky { position:static; height:auto; }
+  .landing-book-reduced .landing-book-pages { margin-inline:auto; }
+  .landing-book-reduced .landing-book-controls { margin-bottom:15px; }
+  .landing-book-leaf { will-change:auto; }
+}
 .journal-passport-peek { position:absolute; left:0; bottom:3%; display:flex; gap:12px; align-items:center; padding:19px; width:305px; max-width:84%; border:1px solid #fff6e7a8; border-radius:15px; color:#34404d; background:#f9dab9d6; backdrop-filter:blur(14px); transform:rotate(-5deg); box-shadow:0 12px 28px #5f493128,inset 0 1px #fff5e4; z-index:4; }
 .journal-passport-peek .wordmark { font-size:21px; white-space:nowrap; }
 .journal-passport-peek p { font:8px/1.9 var(--font-mono); text-transform:uppercase; letter-spacing:.06em; }

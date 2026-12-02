@@ -6,6 +6,8 @@ __pycache__/
 .env.*
 !.env.example
 .next/
+/public/assets/share-cards/
+/public/assets/flags/v1/
 out/
 .vercel/
 coverage/

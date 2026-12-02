@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { notFound } from "next/navigation";
-import { CARD_DIMENSIONS, cardImagePath, cardSharePath, getCardClass, readCardSnapshot } from "@/lib/share-card";
+import { CARD_DIMENSIONS, cardImagePath, cardSharePath, getCardClass } from "@/lib/share-card";
+import { publicProfileCard } from "@/lib/public-profile-card";
 import { shareCardMetadata } from "@/lib/share-card-metadata";
 
 type SharePageProps = {
@@ -10,9 +11,11 @@ type SharePageProps = {
 };
 
 async function getCard({ params, searchParams }: SharePageProps) {
-  const card = readCardSnapshot((await params).username, await searchParams);
+  const query = await searchParams;
+  if (Object.keys(query).some(key => key !== "theme")) notFound();
+  const card = await publicProfileCard((await params).username.toLowerCase());
   if (!card) notFound();
-  return card;
+  return { ...card, theme: query.theme === "night" ? "night" as const : "day" as const };
 }
 
 export async function generateMetadata(props: SharePageProps) {
@@ -45,8 +48,7 @@ export default async function SharedCardPage(props: SharePageProps) {
         alt={`${card.countries} countries, ${card.continents} continents, ${card.stamps} real stamps and ${card.points} Traveller Score points`}
         className="mt-5 h-auto w-full rounded-2xl border border-[var(--line)]"
       />
-      <Link
-        href="/onboarding"
+      <Link prefetch={false} href="/onboarding"
         className="mt-6 inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
       >
         Create my passport <ArrowRight className="h-4 w-4" />

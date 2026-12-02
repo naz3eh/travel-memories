@@ -59,9 +59,12 @@ export interface Profile {
   countTerritories: boolean;
   hideExactDates: boolean;
   leaderboardOptIn: boolean;
+  leaderboardConsentVersion?: number;
   preferredAlbumView: AlbumViewMode;
   themeMode: ThemeMode;
   isDemo?: boolean;
+  shareCardRevision?: string;
+  shareCardDataVersion?: string;
 }
 
 export interface VisitedCountry {
@@ -147,6 +150,13 @@ export interface LandBorder {
 }
 
 export interface TravellerPassportData {
+  /** Read-only public ranking inputs: date groups and years, never exact dates. */
+  scoreContext?: {
+    countedMemories: number;
+    memoryYears: Record<string, number>;
+    memoryDaysByYear: Record<string, number>;
+    borderYears: Record<string, number>;
+  };
   profile: Profile;
   visitedCountries: VisitedCountry[];
   stamps: Stamp[];

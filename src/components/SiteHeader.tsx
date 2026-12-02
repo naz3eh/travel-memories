@@ -64,6 +64,7 @@ export function SiteHeader() {
       <div className="site-header-row mx-auto flex h-20 max-w-[1380px] items-center justify-between gap-3 px-4 sm:px-7 xl:h-24">
         {/* Approved Wordmark: Fraunces italic, weight 500, SOFT 100, WONK 0, plain text, no logo mark, no trailing period */}
         <Link
+          prefetch={false}
           href="/"
           className="wordmark text-[20px] leading-none text-[var(--ink)] transition-opacity hover:opacity-85 sm:text-[24px]"
         >
@@ -78,6 +79,7 @@ export function SiteHeader() {
               (item.href === "/@demo" && pathname.startsWith("/u/demo"));
             return (
               <Link
+                prefetch={false}
                 key={item.href}
                 href={item.href}
                 className={`font-mono-code text-[12.5px] uppercase tracking-[0.12em] transition-opacity ${
@@ -97,6 +99,7 @@ export function SiteHeader() {
           <TimeToggle />
 
           {showCta ? <Link
+            prefetch={false}
             href={ctaHref}
             className="journal-button compact"
           >
@@ -107,6 +110,7 @@ export function SiteHeader() {
         {/* Mobile actions: compact single-line Sign up pill + accessible menu toggle */}
         <div className="site-header-actions flex items-center gap-2 xl:hidden">
           {showCta ? <Link
+            prefetch={false}
             href={ctaHref}
             className="site-header-signup journal-button compact"
           >
@@ -133,6 +137,7 @@ export function SiteHeader() {
             {signOutButton}
             {NAV_LINKS.map((item) => (
               <Link
+                prefetch={false}
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
@@ -142,6 +147,7 @@ export function SiteHeader() {
               </Link>
             ))}
             <Link
+              prefetch={false}
               href={ctaHref}
               onClick={() => setMobileOpen(false)}
               className="font-mono-code mt-2 inline-flex justify-center rounded-full bg-[var(--coral)] px-4 py-3 text-[12px] uppercase tracking-[0.1em] text-[#FCF8F2]"
