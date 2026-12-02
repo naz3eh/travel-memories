@@ -10,6 +10,7 @@ import { calculateTravellerScore } from "@/lib/scoring";
 import { getCountryByCode } from "@/lib/countries";
 import type { TravellerPassportData } from "@/lib/types";
 import type { ComparePassport } from "@/lib/public-compare";
+import { signInHref } from "@/lib/auth-routing";
 
 type CompareLoadState = {
   username: string;
@@ -157,7 +158,7 @@ export default function ComparePassportsClient() {
       </section>
 
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <Link prefetch={false} href="/onboarding"
+        <Link prefetch={false} href={signInHref(`/@${leftHandle}/vs/@${rightHandle}`)}
           className="inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3.5 text-sm font-semibold text-[#FCF8F2] shadow-sm transition hover:opacity-90"
         >
           Add yourself to the comparison

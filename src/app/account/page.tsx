@@ -79,7 +79,7 @@ export default function AccountPage() {
   return <main className="mx-auto max-w-2xl px-5 py-12 sm:py-20">
     <p className="eyebrow">Your account</p>
     <h1 className="mt-3 text-4xl text-[var(--ink)]">Account settings</h1>
-    {!ready ? <p className="mt-6" role="status">Loading your account…</p> : !signedIn ? <p className="mt-6"><Link prefetch={false} href="/onboarding" className="journal-button">Continue with Google</Link></p> : <>
+    {!ready ? <p className="mt-6" role="status">Loading your account…</p> : !signedIn ? <p className="mt-6"><Link prefetch={false} href="/onboarding?next=%2Faccount" className="journal-button">Continue with Google</Link></p> : <>
       {activePassport ? <p className="mt-6"><Link prefetch={false} href="/onboarding?edit=1" className="underline underline-offset-4">Edit passport and countries</Link></p> : null}
       {account ? <section className="mt-10 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-6" aria-labelledby="delete-account-title">
         <h2 id="delete-account-title" className="text-2xl">Delete account</h2>

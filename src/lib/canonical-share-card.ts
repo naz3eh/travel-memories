@@ -3,6 +3,7 @@ import demos from "./demo-passports.json";
 import { calculateTravellerScore } from "./scoring";
 import { isPassportHandle, makeCardSnapshot, type CardSnapshot } from "./share-card";
 import type { TravellerPassportData } from "./types";
+import { resolvePublicPassportHandle } from "./public-passport-handle";
 
 export type CanonicalShareCard = {
   card: CardSnapshot;
@@ -20,7 +21,7 @@ function camelize(value: unknown): unknown {
 
 /** Anonymous database facts only; never accept stats in a URL or owner-supplied payload. */
 export async function loadCanonicalShareCard(username: string): Promise<CanonicalShareCard | null> {
-  const handle = username.toLowerCase();
+  const handle = await resolvePublicPassportHandle(username.toLowerCase());
   if (!isPassportHandle(handle)) return null;
   const demosByHandle = demos as unknown as Record<string, TravellerPassportData>;
   if (Object.hasOwn(demosByHandle, handle)) {

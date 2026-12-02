@@ -1,7 +1,7 @@
 export const ACCOUNT_HANDLE_PATTERN = "[a-z0-9_]([a-z0-9._]{0,28}[a-z0-9_])?";
 const handlePattern = new RegExp(`^${ACCOUNT_HANDLE_PATTERN}$`);
 
-export function isPassportHandle(value: string): boolean { return handlePattern.test(value); }
+export function isPassportHandle(value: string): boolean { return handlePattern.exec(value)?.[0] === value; }
 
 /** Email is used only in the verified owner's browser/server session, never published. */
 export function emailAliasHandle(email: string | undefined): string {

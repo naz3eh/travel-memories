@@ -5,6 +5,8 @@ import { shareCardMetadata } from "@/lib/share-card-metadata";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { cardImagePath, makeCardSnapshot } from "@/lib/share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
+import { resolvePublicPassportHandle } from "@/lib/public-passport-handle";
+import { permanentRedirect } from "next/navigation";
 
 export const dynamic = "force-static";
 export const revalidate = 600;
@@ -35,5 +37,8 @@ export async function generateMetadata({ params }: UserPageProps) {
 }
 
 export default async function UserPassportPage({ params }: UserPageProps) {
-  return <PassportProfileClient username={(await params).username} />;
+  const username = (await params).username;
+  const canonical = await resolvePublicPassportHandle(username);
+  if (canonical !== username.toLowerCase()) permanentRedirect(`/@${canonical}`);
+  return <PassportProfileClient username={canonical} />;
 }

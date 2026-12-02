@@ -5,13 +5,14 @@ import { LandingPassport } from "@/components/LandingDemos";
 import { LandingClassReveal } from "@/components/LandingClassReveal";
 import { DEMO_SAM_DATA, DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
+import { LandingAuthGate } from "@/components/LandingAuthGate";
 
 export const dynamic = "force-static";
 
 export default function HomePage() {
   const sam = calculateTravellerScore(DEMO_SAM_DATA);
   const maya = calculateTravellerScore(DEMO_MAYA_DATA);
-  return <main className="journal-landing">
+  return <LandingAuthGate><main className="journal-landing">
     <div className="journal-sky">
       <div className="journal-stars" aria-hidden="true" /><div className="journal-moon" aria-hidden="true" />
       <section className="journal-hero" aria-labelledby="hero-title">
@@ -55,5 +56,5 @@ export default function HomePage() {
       <div className="journal-compare-cards">{[{ data: DEMO_SAM_DATA, score: sam }, { data: DEMO_MAYA_DATA, score: maya }].map(({ data, score }) => <Link prefetch={false} href={`/@${data.profile.username}`} key={data.profile.username} className="journal-friend-card"><img className="paper-cutout" src={score.travellerClass.mascotAsset} alt="" width="105" height="105" loading="lazy" /><h3>{data.profile.displayName.split(" ")[0]}</h3><p>{score.travellerClass.name}</p><b className="lining-tabular">{score.visitedCount}<small> countries</small></b><span className="font-mono-code">{score.total.toLocaleString("en-US")} PTS</span></Link>)}</div>
     </section>
     <section className="journal-finale" aria-labelledby="finale-title"><p className="journal-eyebrow">Your next chapter</p><h2 id="finale-title">The world leaves a mark.<br /><em>Keep yours.</em></h2><p className="journal-support">Start with one stamp. See where it takes you.</p><Link prefetch={false} className="journal-button" href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link></section>
-  </main>;
+  </main></LandingAuthGate>;
 }

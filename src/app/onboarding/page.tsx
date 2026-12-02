@@ -7,19 +7,21 @@ import { ArrowRight, Check, Pencil, Search, X } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { FlightImportPanel } from "@/components/FlightImportPanel";
 import { PassportAccountForm } from "@/components/PassportAccountForm";
+import { PassportHandleField } from "@/components/PassportHandleField";
 import { SearchableCombobox } from "@/components/SearchableCombobox";
 import { ALL_CONTINENTS, COUNTRIES, getCountryByCode } from "@/lib/countries";
 import { countryMatchesSearch, countryOptions } from "@/lib/country-search";
 import { getEligibleLandedCountriesForImport } from "@/lib/flight-countries";
 import { googleProfileDefaults, localeHomeCountry } from "@/lib/onboarding-defaults";
 import { usePassports } from "@/lib/passport-store";
-import { ensureStoredCard } from "@/lib/stored-share-cards";
+import { safeNextPath } from "@/lib/auth-routing";
+import { emailAliasHandle } from "@/lib/passport-handle";
 import { createClient } from "@/lib/supabase/client";
 import { isAccountPassportHandle } from "@/lib/supabase/local-passport";
 import type { JourneyLeg, Profile, VisitedCountry } from "@/lib/types";
 
 const TravelGlobe = dynamic(() => import("@/components/TravelGlobe").then(module => module.TravelGlobe), { ssr: false });
-type Identity = { username: string; displayName: string; avatarUrl?: string };
+type Identity = { username: string; displayName: string; avatarUrl?: string; usernameSource?: Profile["usernameSource"] };
 const continentOptions = [{ value: "All", label: "All continents" }, ...ALL_CONTINENTS.map(value => ({ value, label: value }))];
 
 export default function OnboardingPage() {
@@ -35,6 +37,8 @@ export default function OnboardingPage() {
   const [coverColor, setCoverColor] = useState<Profile["coverColor"]>("navy");
   const [editDetails, setEditDetails] = useState(false);
   const [importHandleEdited, setImportHandleEdited] = useState(false);
+  const [alias, setAlias] = useState("");
+  const [handleAvailable, setHandleAvailable] = useState<boolean | null>(null);
   const [editHome, setEditHome] = useState(false);
   const [query, setQuery] = useState("");
   const [continent, setContinent] = useState("All");
@@ -71,6 +75,8 @@ export default function OnboardingPage() {
       setSlammed("");
       setEditDetails(false);
       setImportHandleEdited(false);
+      setAlias("");
+      setHandleAvailable(null);
       setEditHome(false);
       setSaving(false);
       setSaveStage("");
@@ -81,8 +87,8 @@ export default function OnboardingPage() {
     let current = true;
     if (activePassport) {
       initialized.current = true;
-      const { username, displayName, avatarUrl } = activePassport.profile;
-      setIdentity({ username, displayName, avatarUrl });
+      const { username, displayName, avatarUrl, usernameSource } = activePassport.profile;
+      setIdentity({ username, displayName, avatarUrl, usernameSource: usernameSource ?? "legacy_unknown" });
       setHome(activePassport.profile.homeCountryCode);
       setBio(activePassport.profile.bio);
       setCoverColor(activePassport.profile.coverColor);
@@ -94,17 +100,27 @@ export default function OnboardingPage() {
     const client = createClient();
     if (!client) {
       initialized.current = true;
-      setIdentity({ username: `traveller_${crypto.randomUUID().slice(0, 8)}`, displayName: "Traveller" });
+      setIdentity({ username: "traveller", displayName: "Traveller", usernameSource: "chosen" });
       return;
     }
     void client.auth.getUser().then(({ data, error: authError }) => {
       if (!current) return;
       if (authError || !data.user) { setError("Your sign-in expired. Please sign in again."); return; }
       initialized.current = true;
-      setIdentity(googleProfileDefaults(data.user));
+      setIdentity({ ...googleProfileDefaults(data.user), usernameSource: "email_alias" });
     }).catch(() => { if (current) setError("Your account couldn’t be loaded. Please try again."); });
     return () => { current = false; };
   }, [ready, signedIn, accountEnabled, activePassport]);
+
+  useEffect(() => {
+    if (!ready || !signedIn) return;
+    let current = true;
+    const client = createClient();
+    if (client) void client.auth.getUser().then(({ data }) => {
+      if (current && data.user) setAlias(emailAliasHandle(data.user.email));
+    });
+    return () => { current = false; };
+  }, [ready, signedIn]);
 
   useEffect(() => {
     if (!removed) return;
@@ -158,8 +174,9 @@ export default function OnboardingPage() {
     const current = () => mounted.current && generation === setupGeneration.current;
     if (!home) { setEditHome(true); setError("Choose your home country to continue."); return; }
     if (!identity.displayName.trim() || !isAccountPassportHandle(identity.username)) {
-      setEditDetails(true); setError("Add a name and a handle with 2–30 lowercase letters, numbers or underscores."); return;
+      setEditDetails(true); setError("Add a name and a handle using letters, numbers, dots or underscores."); return;
     }
+    if (identity.username !== activePassport?.profile.username && handleAvailable !== true) { setError("Choose an available passport handle to continue."); return; }
     if (!selected.size && !stagedLegs.length && !activePassport) { setError("Pick a country you’ve visited, or import your flights."); return; }
     setSaving(true);
     setError("");
@@ -169,22 +186,21 @@ export default function OnboardingPage() {
       // accounts retain their existing private/link-only visibility.
       const saved = await createOrUpdateUserPassport({ ...identity, bio, coverColor, homeCountryCode: home }, {
         visitedCountries: visits, legs: stagedLegs, originalUsername: activePassport?.profile.username,
+        onOptimistic: passport => {
+          if (!current()) return;
+          const next = safeNextPath(new URLSearchParams(window.location.search).get("next"));
+          router.push(next ?? `/@${passport.profile.username}${activePassport ? "" : "?reveal=1"}`);
+        },
       });
       if (!current()) return;
       if (!saved) { setEditDetails(true); setError("Your passport couldn’t be saved. Check the details below and try again."); return; }
-      if (saved.profile.visibility !== "private" && accountEnabled) {
-        setSaveStage("Putting the finishing ink on your share card…");
-        await ensureStoredCard(saved.profile.username, saved.profile.shareCardDataVersion).catch(cause => {
-          console.warn("Passport saved; share card will retry when opened", { username: saved.profile.username,
-            message: cause instanceof Error ? cause.message : "Card generation unavailable" });
-        });
-      }
-      if (current()) router.push(`/@${saved.profile.username}${activePassport ? "" : "?reveal=1"}`);
+      // Card generation and cache work are scheduled by the shared save path;
+      // never delay the optimistic passport with six PNG renders.
     } catch { if (current()) setError("Your passport couldn’t be saved. Please try again."); }
     finally { if (current()) { setSaving(false); setSaveStage(""); } }
   };
 
-  if (accountEnabled && !signedIn && ready) return <main className="onboarding-stage"><PassportAccountForm /></main>;
+  if (!signedIn && ready) return <main className="onboarding-stage"><PassportAccountForm /></main>;
   if (accountLoadFailed) return <main className="onboarding-stage"><div role="alert" className="mx-auto max-w-xl">
     Your passport couldn’t be loaded. <button type="button" className="underline" onClick={() => window.location.reload()}>Try again</button>
   </div></main>;
@@ -201,6 +217,10 @@ export default function OnboardingPage() {
         <h1 className="font-display text-4xl sm:text-5xl">{activePassport ? "Add a few places. Remove a few." : `Where have you been, ${identity.displayName.split(" ")[0]}?`}</h1>
       </div>
       <p className="mt-3 text-sm leading-relaxed text-[var(--ink-soft)]">Tap the places you’ve visited, or let your flights do the remembering.</p>
+      <PassportHandleField value={identity.username} currentHandle={activePassport?.profile.username}
+        alias={identity.usernameSource === "legacy_unknown" || identity.usernameSource === "auto_v1" ? alias : undefined}
+        disabled={saving} onAvailability={setHandleAvailable}
+        onChange={username => { setImportHandleEdited(true); setIdentity({ ...identity, username, usernameSource: "chosen" }); }} />
     </header>
 
     {localPassportHandle && !activePassport ? <aside className="mb-6 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-4 text-sm">
@@ -238,8 +258,6 @@ export default function OnboardingPage() {
           <div className="mt-3 space-y-4">
             <label className="block text-sm">Name<input className="mt-1 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 text-base" value={identity.displayName} maxLength={80} disabled={saving}
               onChange={event => setIdentity({ ...identity, displayName: event.target.value })} /></label>
-            <label className="block text-sm">Handle<input className="mt-1 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 text-base" value={identity.username} maxLength={30} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={saving}
-              onChange={event => { setImportHandleEdited(true); setIdentity({ ...identity, username: event.target.value.toLowerCase() }); }} /></label>
             <label className="block text-sm">About you<textarea className="mt-1 block min-h-20 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] p-3 text-base" value={bio} maxLength={280} disabled={saving}
               placeholder="Add a line about you" onChange={event => setBio(event.target.value)} /></label>
             <SearchableCombobox label="Passport cover" value={coverColor} onChange={value => setCoverColor(value === "coral" || value === "sand" ? value : "navy")} disabled={saving}
@@ -287,7 +305,7 @@ export default function OnboardingPage() {
     <div className="country-editor-actions flex flex-wrap items-center justify-between gap-4">
       <div className="text-xs leading-relaxed text-[var(--ink-soft)]"><p>{activePassport ? "Your existing profile visibility stays the same." : "Your new passport will be public. Only add places you’re happy to share."}</p>
         <p>No perfect dates needed. You can change your places any time.</p></div>
-      <button type="button" onClick={() => void finish()} disabled={saving || (!selected.size && !stagedLegs.length && !activePassport)} className="journal-button gap-3 disabled:opacity-60">
+      <button type="button" onClick={() => void finish()} disabled={saving || (!selected.size && !stagedLegs.length && !activePassport) || (identity.username !== activePassport?.profile.username && handleAvailable !== true)} className="journal-button gap-3 disabled:opacity-60">
         {saving ? saveStage || "Saving…" : activePassport ? "Save countries" : "Passport ready"}<ArrowRight size={17} aria-hidden="true" />
       </button>
     </div>

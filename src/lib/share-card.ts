@@ -66,7 +66,7 @@ export function storedCardUrl(directory: string, file: string): string {
 export const PASSPORT_HANDLE_PATTERN = "[a-zA-Z0-9_]([a-zA-Z0-9._]{0,28}[a-zA-Z0-9_])?";
 const passportHandle = new RegExp(`^${PASSPORT_HANDLE_PATTERN}$`);
 
-export const isPassportHandle = (value: string) => passportHandle.test(value);
+export const isPassportHandle = (value: string) => passportHandle.exec(value)?.[0] === value;
 
 export function makeCardSnapshot(profile: Profile, score: ScoreBreakdown, theme?: "day" | "night"): CardSnapshot {
   return {
