@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
-import { CARD_ART_VERSION, CARD_DIMENSIONS, cardStorageDirectory, makeCardSnapshot } from "@/lib/share-card";
+import { CARD_ART_VERSION, cardStorageDirectory, makeCardSnapshot } from "@/lib/share-card";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -72,27 +72,69 @@ describe("stored share-card recovery", () => {
     const directory = cardStorageDirectory(card);
     expect(mocks.renderCardPng).toHaveBeenCalledTimes(5);
     expect(bucket.upload).toHaveBeenCalledTimes(6);
+    expect(bucket.remove).not.toHaveBeenCalled();
     expect(bucket.upload).not.toHaveBeenCalledWith(`${directory}/day-og.png`, expect.anything(), expect.anything());
     for (const [, , options] of bucket.upload.mock.calls) expect(options.upsert).toBe(false);
+    const manifestCall = bucket.upload.mock.calls.find(([path]) => path === `${directory}/snapshot.json`);
+    expect(manifestCall?.[2].upsert).toBe(false);
+    expect(JSON.parse(await (manifestCall?.[1] as Blob).text()).renderVersion).toBe(CARD_ART_VERSION);
   });
 
-  it("removes stale assets and republishes a current manifest with regenerated PNGs", async () => {
+  it("reuses a current manifest published by another tab after a cache miss", async () => {
+    const concurrentPercentiles = { homePct: 17, worldPct: 27, homeCohortSize: 120, worldCohortSize: 220 };
+    let manifestReads = 0;
+    fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") return new Response(null, { status: 200 });
+      manifestReads++;
+      return manifestReads === 1
+        ? new Response(null, { status: 404 })
+        : new Response(JSON.stringify({ renderVersion: CARD_ART_VERSION, percentiles: concurrentPercentiles }), { status: 200 });
+    });
+    bucket.list.mockResolvedValueOnce({ data: [{ name: "day-og.png" }, { name: "snapshot.json" }], error: null });
+
+    const stored = await ensureStoredCard(card.username, dataVersion);
+
+    expect(stored.percentiles).toEqual(concurrentPercentiles);
+    expect(mocks.fetchLeaderboard).not.toHaveBeenCalled();
+    expect(mocks.renderCardPng).not.toHaveBeenCalled();
+    expect(bucket.upload).not.toHaveBeenCalled();
+    expect(bucket.remove).not.toHaveBeenCalled();
+  });
+
+  it("reuses a concurrent manifest after an insert-only publication conflict", async () => {
+    const concurrentPercentiles = { homePct: 17, worldPct: 27, homeCohortSize: 120, worldCohortSize: 220 };
+    let manifestReads = 0;
+    fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") return new Response(null, { status: 200 });
+      manifestReads++;
+      return manifestReads === 1
+        ? new Response(null, { status: 404 })
+        : new Response(JSON.stringify({ renderVersion: CARD_ART_VERSION, percentiles: concurrentPercentiles }), { status: 200 });
+    });
+    bucket.upload.mockImplementation(async (path: string) =>
+      path.endsWith("/snapshot.json")
+        ? { data: null, error: { message: "already exists" } }
+        : { data: null, error: null });
+
+    const stored = await ensureStoredCard(card.username, dataVersion);
+
+    expect(stored.percentiles).toEqual(concurrentPercentiles);
+    expect(mocks.renderCardPng).toHaveBeenCalledTimes(6);
+    expect(bucket.upload).toHaveBeenCalledTimes(7);
+    expect(bucket.remove).not.toHaveBeenCalled();
+  });
+
+  it("fails safely on an incompatible manifest without deleting immutable assets", async () => {
     fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) =>
       init?.method === "POST"
         ? new Response(null, { status: 200 })
         : new Response(JSON.stringify({ renderVersion: "v3", percentiles }), { status: 200 }));
 
-    await ensureStoredCard(card.username, dataVersion);
+    await expect(ensureStoredCard(card.username, dataVersion)).rejects.toThrow("outdated or invalid");
 
-    const directory = cardStorageDirectory(card);
-    const pngFiles = ["day", "night"].flatMap(theme =>
-      Object.keys(CARD_DIMENSIONS).map(format => `${directory}/${theme}-${format}.png`));
-    expect(bucket.remove).toHaveBeenCalledWith([...pngFiles, `${directory}/snapshot.json`]);
-    expect(mocks.renderCardPng).toHaveBeenCalledTimes(6);
-    expect(bucket.upload).toHaveBeenCalledTimes(7);
-    const manifestCall = bucket.upload.mock.calls.find(([path]) => path === `${directory}/snapshot.json`);
-    expect(manifestCall?.[2].upsert).toBe(false);
-    expect(JSON.parse(await (manifestCall?.[1] as Blob).text()).renderVersion).toBe(CARD_ART_VERSION);
-    expect(Object.keys(CARD_DIMENSIONS)).toHaveLength(3);
+    expect(bucket.list).not.toHaveBeenCalled();
+    expect(bucket.upload).not.toHaveBeenCalled();
+    expect(bucket.remove).not.toHaveBeenCalled();
+    expect(mocks.renderCardPng).not.toHaveBeenCalled();
   });
 });
