@@ -115,6 +115,9 @@ img[src^="/assets/mascots/"] { filter:sepia(1); }
 
 /* A physical leaf of paper in either light, not a grid of photo cards. */
 .passport-visa-page {
+  --paper:var(--visa-paper); --ink:var(--visa-ink); --muted:var(--visa-muted);
+  --ink-soft:var(--muted); --rule:var(--visa-rule); --line:var(--rule);
+  color:var(--ink);
   isolation:isolate;
 }
 .passport-ink-layout { position:relative; flex:1; min-height:520px; margin:12px 0; }
