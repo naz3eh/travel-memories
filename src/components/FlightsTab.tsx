@@ -289,14 +289,16 @@ export function FlightsTab({
           candidates={landedCountries}
           saving={saving}
           onDismiss={closeCountryReview}
-          onConfirm={async (countries) => {
+          onConfirm={(countries) => {
             if (saving) return;
-            setSaving(true);
-            const saved = await onAddVisitedCountries(countries);
-            setSaving(false);
-            if (!saved) return;
-            setCountryBanner(`Added ${countries.length} visited ${countries.length === 1 ? "country" : "countries"} to your passport.`);
             closeCountryReview();
+            void Promise.resolve(onAddVisitedCountries(countries)).then((saved) => {
+              if (saved) {
+                setCountryBanner(`Added ${countries.length} visited ${countries.length === 1 ? "country" : "countries"} to your passport.`);
+              } else {
+                setFlightActionMessage({ kind: "error", text: "Could not add these countries. Please retry the save." });
+              }
+            }).catch(() => setFlightActionMessage({ kind: "error", text: "Could not add these countries. Please retry the save." }));
           }}
         />
       ) : null}
