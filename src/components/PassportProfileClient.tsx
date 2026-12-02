@@ -33,6 +33,8 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
     activeUsername,
     addStamp,
     addMemory,
+    deleteStamp,
+    deleteMemory,
     addFlightLegs,
     addVisitedCountries,
   } = usePassports();
@@ -309,6 +311,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             onStampFocused={() => setLastSavedStampId(null)}
             canEdit={isOwner}
             onOpenUpload={openUpload}
+            onDeleteStamp={(stampId) => deleteStamp(data.profile.username, stampId)}
           />
         ) : null}
 
@@ -318,6 +321,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             memories={data.memories}
             canEdit={isOwner}
             onAddMemory={(mem) => addMemory(data.profile.username, mem)}
+            onDeleteMemory={(memoryId) => deleteMemory(data.profile.username, memoryId)}
           />
         ) : null}
 
