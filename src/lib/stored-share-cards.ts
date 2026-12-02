@@ -81,6 +81,7 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
         assertCurrent();
         const { error } = await bucket.upload(`${directory}/${file}`, body, {
           contentType: body.type, cacheControl: "31536000", upsert: false,
+          metadata: { passportDataVersion: dataVersion },
         });
         if (error) {
           const { data: objects, error: checkError } = await bucket.list(directory, { limit: 100 });
@@ -99,6 +100,7 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
       assertCurrent();
       const { error: manifestError } = await bucket.upload(manifestFile, snapshot, {
         contentType: snapshot.type, cacheControl: "31536000", upsert: false,
+        metadata: { passportDataVersion: dataVersion },
       });
       if (manifestError) {
         stored = await readStoredCardManifest(await fetch(manifest, { cache: "no-store" }));
