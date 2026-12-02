@@ -29,6 +29,20 @@ export async function revalidatePublicPages() {
   if (!response.ok) throw new Error("Public pages could not be refreshed.");
 }
 
+type StoredCardManifest = { renderVersion?: string; percentiles?: StoredCard["percentiles"] };
+
+async function readStoredCardManifest(response: Response): Promise<StoredCardManifest | null> {
+  if (!response.ok) {
+    if (response.status === 400 || response.status === 404) return null;
+    throw new Error("The stored card manifest could not be read.");
+  }
+  const manifest: StoredCardManifest | null = await response.json().catch(() => null);
+  if (!hasCurrentShareCardManifest(manifest)) {
+    throw new Error("The stored card manifest is outdated or invalid. Please try again.");
+  }
+  return manifest;
+}
+
 async function prepare(username: string, expectedVersion?: string): Promise<StoredCard> {
   const generation = sessionGeneration;
   const assertCurrent = () => {
@@ -48,88 +62,48 @@ async function prepare(username: string, expectedVersion?: string): Promise<Stor
   if (session?.user.id !== card.storageOwner) throw new Error("Only the owner can prepare this card.");
   const directory = cardStorageDirectory(card);
   const manifest = storedCardUrl(directory, "snapshot.json");
-  const saved = await fetch(manifest, { cache: "no-store" });
-  if (!saved.ok && saved.status !== 400 && saved.status !== 404) {
-    throw new Error("The stored card manifest could not be read.");
-  }
-  const stored: { renderVersion?: string; percentiles?: StoredCard["percentiles"] } | null = saved.ok
-    ? await saved.json().catch(() => null)
-    : null;
-  const hasCurrentManifest = hasCurrentShareCardManifest(stored);
-  let percentiles: StoredCard["percentiles"];
-  if (hasCurrentManifest) {
-    percentiles = stored?.percentiles ?? null;
-  } else {
-    percentiles = leaderboardPercentiles(await fetchLeaderboard(undefined, card.homeCountryCode), card.username, card.homeCountryCode ?? "", card.points);
-    const { renderCardPng } = await import("./share-card-browser");
+  let stored = await readStoredCardManifest(await fetch(manifest, { cache: "no-store" }));
+  let percentiles: StoredCard["percentiles"] = stored?.percentiles ?? null;
+  if (!stored) {
     const bucket = client.storage.from(SHARE_CARD_BUCKET);
-    const pngFiles = ["day", "night"].flatMap(theme =>
-      (Object.keys(CARD_DIMENSIONS) as CardFormat[]).map(format => `${directory}/${theme}-${format}.png`));
-    const manifestFile = `${directory}/snapshot.json`;
-    if (saved.ok) {
-      assertCurrent();
-      const { error } = await bucket.remove([...pngFiles, manifestFile]);
-      if (error) throw error;
-    }
-    const existing = new Set<string>();
-    if (!saved.ok) {
-      const { data: existingObjects, error: listError } = await bucket.list(directory, { limit: 100 });
-      if (listError) throw listError;
-      for (const object of existingObjects ?? []) existing.add(object.name);
-      if (existing.has("snapshot.json")) {
+    const { data: existingObjects, error: listError } = await bucket.list(directory, { limit: 100 });
+    if (listError) throw listError;
+    const existing = new Set((existingObjects ?? []).map(object => object.name));
+    if (existing.has("snapshot.json")) {
+      stored = await readStoredCardManifest(await fetch(manifest, { cache: "no-store" }));
+      if (!stored) throw new Error("A share card is still being published. Please try again.");
+      percentiles = stored.percentiles ?? null;
+    } else {
+      percentiles = leaderboardPercentiles(await fetchLeaderboard(undefined, card.homeCountryCode), card.username, card.homeCountryCode ?? "", card.points);
+      const { renderCardPng } = await import("./share-card-browser");
+      const uploadPng = async (file: string, body: Blob) => {
+        if (existing.has(file)) return;
         assertCurrent();
-        const { error } = await bucket.remove([...pngFiles, manifestFile]);
-        if (error) throw error;
-        existing.clear();
-      }
-    }
-    const uploadPng = async (file: string, body: Blob) => {
-      if (existing.has(file)) return;
-      assertCurrent();
-      const { error } = await bucket.upload(`${directory}/${file}`, body, {
-        contentType: body.type, cacheControl: "31536000", upsert: false,
-      });
-      if (error) {
-        const { data: objects, error: checkError } = await bucket.list(directory, { limit: 100 });
-        if (checkError || !objects?.some(object => object.name === file)) throw error;
-      }
-      existing.add(file);
-    };
-    for (const theme of ["day", "night"] as const) {
-      for (const format of Object.keys(CARD_DIMENSIONS) as CardFormat[]) {
-        const file = `${theme}-${format}.png`;
-        if (existing.has(file)) continue;
-        await uploadPng(file, await renderCardPng({ ...card, theme }, format, percentiles));
-      }
-    }
-    const snapshot = new Blob([JSON.stringify({ ...card, percentiles, renderVersion: CARD_ART_VERSION })], { type: "application/json" });
-    assertCurrent();
-    const { error: manifestError } = await bucket.upload(manifestFile, snapshot, {
-      contentType: snapshot.type, cacheControl: "31536000", upsert: false,
-    });
-    if (manifestError) {
-      const currentManifest = await fetch(manifest, { cache: "no-store" });
-      const current = currentManifest.ok ? await currentManifest.json().catch(() => null) : null;
-      if (hasCurrentShareCardManifest(current)) {
-        percentiles = current?.percentiles ?? null;
-      } else if (currentManifest.ok || currentManifest.status === 400 || currentManifest.status === 404) {
-        assertCurrent();
-        const { error: removeError } = await bucket.remove([...pngFiles, manifestFile]);
-        if (removeError) throw removeError;
-        existing.clear();
-        for (const theme of ["day", "night"] as const) {
-          for (const format of Object.keys(CARD_DIMENSIONS) as CardFormat[]) {
-            const file = `${theme}-${format}.png`;
-            await uploadPng(file, await renderCardPng({ ...card, theme }, format, percentiles));
-          }
-        }
-        assertCurrent();
-        const { error: retryError } = await bucket.upload(manifestFile, new Blob([JSON.stringify({ ...card, percentiles, renderVersion: CARD_ART_VERSION })], { type: "application/json" }), {
-          contentType: "application/json", cacheControl: "31536000", upsert: false,
+        const { error } = await bucket.upload(`${directory}/${file}`, body, {
+          contentType: body.type, cacheControl: "31536000", upsert: false,
         });
-        if (retryError) throw retryError;
-      } else {
-        throw manifestError;
+        if (error) {
+          const { data: objects, error: checkError } = await bucket.list(directory, { limit: 100 });
+          if (checkError || !objects?.some(object => object.name === file)) throw error;
+        }
+        existing.add(file);
+      };
+      for (const theme of ["day", "night"] as const) {
+        for (const format of Object.keys(CARD_DIMENSIONS) as CardFormat[]) {
+          const file = `${theme}-${format}.png`;
+          await uploadPng(file, await renderCardPng({ ...card, theme }, format, percentiles));
+        }
+      }
+      const manifestFile = `${directory}/snapshot.json`;
+      const snapshot = new Blob([JSON.stringify({ ...card, percentiles, renderVersion: CARD_ART_VERSION })], { type: "application/json" });
+      assertCurrent();
+      const { error: manifestError } = await bucket.upload(manifestFile, snapshot, {
+        contentType: snapshot.type, cacheControl: "31536000", upsert: false,
+      });
+      if (manifestError) {
+        stored = await readStoredCardManifest(await fetch(manifest, { cache: "no-store" }));
+        if (stored) percentiles = stored.percentiles ?? null;
+        else throw manifestError;
       }
     }
   }
