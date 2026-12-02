@@ -401,7 +401,7 @@ export function FlightsTab({
             const importedLegs = [...newLegs, ...(updates?.values() ?? [])];
             const landedCountries = getEligibleLandedCountriesForImport(
               importedLegs,
-              [...updatedExistingLegs, ...newLegs],
+              [...newLegs, ...updatedExistingLegs],
               profile.homeCountryCode,
               visitedCountries,
             );

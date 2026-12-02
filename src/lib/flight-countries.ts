@@ -12,16 +12,25 @@ interface LandedCountry {
   layoverOnly: boolean;
 }
 
+interface LandedArrival {
+  leg: JourneyLeg;
+  country: CountryInfo;
+  year: number;
+  layoverOnly: boolean;
+}
+
 const HOUR_MS = 3_600_000;
 const airportKey = (code: string) => findAirport(code)?.iata ?? code.trim().toUpperCase();
 
 function landingClock(leg: JourneyLeg, airport: ReturnType<typeof findAirport>) {
-  if (leg.arrivalDate) return { date: leg.arrivalDate, time: leg.arrivalTime };
   const minutes = flightDurationMin(leg);
   const inferred = leg.departureTime && minutes
     ? arrivalClock(`${leg.departureDate}T${leg.departureTime}`, minutes, findAirport(leg.originCode), airport)
     : undefined;
-  return { date: inferred?.slice(0, 10) ?? leg.departureDate, time: leg.arrivalTime };
+  return {
+    date: leg.arrivalDate ?? inferred?.slice(0, 10) ?? leg.departureDate,
+    time: leg.arrivalTime || inferred?.slice(11, 16),
+  };
 }
 
 export function getFlightArrivalCountry(leg: JourneyLeg): CountryInfo | undefined {
@@ -43,10 +52,10 @@ export function getFlightCountryCount(legs: readonly JourneyLeg[]): number {
   return countries.size;
 }
 
-export function getLandedCountries(
+function getLandedArrivals(
   legs: readonly JourneyLeg[], homeCountryCode: string, visitedCountries: readonly VisitedCountry[],
   now: Date = new Date(),
-): LandedCountry[] {
+): LandedArrival[] {
   const excluded = new Set([homeCountryCode, ...visitedCountries.map((entry) => entry.countryCode)]
     .map((code) => code.toUpperCase()));
   const flights = legs.filter((leg) => leg.mode === "flight" && !leg.isHidden)
@@ -58,7 +67,7 @@ export function getLandedCountries(
     if (bucket) bucket.push(index);
     else departures.set(key, [index]);
   }
-  const arrivals = new Map<string, LandedCountry>();
+  const arrivals: LandedArrival[] = [];
   for (const [index, leg] of flights.entries()) {
     const destination = leg.divertedToCode || leg.destinationCode;
     const airport = findAirport(destination);
@@ -85,33 +94,51 @@ export function getLandedCountries(
       return elapsed >= 0 && elapsed <= 24 * HOUR_MS;
     }) ?? false;
 
-    const candidate = arrivals.get(country.code);
+    arrivals.push({ leg, country, year, layoverOnly: layover });
+  }
+  return arrivals;
+}
+
+function summarizeLandedArrivals(arrivals: readonly LandedArrival[]): LandedCountry[] {
+  const countries = new Map<string, LandedCountry>();
+  for (const { country, year, layoverOnly } of arrivals) {
+    const candidate = countries.get(country.code);
     if (!candidate) {
-      arrivals.set(country.code, { country, landings: 1, firstYear: year, visitYear: year, layoverOnly: layover });
+      countries.set(country.code, { country, landings: 1, firstYear: year, visitYear: year, layoverOnly });
       continue;
     }
     candidate.landings += 1;
     candidate.firstYear = Math.min(candidate.firstYear, year);
-    if (!layover) {
+    if (!layoverOnly) {
       candidate.visitYear = candidate.layoverOnly ? year : Math.min(candidate.visitYear, year);
       candidate.layoverOnly = false;
     } else if (candidate.layoverOnly) {
       candidate.visitYear = candidate.firstYear;
     }
   }
-  return [...arrivals.values()].sort((a, b) => a.country.name.localeCompare(b.country.name));
+  return [...countries.values()].sort((a, b) => a.country.name.localeCompare(b.country.name));
+}
+
+export function getLandedCountries(
+  legs: readonly JourneyLeg[], homeCountryCode: string, visitedCountries: readonly VisitedCountry[],
+  now: Date = new Date(),
+): LandedCountry[] {
+  return summarizeLandedArrivals(getLandedArrivals(legs, homeCountryCode, visitedCountries, now));
 }
 
 export function getEligibleLandedCountriesForImport(
   importedLegs: readonly JourneyLeg[], resultingLegs: readonly JourneyLeg[],
   homeCountryCode: string, visitedCountries: readonly VisitedCountry[], now: Date = new Date(),
 ): { code: string; year: number }[] {
-  const importedCountries = new Set(getLandedCountries(importedLegs, homeCountryCode, visitedCountries, now)
-    .filter(({ layoverOnly }) => !layoverOnly)
+  const importedIds = new Set(importedLegs.map((leg) => leg.id));
+  if (!importedIds.size) return [];
+  const arrivals = getLandedArrivals(resultingLegs, homeCountryCode, visitedCountries, now);
+  const importedNonLayoverCountries = new Set(arrivals
+    .filter(({ leg, layoverOnly }) => importedIds.has(leg.id) && !layoverOnly)
     .map(({ country }) => country.code));
-  if (!importedCountries.size) return [];
+  if (!importedNonLayoverCountries.size) return [];
 
-  return getLandedCountries(resultingLegs, homeCountryCode, visitedCountries, now)
-    .filter(({ country, layoverOnly }) => !layoverOnly && importedCountries.has(country.code))
+  return summarizeLandedArrivals(arrivals)
+    .filter(({ country }) => importedNonLayoverCountries.has(country.code))
     .map(({ country, visitYear }) => ({ code: country.code, year: visitYear }));
 }

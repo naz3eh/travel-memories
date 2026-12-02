@@ -38,14 +38,21 @@ describe("landed countries", () => {
     });
   });
 
-  it("uses the same date when times are missing and ignores hidden connections", () => {
+  it("uses the same-day fallback when times are missing and ignores hidden or over-24-hour connections", () => {
     const arrival = flight("BOM", "LHR", "2024-05-01");
     const next = flight("LHR", "BOM", "2024-05-01", { departureTime: "12:00" });
     expect(getLandedCountries([arrival, next], "IN", [])[0].layoverOnly).toBe(true);
     expect(getLandedCountries([arrival, { ...next, departureDate: "2024-05-02" }], "IN", [])[0].layoverOnly).toBe(false);
     expect(getLandedCountries([arrival, { ...next, isHidden: true }], "IN", [])[0].layoverOnly).toBe(false);
     const timedDeparture = { ...arrival, departureTime: "08:00", durationMin: 540 };
-    expect(getLandedCountries([timedDeparture, { ...next, departureDate: "2024-05-02", departureTime: "06:00" }], "IN", [])[0].layoverOnly).toBe(false);
+    expect(getLandedCountries([timedDeparture, { ...next, departureDate: "2024-05-02", departureTime: "12:31" }], "IN", [])[0].layoverOnly).toBe(false);
+  });
+
+  it("uses inferred local arrival time from duration for an overnight connection", () => {
+    const inbound = flight("LAX", "LHR", "2024-05-01", { departureTime: "15:00", durationMin: 600 });
+    const onward = flight("LHR", "JFK", "2024-05-03", { departureTime: "08:00" });
+    expect(getLandedCountries([inbound, onward], "US", [])[0])
+      .toMatchObject({ country: { code: "GB" }, layoverOnly: true });
   });
 
   it("does not use an earlier same-day departure as an untimed round trip's onward flight", () => {
@@ -127,6 +134,23 @@ describe("landed countries", () => {
     expect(getEligibleLandedCountriesForImport([diverted], [diverted], "PR", [])).toEqual([]);
     expect(getEligibleLandedCountriesForImport(
       [diverted], [diverted], "IN", [{ countryCode: "PR", status: "visited" }],
+    )).toEqual([]);
+  });
+
+  it("uses a saved same-day onward flight when classifying an imported untimed arrival", () => {
+    const inbound = flight("BOM", "LHR", "2024-05-01");
+    const savedOnward = flight("LHR", "CDG", "2024-05-01");
+    expect(getEligibleLandedCountriesForImport([inbound], [inbound, savedOnward], "IN", [])).toEqual([]);
+  });
+
+  it("does not let an earlier visit make an imported layover eligible for that country", () => {
+    const earlierVisit = flight("JFK", "LHR", "2024-01-01");
+    const importedLayover = flight("JFK", "LHR", "2024-05-01", {
+      arrivalDate: "2024-05-01", arrivalTime: "09:00",
+    });
+    const savedOnward = flight("LHR", "CDG", "2024-05-02", { departureTime: "08:00" });
+    expect(getEligibleLandedCountries(
+      [importedLayover], [earlierVisit, importedLayover, savedOnward], "US", [],
     )).toEqual([]);
   });
 
