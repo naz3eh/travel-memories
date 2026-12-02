@@ -355,12 +355,13 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
         <StampUploadStudio
           returnFocusTo={uploadTriggerRef.current}
           defaultCountryCode={defaultStampCountry}
-          onSave={async (stamp) => {
-            const saved = await addStamp(data.profile.username, stamp);
-            if (!saved) return false;
-            setLastSavedStampId(saved.id);
+          onSave={(stamp) => {
+            const saving = addStamp(data.profile.username, stamp);
             setTab("stamps");
-            return true;
+            void saving.then((saved) => {
+              if (saved) setLastSavedStampId(saved.id);
+            });
+            return Promise.resolve(true);
           }}
           accountEnabled={accountEnabled}
           onClose={() => setShowUpload(false)}

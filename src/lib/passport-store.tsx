@@ -6,6 +6,7 @@ import demoSeed from "@/lib/demo-passports.json";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { createMemoryId } from "@/lib/memory-identity";
 import { databaseGeneratedStampId, databaseSafeLegId } from "@/lib/flight-leg-id";
+import { retryPassportSnapshot, rollbackPassportSnapshot, type FailedPassportSnapshot } from "@/lib/passport-save-state";
 import {
   ACTIVE_USER_KEY, isAccountPassportHandle, loadPassportSetup, prepareLocalPassport, STORAGE_KEY,
 } from "@/lib/supabase/local-passport";
@@ -41,7 +42,10 @@ interface PassportContextValue {
   allProfiles: Record<string, TravellerPassportData>;
   themeMode: "day" | "night";
   storageError: string | null;
+  savePending: boolean;
   clearStorageError: () => void;
+  retryStorageError: () => void;
+  recoverStorageError: () => void;
   setThemeMode: (mode: "day" | "night") => void;
   toggleTheme: () => void;
   getPassport: (username: string) => TravellerPassportData | null;
@@ -50,7 +54,7 @@ interface PassportContextValue {
   importBrowserPassport: (handle: string) => Promise<TravellerPassportData | null>;
   createOrUpdateUserPassport: (profile: Partial<Profile> & { username: string; displayName: string }, setup?: {
     visitedCountries: readonly VisitedCountry[]; legs?: readonly JourneyLeg[]; originalUsername?: string;
-  }) => Promise<TravellerPassportData | null>;
+  }, options?: { onOptimistic?: (passport: TravellerPassportData) => void }) => Promise<TravellerPassportData | null>;
   toggleVisitedCountry: (username: string, countryCode: string, year?: number) => Promise<boolean>;
   addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => Promise<boolean>;
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Promise<Stamp | null>;
@@ -70,6 +74,18 @@ interface PassportContextValue {
 
 const PassportContext = createContext<PassportContextValue | null>(null);
 
+type SaveOperation = { value: unknown; resolve: (value: unknown | null) => void };
+type SaveQueue = {
+  generation: number;
+  ownerId: string;
+  operations: SaveOperation[];
+  flushing: boolean;
+};
+type FailedSave = FailedPassportSnapshot & {
+  generation: number;
+  ownerId: string;
+};
+
 export function PassportProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
@@ -77,13 +93,17 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const [activeUsername, setActiveUsernameState] = useState<string | null>(null);
   const [themeMode, setThemeModeState] = useState<"day" | "night">("day");
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [savePending, setSavePending] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [accountLoadFailed, setAccountLoadFailed] = useState(false);
   const [localPassport, setLocalPassport] = useState<TravellerPassportData | null>(null);
   const accountEnabled = isSupabaseConfigured();
   const ownerId = useRef<string | null>(null);
   const ownerPassport = useRef<TravellerPassportData | null>(null);
-  const pendingWrite = useRef<Promise<unknown>>(Promise.resolve());
+  const durablePassport = useRef<TravellerPassportData | null>(null);
+  const saveQueue = useRef<SaveQueue | null>(null);
+  const failedSave = useRef<FailedSave | null>(null);
+  const pendingSaveTimer = useRef<number | null>(null);
   const accountGeneration = useRef(0);
   const manualTheme = useRef<TimeTheme | null>(null);
 
@@ -117,7 +137,12 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         if (accountChanged) router.refresh();
         ownerId.current = nextId;
         ownerPassport.current = null;
-        pendingWrite.current = Promise.resolve();
+        durablePassport.current = null;
+        failedSave.current = null;
+        saveQueue.current = nextId ? { generation, ownerId: nextId, operations: [], flushing: false } : null;
+        if (pendingSaveTimer.current !== null) window.clearTimeout(pendingSaveTimer.current);
+        pendingSaveTimer.current = null;
+        setSavePending(false);
         setUserPassports({});
         setActiveUsernameState(null);
         setAccountLoadFailed(false);
@@ -139,6 +164,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
             // Owner display only: never add auth metadata to anonymous RPCs.
             passport.profile.avatarUrl = session ? googleProfileDefaults(session.user).avatarUrl : undefined;
             ownerPassport.current = passport;
+            durablePassport.current = passport;
             setUserPassports({ [passport.profile.username]: passport });
             setActiveUsernameState(passport.profile.username);
             applyTheme();
@@ -152,6 +178,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       return () => {
         active = false;
         ++accountGeneration.current;
+        if (pendingSaveTimer.current !== null) window.clearTimeout(pendingSaveTimer.current);
+        pendingSaveTimer.current = null;
         subscription.unsubscribe();
         window.removeEventListener("storage", onThemeStorage);
       };
@@ -282,17 +310,112 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
+  const stopPendingTimer = () => {
+    if (pendingSaveTimer.current !== null) window.clearTimeout(pendingSaveTimer.current);
+    pendingSaveTimer.current = null;
+    setSavePending(false);
+  };
+
+  const flushSaveQueue = async (
+    queue: SaveQueue,
+    client: NonNullable<ReturnType<typeof createClient>>,
+  ) => {
+    if (queue.flushing) return;
+    queue.flushing = true;
+    try {
+      while (queue.operations.length && saveQueue.current === queue
+        && queue.generation === accountGeneration.current && ownerId.current === queue.ownerId) {
+        const operations = queue.operations.splice(0);
+        const snapshot = ownerPassport.current;
+        const previous = durablePassport.current;
+        if (!snapshot) {
+          operations.forEach((operation) => operation.resolve(null));
+          continue;
+        }
+        try {
+          const result = await savePassportChanges(client, queue.ownerId, previous ?? undefined, snapshot);
+          if (saveQueue.current !== queue || queue.generation !== accountGeneration.current
+            || ownerId.current !== queue.ownerId) {
+            operations.forEach((operation) => operation.resolve(null));
+            queue.operations.splice(0).forEach((operation) => operation.resolve(null));
+            return;
+          }
+
+          const saved = {
+            ...snapshot,
+            profile: { ...snapshot.profile, shareCardDataVersion: result.shareCardDataVersion },
+          };
+          durablePassport.current = saved;
+          const optimistic = ownerPassport.current;
+          const currentPassport = optimistic ? {
+            ...optimistic,
+            profile: { ...optimistic.profile, shareCardDataVersion: result.shareCardDataVersion },
+          } : saved;
+          ownerPassport.current = currentPassport;
+          setUserPassports({ [currentPassport.profile.username]: currentPassport });
+          setActiveUsernameState(currentPassport.profile.username);
+          operations.forEach((operation) => operation.resolve(operation.value));
+
+          void import("./stored-share-cards").then(({ scheduleStoredCard, revalidatePublicPages }) => {
+            if (saveQueue.current !== queue || queue.generation !== accountGeneration.current
+              || ownerId.current !== queue.ownerId) return;
+            scheduleStoredCard(saved);
+            void revalidatePublicPages().catch((error) =>
+              console.error("Passport saved; public cache refresh failed", error));
+          }).catch((error) => console.error("Passport saved; follow-up scheduling failed", error));
+        } catch (error) {
+          if (saveQueue.current !== queue || queue.generation !== accountGeneration.current
+            || ownerId.current !== queue.ownerId) {
+            operations.forEach((operation) => operation.resolve(null));
+            queue.operations.splice(0).forEach((operation) => operation.resolve(null));
+            return;
+          }
+          const failedNext = ownerPassport.current ?? snapshot;
+          const rollback = durablePassport.current;
+          const failedState = rollbackPassportSnapshot(rollback, failedNext);
+          failedSave.current = {
+            ...failedState.failed,
+            generation: queue.generation,
+            ownerId: queue.ownerId,
+          };
+          ownerPassport.current = failedState.visible;
+          setUserPassports(failedState.visible ? { [failedState.visible.profile.username]: failedState.visible } : {});
+          setActiveUsernameState(failedState.visible?.profile.username ?? null);
+          const code = typeof error === "object" && error !== null && "code" in error ? error.code : null;
+          setStorageError(code === "23505"
+            ? "That passport handle is taken or reserved. Choose another handle, then retry."
+            : "We couldn't save to your account. Your changes were rolled back; retry to save them again.");
+          operations.forEach((operation) => operation.resolve(null));
+          queue.operations.splice(0).forEach((operation) => operation.resolve(null));
+          stopPendingTimer();
+          return;
+        }
+      }
+    } finally {
+      queue.flushing = false;
+      if (saveQueue.current === queue && !queue.operations.length) stopPendingTimer();
+    }
+  };
+
   const mutatePassport = <T,>(
     key: string,
     change: (previous: TravellerPassportData | undefined, userId?: string) =>
       { next: TravellerPassportData; value: T },
     allowCreate = false,
     reportError = true,
+    onOptimistic?: (passport: TravellerPassportData) => void,
   ): Promise<T | null> => {
     if (!accountEnabled) {
       const previous = allowCreate && !Object.hasOwn(userPassports, key) ? undefined : ensureMutable(key);
-      const { next, value } = change(previous);
-      return Promise.resolve(next === previous || persistPassports(key, next, reportError) ? value : null);
+      try {
+        const { next, value } = change(previous);
+        if (next !== previous && !persistPassports(key, next, reportError)) return Promise.resolve(null);
+        try { onOptimistic?.(next); } catch (error) { console.error("Passport navigation callback failed", error); }
+        return Promise.resolve(value);
+      } catch {
+        if (reportError) setStorageError("This passport change could not be applied.");
+        return Promise.resolve(null);
+      }
     }
 
     const client = createClient();
@@ -300,49 +423,45 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     if (!client || !id || !ready || accountLoadFailed || Object.hasOwn(DEMO_PROFILES, key)) {
       return Promise.resolve(null);
     }
+    if (failedSave.current) {
+      if (reportError) setStorageError("Retry the failed save or return to setup before making more changes.");
+      return Promise.resolve(null);
+    }
     const generation = accountGeneration.current;
-    const current = () => generation === accountGeneration.current;
-    const write = pendingWrite.current.then(async () => {
-      if (!current()) return null;
-      const previous = ownerPassport.current ?? undefined;
-      if (previous ? previous.profile.username !== key : !allowCreate) return null;
-      try {
-        const { next, value } = change(previous, id);
-        let saved = next;
-        let mediaCleanupFailed = false;
-        if (next !== previous) {
-          const saveResult = await savePassportChanges(client, id, previous, next);
-          mediaCleanupFailed = saveResult.mediaCleanupFailed;
-          saved = { ...next, profile: { ...next.profile, shareCardDataVersion: saveResult.shareCardDataVersion } };
-          const { scheduleStoredCard, revalidatePublicPages } = await import("./stored-share-cards");
-          if (!current()) return null;
-          // The write has committed. A cache outage must not invite an upload
-          // retry with a new stamp ID. Publication also retries this refresh.
-          await revalidatePublicPages().catch(error =>
-            console.error("Passport saved; public cache refresh failed", error));
-          if (!current()) return null;
-          scheduleStoredCard(saved);
-        }
-        if (!current()) return null;
-        ownerPassport.current = saved;
-        setUserPassports({ [saved.profile.username]: saved });
-        setActiveUsernameState(saved.profile.username);
-        setStorageError(mediaCleanupFailed
-          ? "Passport item deleted, but private photo cleanup could not be confirmed. Contact support if a photo remains."
-          : null);
-        return value;
-      } catch (error) {
-        if (reportError && current()) {
-          const code = typeof error === "object" && error !== null && "code" in error ? error.code : null;
-          setStorageError(code === "23505"
-            ? "That passport handle is taken. Pick another one."
-            : "We couldn't save to your account. Please try again.");
-        }
-        return null;
-      }
+    const previous = ownerPassport.current ?? undefined;
+    if (previous ? previous.profile.username !== key : !allowCreate) return Promise.resolve(null);
+    let changeResult: { next: TravellerPassportData; value: T };
+    try {
+      changeResult = change(previous, id);
+    } catch {
+      if (reportError) setStorageError("This passport change could not be applied.");
+      return Promise.resolve(null);
+    }
+    const { next, value } = changeResult;
+    if (next === previous) return Promise.resolve(value);
+
+    ownerPassport.current = next;
+    setUserPassports({ [next.profile.username]: next });
+    setActiveUsernameState(next.profile.username);
+    setStorageError(null);
+    try { onOptimistic?.(next); } catch (error) { console.error("Passport navigation callback failed", error); }
+
+    let queue = saveQueue.current;
+    if (!queue || queue.generation !== generation || queue.ownerId !== id) {
+      queue = { generation, ownerId: id, operations: [], flushing: false };
+      saveQueue.current = queue;
+    }
+    const saved = new Promise<T | null>((resolve) => {
+      queue!.operations.push({ value, resolve: resolve as (value: unknown | null) => void });
     });
-    pendingWrite.current = write;
-    return write;
+    if (pendingSaveTimer.current === null) {
+      pendingSaveTimer.current = window.setTimeout(() => {
+        pendingSaveTimer.current = null;
+        setSavePending(true);
+      }, 1000);
+    }
+    void flushSaveQueue(queue, client);
+    return saved;
   };
 
   const dismissLocalPassport = () => {
@@ -369,10 +488,11 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
   const createOrUpdateUserPassport = async (
     patch: Partial<Profile> & { username: string; displayName: string },
     setup?: { visitedCountries: readonly VisitedCountry[]; legs?: readonly JourneyLeg[]; originalUsername?: string },
+    options?: { onOptimistic?: (passport: TravellerPassportData) => void },
   ): Promise<TravellerPassportData | null> => {
     const nextHandle = patch.username.toLowerCase();
     if (!isAccountPassportHandle(nextHandle)) {
-      setStorageError("Choose a handle with 2–30 lowercase letters, numbers or underscores, not an example passport’s handle.");
+      setStorageError("Choose a handle with 1–30 lowercase letters, numbers, dots, or underscores; it cannot start or end with a dot.");
       return null;
     }
     const key = setup?.originalUsername ?? nextHandle;
@@ -382,6 +502,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       const nextProfile: Profile = {
         id: userId ?? base?.profile.id ?? `user-${key}`,
         username: nextHandle,
+        usernameSource: patch.usernameSource ?? base?.profile.usernameSource,
         displayName: patch.displayName.trim() || key,
         avatarUrl: patch.avatarUrl ?? base?.profile.avatarUrl,
         homeCountryCode: homeCode,
@@ -431,9 +552,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       };
 
       return { next: nextPassport, value: nextPassport };
-    }, true);
+    }, true, true, options?.onOptimistic);
     if (saved && !accountEnabled) setActiveUsername(saved.profile.username);
-    return saved && accountEnabled ? ownerPassport.current : saved;
+    return saved && accountEnabled ? durablePassport.current : saved;
   };
 
   const toggleVisitedCountry = async (username: string, countryCode: string, year?: number) => {
@@ -517,7 +638,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         stamps: [created, ...target.stamps],
       };
       return { next, value: created };
-    }, false, false);
+    }, false, true);
   };
 
   const addMemory = (username: string, memory: Omit<Memory, "id" | "serialNumber">): Promise<Memory | null> => {
@@ -618,6 +739,47 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const retryStorageError = () => {
+    const failed = failedSave.current;
+    const client = createClient();
+    if (!failed || !client || failed.generation !== accountGeneration.current || failed.ownerId !== ownerId.current) return;
+    const retry = retryPassportSnapshot(failed);
+    failedSave.current = null;
+    ownerPassport.current = retry;
+    setUserPassports({ [retry.profile.username]: retry });
+    setActiveUsernameState(retry.profile.username);
+    setStorageError(null);
+    let queue = saveQueue.current;
+    if (!queue || queue.generation !== failed.generation || queue.ownerId !== failed.ownerId) {
+      queue = { generation: failed.generation, ownerId: failed.ownerId, operations: [], flushing: false };
+      saveQueue.current = queue;
+    }
+    queue.operations.push({ value: retry, resolve: () => undefined });
+    if (pendingSaveTimer.current === null) {
+      pendingSaveTimer.current = window.setTimeout(() => {
+        pendingSaveTimer.current = null;
+        setSavePending(true);
+      }, 1000);
+    }
+    void flushSaveQueue(queue, client);
+  };
+
+  const recoverStorageError = () => {
+    const failed = failedSave.current;
+    if (!failed) {
+      setStorageError(null);
+      return;
+    }
+    failedSave.current = null;
+    setStorageError(null);
+    router.push(failed.previous ? "/onboarding?edit=1" : "/onboarding");
+  };
+
+  const clearStorageError = () => {
+    failedSave.current = null;
+    setStorageError(null);
+  };
+
   const activePassport = activeUsername ? getPassport(activeUsername) : null;
 
   return (
@@ -632,7 +794,10 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         allProfiles,
         themeMode,
         storageError,
-        clearStorageError: () => setStorageError(null),
+        savePending,
+        clearStorageError,
+        retryStorageError,
+        recoverStorageError,
         setThemeMode,
         toggleTheme,
         getPassport,
@@ -653,19 +818,41 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       <React.Fragment key={accountGeneration.current}>{children}</React.Fragment>
+      {savePending && !storageError ? (
+        <div role="status" className="fixed bottom-4 right-4 z-50 rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-xs text-[var(--ink)] shadow-xl">
+          Saving passport…
+        </div>
+      ) : null}
       {storageError ? (
         <div
           role="alert"
-          className="fixed bottom-4 right-4 z-50 flex max-w-md items-center gap-3 rounded-2xl border border-[var(--coral)] bg-[var(--paper)] px-4 py-3 text-xs text-[var(--ink)] shadow-xl"
+          className="fixed bottom-4 right-4 z-50 flex max-w-xl flex-wrap items-center gap-3 rounded-2xl border border-[var(--coral)] bg-[var(--paper)] px-4 py-3 text-xs text-[var(--ink)] shadow-xl"
         >
           <span>{storageError}</span>
-          <button
-            type="button"
-            onClick={() => setStorageError(null)}
-            className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline"
-          >
-            Dismiss
-          </button>
+          {failedSave.current ? (
+            <>
+              <button type="button" onClick={retryStorageError}
+                className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline">
+                Retry
+              </button>
+              {failedSave.current.routeRecovery ? (
+                <button type="button" onClick={recoverStorageError}
+                  className="font-mono-code shrink-0 uppercase text-[var(--ink-soft)] hover:underline">
+                  Back to setup
+                </button>
+              ) : (
+                <button type="button" onClick={clearStorageError}
+                  className="font-mono-code shrink-0 uppercase text-[var(--ink-soft)] hover:underline">
+                  Dismiss
+                </button>
+              )}
+            </>
+          ) : (
+            <button type="button" onClick={clearStorageError}
+              className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline">
+              Dismiss
+            </button>
+          )}
         </div>
       ) : null}
     </PassportContext.Provider>
