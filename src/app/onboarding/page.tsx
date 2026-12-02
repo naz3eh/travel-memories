@@ -186,6 +186,7 @@ export default function OnboardingPage() {
       // accounts retain their existing private/link-only visibility.
       const saved = await createOrUpdateUserPassport({ ...identity, bio, coverColor, homeCountryCode: home }, {
         visitedCountries: visits, legs: stagedLegs, originalUsername: activePassport?.profile.username,
+      }, {
         onOptimistic: passport => {
           if (!current()) return;
           const next = safeNextPath(new URLSearchParams(window.location.search).get("next"));
