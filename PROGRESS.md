@@ -126,3 +126,7 @@ Validation: dependency install/build, JS/Python syntax, asset/action resolution,
 No backend, production app, paid top-up, domain purchase or public social post has been made.
 
 [Chaptered interaction recording](https://app.devin.ai/sessions/4e5bb9040e8746999a6c0db6d3a1c758?testRecording=638e2c7a-2393-484b-b348-c00e2725b987). Devin Review skipped the full source/asset diff for size; the owner explicitly accepted that limitation for this design-only PR. The design CI passes. Mobile Skip goes straight to sharing without the final-slide Compare CTA; this is a nonblocking UX suggestion for design review.
+
+## Sections 4–5 — X sharing and public cards
+
+Implemented canonical `/@handle/card` pages with stored-PNG OG metadata, X drafts/image sharing, and readable palette-token artwork across OG, square, and story formats in day/night themes. Stored-card regeneration is debounced after durable saves; persistence and onboarding wait remain owner-owned, and historical-handle redirects use the integrator resolver contract. Focused regressions are added; tests, build, typecheck, and QA were not run.

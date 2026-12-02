@@ -16,6 +16,7 @@ export async function shareCardMetadata(
   };
 
   return {
+    alternates: { canonical: url },
     title,
     description,
     openGraph: { type: "website", url, title, description, images: [image] },

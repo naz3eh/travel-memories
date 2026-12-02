@@ -8,17 +8,19 @@ import { makeCardSnapshot } from "@/lib/share-card";
 const mocks = vi.hoisted(() => ({
   publicProfileCard: vi.fn(),
   loadCanonicalShareCard: vi.fn(),
+  resolvePublicPassportHandle: vi.fn(),
 }));
 
 vi.mock("@/lib/public-profile-card", () => ({ publicProfileCard: mocks.publicProfileCard }));
 vi.mock("@/lib/canonical-share-card", () => ({ loadCanonicalShareCard: mocks.loadCanonicalShareCard }));
+vi.mock("@/lib/public-passport-handle", () => ({ resolvePublicPassportHandle: mocks.resolvePublicPassportHandle }));
 
 import SharedCardPage, { generateMetadata } from "./page";
 
 const profile = { ...DEMO_MAYA_DATA.profile, username: "alex_a", displayName: "Alex & Jo" };
 const card = { ...makeCardSnapshot(profile, calculateTravellerScore(DEMO_MAYA_DATA)), storageOwner: "00000000-0000-4000-8000-000000000001" };
 const props = {
-  params: Promise.resolve({ username: "Alex_A" }),
+  params: Promise.resolve({ username: "alex_a" }),
   searchParams: Promise.resolve({}),
 };
 
@@ -27,6 +29,7 @@ describe("shared card fallback", () => {
     vi.clearAllMocks();
     mocks.publicProfileCard.mockResolvedValue(null);
     mocks.loadCanonicalShareCard.mockResolvedValue({ card, revisionPointer: "old-revision", dataVersion: "version" });
+    mocks.resolvePublicPassportHandle.mockImplementation(async (handle: string) => handle);
   });
 
   it("keeps an old publication link useful without serving its stale image", async () => {
@@ -39,5 +42,32 @@ describe("shared card fallback", () => {
     const metadata = await generateMetadata(props);
     expect((metadata.openGraph as { images?: unknown }).images).toBeUndefined();
     expect(metadata.alternates?.canonical).toBeInstanceOf(URL);
+  });
+
+  it("serves an absolute stored PNG as a large card and canonicalizes the page URL", async () => {
+    const published = { ...card, paletteId: "c" as const, publishedRevision: "b".repeat(64) };
+    mocks.publicProfileCard.mockResolvedValue(published);
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ username: "alex_a" }),
+      searchParams: Promise.resolve({ palette: "c", theme: "night" }),
+    });
+    const image = (metadata.openGraph as { images: Array<{ url: URL }> }).images[0].url;
+
+    expect((metadata.twitter as { card: string }).card).toBe("summary_large_image");
+    expect(image).toBeInstanceOf(URL);
+    expect(image.pathname).toContain(`/share-cards/${card.storageOwner}/${published.publishedRevision}/night-og.png`);
+    expect((metadata.alternates?.canonical as URL).pathname).toBe("/@alex_a/card");
+    expect((metadata.alternates?.canonical as URL).searchParams.get("palette")).toBe("c");
+  });
+
+  it("permanently redirects public historical handles while preserving palette and theme", async () => {
+    mocks.resolvePublicPassportHandle.mockResolvedValueOnce("current_handle");
+    await expect(generateMetadata({
+      params: Promise.resolve({ username: "old_handle" }),
+      searchParams: Promise.resolve({ palette: "b", theme: "night" }),
+    })).rejects.toMatchObject({
+      digest: expect.stringContaining("/@current_handle/card?palette=b&theme=night"),
+    });
+    expect(mocks.resolvePublicPassportHandle).toHaveBeenCalledWith("old_handle");
   });
 });

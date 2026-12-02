@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
+        source: "/@:username/card",
+        destination: "/card/:username",
+      },
+      {
         source: "/@:username/vs/@:other",
         destination: "/compare/:username/:other",
       },
