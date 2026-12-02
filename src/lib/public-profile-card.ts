@@ -9,8 +9,12 @@ export const publicProfileCard = unstable_cache(async (username: string): Promis
     if (!source) return null;
     const { card, revisionPointer } = source;
     if (!card.storageOwner) return card;
-    if (!isCardOwner(card.storageOwner) || revisionPointer !== cardRevision(card)) return null;
+    if (!isCardOwner(card.storageOwner)) return null;
+    // Old published hashes omitted dataVersion. A non-null DB pointer is still
+    // valid until an edit clears it; check its hash against canonical facts too.
+    const legacyRevision = cardRevision({ ...card, dataVersion: undefined });
+    if (revisionPointer !== cardRevision(card) && revisionPointer !== legacyRevision) return null;
     const manifest = await fetch(storedCardUrl(`${card.storageOwner}/${revisionPointer}`, "snapshot.json"), { cache: "no-store" });
-    return manifest.ok ? card : null;
+    return manifest.ok ? { ...card, publishedRevision: revisionPointer } : null;
   } catch { return null; }
-}, ["public-cards-v2"], { revalidate: 600, tags: ["public-cards"] });
+}, ["public-cards-v3"], { revalidate: 600, tags: ["public-cards"] });

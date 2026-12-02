@@ -23,6 +23,8 @@ export type CardSnapshot = {
   homeCountryCode?: string;
   storageOwner?: string;
   dataVersion?: string;
+  /** Verified server publication pointer; permits pre-versioned PNGs to age out. */
+  publishedRevision?: string;
 };
 
 export const SHARE_CARD_BUCKET = "share-cards";
@@ -38,17 +40,18 @@ const ownerPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export const isCardOwner = (owner: string) => ownerPattern.test(owner);
 export const isCardFormat = (format: string): format is CardFormat => Object.hasOwn(CARD_DIMENSIONS, format);
 
-// Hash only the published snapshot, not the selected theme or export format.
-// A home-country, score, name, or class change creates six new immutable files.
+// Theme/format share one revision. Every persisted owner data version gets new
+// files, even when an edit (bio/privacy/new stamp) leaves the visible score equal.
 export function cardRevision(card: CardSnapshot): string {
   return bytesToHex(sha256(JSON.stringify([
     CARD_ART_VERSION, card.username, card.name, card.homeCountryCode ?? "",
-    card.classId, card.countries, card.continents, card.stamps, card.points, card.dataVersion ?? "",
+    card.classId, card.countries, card.continents, card.stamps, card.points,
+    ...(card.dataVersion ? [card.dataVersion] : []),
   ])));
 }
 
 export function cardStorageDirectory(card: CardSnapshot): string {
-  return `${card.storageOwner ?? "demo"}/${cardRevision(card)}`;
+  return `${card.storageOwner ?? "demo"}/${card.publishedRevision ?? cardRevision(card)}`;
 }
 
 export function storedCardUrl(directory: string, file: string): string {
