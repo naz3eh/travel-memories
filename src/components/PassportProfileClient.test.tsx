@@ -14,6 +14,8 @@ vi.mock("@/lib/passport-store", () => ({
     activeUsername: "demo",
     addStamp: vi.fn(),
     addMemory: vi.fn(),
+    deleteStamp: vi.fn(),
+    deleteMemory: vi.fn(),
     addFlightLegs: vi.fn(),
     addVisitedCountries: vi.fn(),
   }),

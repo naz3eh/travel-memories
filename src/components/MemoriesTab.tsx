@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
 import Link from "next/link";
-import { Calendar, MapPin, Plus, Share2, X } from "lucide-react";
+import { Calendar, MapPin, Plus, Share2, Trash2, X } from "lucide-react";
 import { COUNTRIES, getCountryByCode } from "@/lib/countries";
 import type { Memory, Profile } from "@/lib/types";
 
@@ -12,6 +12,7 @@ interface MemoriesTabProps {
   memories: Memory[];
   canEdit?: boolean;
   onAddMemory?: (memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
+  onDeleteMemory?: (memoryId: string) => Promise<boolean>;
 }
 
 export function MemoriesTab({
@@ -19,6 +20,7 @@ export function MemoriesTab({
   memories,
   canEdit = false,
   onAddMemory,
+  onDeleteMemory,
 }: MemoriesTabProps) {
   const [openModal, setOpenModal] = useState(false);
   const [title, setTitle] = useState("");
@@ -128,6 +130,21 @@ export function MemoriesTab({
                   <span className="font-mono-code absolute left-3 top-3 rounded-full bg-[#202D48]/88 px-2.5 py-1 text-[10.5px] uppercase tracking-[0.12em] text-[#FCF8F2]">
                     Memory #{serialPadded}
                   </span>
+                  {canEdit && onDeleteMemory ? (
+                    <button
+                      type="button"
+                      aria-label={`Delete memory ${mem.title}`}
+                      title="Delete memory"
+                      onClick={() => {
+                        if (window.confirm(`Delete “${mem.title}” from your memories? This cannot be undone.`)) {
+                          void onDeleteMemory(mem.id);
+                        }
+                      }}
+                      className="absolute right-3 top-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--rule)] bg-[var(--paper)] text-[var(--ink)] shadow-sm hover:text-[var(--coral)]"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-1 flex-col justify-between gap-3 p-5">

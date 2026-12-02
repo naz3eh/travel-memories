@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BookOpen, ChevronLeft, ChevronRight, Globe2, LayoutGrid, Plus } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Globe2, LayoutGrid, Plus, Trash2 } from "lucide-react";
 import { StampVisual } from "@/components/StampVisual";
 import { buildPassportStampPages, getPassportPageView, passportSwipeDirection, turnPassportPage } from "@/lib/passport-pages";
 import type { Profile, Stamp } from "@/lib/types";
@@ -14,6 +14,7 @@ interface PassportBookletProps {
   onStampFocused?: () => void;
   canEdit?: boolean;
   onOpenUpload?: (trigger: HTMLButtonElement) => void;
+  onDeleteStamp?: (stampId: string) => Promise<boolean>;
 }
 
 const COVER_STYLES: Record<Profile["coverColor"], { bg: string; accent: string }> = {
@@ -42,6 +43,7 @@ export function PassportBooklet({
   onStampFocused,
   canEdit = false,
   onOpenUpload,
+  onDeleteStamp,
 }: PassportBookletProps) {
   const [viewMode, setViewMode] = useState<"passport" | "grid">(profile.preferredAlbumView || "passport");
   const [{ cursor, direction }, setTurn] = useState<{ cursor: number; direction: -1 | 0 | 1 }>({
@@ -152,9 +154,10 @@ export function PassportBooklet({
           {visibleStamps.map((stamp) => (
             <li
               key={stamp.id}
-              className="flex min-w-0 justify-center rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-3 sm:p-4"
+              className="relative flex min-w-0 justify-center rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-3 sm:p-4"
             >
               <StampVisual stamp={stamp} hideExactDates={profile.hideExactDates} />
+              {canEdit && onDeleteStamp ? <DeleteStampButton stamp={stamp} onDelete={onDeleteStamp} /> : null}
             </li>
           ))}
         </ul>
@@ -254,6 +257,8 @@ export function PassportBooklet({
                   pageNumber={firstPage}
                   stamps={pages[firstPage - 1]}
                   hideExactDates={profile.hideExactDates}
+                  canEdit={canEdit}
+                  onDeleteStamp={onDeleteStamp}
                 />
               )}
 
@@ -263,6 +268,8 @@ export function PassportBooklet({
                   stamps={pages[lastPage - 1]}
                   hideExactDates={profile.hideExactDates}
                   isRightPage
+                  canEdit={canEdit}
+                  onDeleteStamp={onDeleteStamp}
                 />
               ) : (
                 <div aria-hidden="true" className="border-l border-[var(--rule)] bg-[var(--paper)]" />
@@ -280,11 +287,15 @@ function VisaPage({
   stamps,
   hideExactDates,
   isRightPage = false,
+  canEdit = false,
+  onDeleteStamp,
 }: {
   pageNumber: number;
   stamps: Stamp[];
   hideExactDates: boolean;
   isRightPage?: boolean;
+  canEdit?: boolean;
+  onDeleteStamp?: (stampId: string) => Promise<boolean>;
 }) {
   return (
     <div
@@ -315,7 +326,10 @@ function VisaPage({
         <ul aria-label={`Stamps on page ${pageNumber}`} role="list" className={`passport-ink-layout passport-ink-layout-${pageNumber % 2}`}>
           {stamps.map((stamp, index) => (
             <li key={stamp.id} className={`passport-ink-position passport-ink-position-${index}`}>
-              <StampVisual stamp={stamp} appearance="ink" hideExactDates={hideExactDates} />
+              <div className="relative inline-block">
+                <StampVisual stamp={stamp} appearance="ink" hideExactDates={hideExactDates} />
+                {canEdit && onDeleteStamp ? <DeleteStampButton stamp={stamp} onDelete={onDeleteStamp} /> : null}
+              </div>
             </li>
           ))}
         </ul>
@@ -327,5 +341,23 @@ function VisaPage({
         </span>
       </div>
     </div>
+  );
+}
+
+function DeleteStampButton({ stamp, onDelete }: { stamp: Stamp; onDelete: (stampId: string) => Promise<boolean> }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Delete ${stamp.countryCode} stamp`}
+      title="Delete stamp"
+      onClick={() => {
+        if (window.confirm(`Delete this ${stamp.countryCode} stamp? The visited country will remain in your passport.`)) {
+          void onDelete(stamp.id);
+        }
+      }}
+      className={`${focusRing} absolute right-1 top-1 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--rule)] bg-[var(--paper)] text-[var(--ink)] shadow-sm hover:text-[var(--coral)]`}
+    >
+      <Trash2 className="h-4 w-4" aria-hidden="true" />
+    </button>
   );
 }

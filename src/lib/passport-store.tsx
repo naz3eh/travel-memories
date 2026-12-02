@@ -53,6 +53,8 @@ interface PassportContextValue {
   addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => Promise<boolean>;
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Promise<Stamp | null>;
   addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
+  deleteStamp: (username: string, stampId: string) => Promise<boolean>;
+  deleteMemory: (username: string, memoryId: string) => Promise<boolean>;
   addFlightLegs: (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => Promise<boolean>;
   updateProfileSettings: (username: string, patch: Partial<Profile>) => Promise<boolean>;
   toggleItemHidden: (username: string, kind: "stamp" | "memory" | "leg", id: string) => Promise<boolean>;
@@ -517,6 +519,32 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const deleteStamp: PassportContextValue["deleteStamp"] = async (username, stampId) => {
+    const key = username.toLowerCase().replace(/^@/, "");
+    if (!accountEnabled && key !== activeUsername && key !== "demo") return false;
+    return Boolean(await mutatePassport(key, (previous) => {
+      const target = previous!;
+      const stamps = target.stamps.filter((stamp) => stamp.id !== stampId);
+      return {
+        next: stamps.length === target.stamps.length ? target : { ...target, stamps },
+        value: stamps.length !== target.stamps.length,
+      };
+    }));
+  };
+
+  const deleteMemory: PassportContextValue["deleteMemory"] = async (username, memoryId) => {
+    const key = username.toLowerCase().replace(/^@/, "");
+    if (!accountEnabled && key !== activeUsername && key !== "demo") return false;
+    return Boolean(await mutatePassport(key, (previous) => {
+      const target = previous!;
+      const memories = target.memories.filter((memory) => memory.id !== memoryId);
+      return {
+        next: memories.length === target.memories.length ? target : { ...target, memories },
+        value: memories.length !== target.memories.length,
+      };
+    }));
+  };
+
   const addFlightLegs = async (username: string, legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => {
     const key = username.toLowerCase().replace(/^@/, "");
     return Boolean(await mutatePassport(key, (previous, userId) => {
@@ -578,6 +606,8 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         addVisitedCountries,
         addStamp,
         addMemory,
+        deleteStamp,
+        deleteMemory,
         addFlightLegs,
         updateProfileSettings,
         toggleItemHidden,
