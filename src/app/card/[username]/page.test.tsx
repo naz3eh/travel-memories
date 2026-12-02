@@ -51,6 +51,7 @@ describe("shared card fallback", () => {
       params: Promise.resolve({ username: "alex_a" }),
       searchParams: Promise.resolve({ palette: "c", theme: "night" }),
     });
+    expect(mocks.publicProfileCard).toHaveBeenCalledWith("alex_a", "c");
     const image = (metadata.openGraph as { images: Array<{ url: URL }> }).images[0].url;
 
     expect((metadata.twitter as { card: string }).card).toBe("summary_large_image");
