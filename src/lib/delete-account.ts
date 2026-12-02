@@ -4,8 +4,12 @@ const ACCOUNT_BUCKETS = ["stamps-redacted", "memories-photos", "share-cards"] as
 
 /** All paths come from the verified JWT owner, never a request body or URL. */
 export async function removeOwnedAccountFiles(client: SupabaseClient, ownerId: string) {
+  for (const bucketName of ACCOUNT_BUCKETS) await removeOwnedStorageFiles(client, ownerId, bucketName);
+}
+
+/** Shared owner-prefix cleanup for account deletion and card privacy withdrawal. */
+export async function removeOwnedStorageFiles(client: SupabaseClient, ownerId: string, bucketName: typeof ACCOUNT_BUCKETS[number]) {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ownerId)) throw new Error("Invalid verified owner.");
-  for (const bucketName of ACCOUNT_BUCKETS) {
     const bucket = client.storage.from(bucketName);
     const removeDirectory = async (directory: string): Promise<void> => {
       // Always read page zero: deleting files/folders shifts pagination offsets.
@@ -27,5 +31,4 @@ export async function removeOwnedAccountFiles(client: SupabaseClient, ownerId: s
       }
     };
     await removeDirectory(ownerId);
-  }
 }
