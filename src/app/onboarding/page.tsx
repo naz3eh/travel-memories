@@ -287,7 +287,7 @@ export default function OnboardingPage() {
     <div className="country-editor-actions flex flex-wrap items-center justify-between gap-4">
       <div className="text-xs leading-relaxed text-[var(--ink-soft)]"><p>{activePassport ? "Your existing profile visibility stays the same." : "Your new passport will be public. Only add places you’re happy to share."}</p>
         <p>No perfect dates needed. You can change your places any time.</p></div>
-      <button type="button" onClick={() => void finish()} disabled={saving || (!selected.size && !activePassport)} className="journal-button gap-3 disabled:opacity-60">
+      <button type="button" onClick={() => void finish()} disabled={saving || (!selected.size && !stagedLegs.length && !activePassport)} className="journal-button gap-3 disabled:opacity-60">
         {saving ? saveStage || "Saving…" : activePassport ? "Save countries" : "Passport ready"}<ArrowRight size={17} aria-hidden="true" />
       </button>
     </div>
