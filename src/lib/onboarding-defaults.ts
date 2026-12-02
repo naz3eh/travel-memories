@@ -1,5 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import { COUNTRY_MAP } from "./countries";
+import { emailAliasHandle } from "./passport-handle";
 
 export function localeHomeCountry(locale: string): string {
   try {
@@ -10,12 +11,10 @@ export function localeHomeCountry(locale: string): string {
 }
 
 /** Display metadata only. Authorization always uses the verified session ID. */
-export function googleProfileDefaults(user: Pick<User, "id" | "user_metadata">) {
+export function googleProfileDefaults(user: Pick<User, "id" | "email" | "user_metadata">) {
   const metadata = user.user_metadata;
   const displayName = String(metadata.full_name || metadata.name || "Traveller").trim().slice(0, 80);
-  const base = displayName.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "traveller";
-  const username = `${base.slice(0, 21)}_${user.id.replace(/-/g, "").slice(0, 8)}`;
+  const username = emailAliasHandle(user.email);
   let avatarUrl: string | undefined;
   try {
     const url = new URL(String(metadata.avatar_url || metadata.picture || ""));
