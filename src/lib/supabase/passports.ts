@@ -157,6 +157,19 @@ export async function savePassportChanges(
   else if (next.profile !== previous.profile) {
     const before = profiles.write(previous.profile);
     const patch = Object.fromEntries(Object.entries(profile).filter(([key, value]) => key !== "id" && value !== before[key]));
+    const privacy = Object.fromEntries(Object.entries(patch).filter(([key]) =>
+      ["visibility", "leaderboard_opt_in", "leaderboard_consent_version"].includes(key)));
+    if (Object.keys(privacy).length) {
+      const { data: { session } } = await client.auth.getSession();
+      if (!session) throw new Error("Sign in to change privacy settings.");
+      const response = await fetch("/api/profile/privacy", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(privacy),
+      });
+      if (!response.ok) throw new Error("Privacy settings could not be saved.");
+      for (const key of Object.keys(privacy)) delete patch[key];
+    }
     if (Object.keys(patch).length) check(await client.from("profiles").update(patch).eq("id", userId));
   }
   const previousStamps = previous?.stamps ?? [];
