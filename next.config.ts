@@ -5,6 +5,7 @@ resolveSupabaseConfiguration({
   url: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
   anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
   vercelEnvironment: process.env.VERCEL_ENV ?? "",
+  vercelGitCommitRef: process.env.VERCEL_GIT_COMMIT_REF ?? "",
   nodeEnvironment: process.env.NODE_ENV ?? "",
   previewProjectRef: process.env.PREVIEW_SUPABASE_PROJECT_REF ?? "",
 });
@@ -12,6 +13,9 @@ resolveSupabaseConfiguration({
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "",
+    NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF: process.env.VERCEL_ENV === "preview"
+      ? process.env.VERCEL_GIT_COMMIT_REF ?? ""
+      : "",
     NEXT_PUBLIC_PREVIEW_SUPABASE_PROJECT_REF: process.env.VERCEL_ENV === "production"
       ? ""
       : process.env.PREVIEW_SUPABASE_PROJECT_REF ?? "",

@@ -1,9 +1,11 @@
 export const PRODUCTION_SUPABASE_PROJECT_REF = "lwqqrwnwycnxuulkhqwu";
+export const PREVIEW_SUPABASE_BRANCH = "devin/v4-feedback";
 
 export type SupabaseEnvironment = {
   url?: string;
   anonKey?: string;
   vercelEnvironment?: string;
+  vercelGitCommitRef?: string;
   nodeEnvironment?: string;
   previewProjectRef?: string;
 };
@@ -45,25 +47,34 @@ function isPublicKeyForProject(key: string, projectRef: string): boolean {
   return claims?.ref === projectRef && claims.role === "anon";
 }
 
-function validateIsolatedProject(
+function validatePreviewProject(
   url: string,
   anonKey: string,
   previewProjectRef: string | undefined,
+  vercelEnvironment: string | undefined,
+  vercelGitCommitRef: string | undefined,
 ): void {
   const expectedRef = previewProjectRef?.trim();
   if (!expectedRef || !/^[a-z0-9]+$/.test(expectedRef)) {
-    throw new Error("Isolated Supabase configuration requires PREVIEW_SUPABASE_PROJECT_REF.");
+    throw new Error("Preview Supabase configuration requires PREVIEW_SUPABASE_PROJECT_REF.");
   }
-  if (expectedRef === PRODUCTION_SUPABASE_PROJECT_REF) {
-    throw new Error("The production Supabase project cannot be used for preview or development.");
+  if (vercelEnvironment === "preview") {
+    if (vercelGitCommitRef?.trim() !== PREVIEW_SUPABASE_BRANCH) {
+      throw new Error(`Preview Supabase access is limited to the ${PREVIEW_SUPABASE_BRANCH} branch.`);
+    }
+    if (expectedRef !== PRODUCTION_SUPABASE_PROJECT_REF) {
+      throw new Error("Vercel preview Supabase configuration must use the approved project ref.");
+    }
+  } else if (expectedRef === PRODUCTION_SUPABASE_PROJECT_REF) {
+    throw new Error("The production Supabase project is only allowed on the pinned Vercel preview branch.");
   }
 
   const actualRef = projectRefFromUrl(url);
-  if (!actualRef || actualRef === PRODUCTION_SUPABASE_PROJECT_REF || actualRef !== expectedRef) {
-    throw new Error("NEXT_PUBLIC_SUPABASE_URL must match the isolated Supabase project ref.");
+  if (!actualRef || actualRef !== expectedRef) {
+    throw new Error("NEXT_PUBLIC_SUPABASE_URL must match PREVIEW_SUPABASE_PROJECT_REF.");
   }
   if (!isPublicKeyForProject(anonKey, expectedRef)) {
-    throw new Error("NEXT_PUBLIC_SUPABASE_ANON_KEY must be a public key for the isolated Supabase project.");
+    throw new Error("NEXT_PUBLIC_SUPABASE_ANON_KEY must be a public key for the configured project.");
   }
 }
 
@@ -74,6 +85,14 @@ export function resolveSupabaseConfiguration(
   const anonKey = environment.anonKey?.trim();
   const vercelEnvironment = environment.vercelEnvironment?.trim();
   const isProduction = vercelEnvironment === "production";
+  if (vercelEnvironment === "preview") {
+    if (environment.vercelGitCommitRef?.trim() !== PREVIEW_SUPABASE_BRANCH) {
+      throw new Error(`Preview Supabase access is limited to the ${PREVIEW_SUPABASE_BRANCH} branch.`);
+    }
+    if (environment.previewProjectRef?.trim() !== PRODUCTION_SUPABASE_PROJECT_REF) {
+      throw new Error("Vercel preview requires PREVIEW_SUPABASE_PROJECT_REF to equal the approved project ref.");
+    }
+  }
   const isIsolatedEnvironment = !isProduction && (
     vercelEnvironment === "preview" ||
     vercelEnvironment === "development" ||
@@ -83,19 +102,25 @@ export function resolveSupabaseConfiguration(
 
   if (!url && !anonKey) {
     if (vercelEnvironment === "preview") {
-      throw new Error("Preview deployments require an isolated Supabase URL and anon key.");
+      throw new Error("Preview deployments require a Supabase URL and anon key.");
     }
     return null;
   }
   if (!url || !anonKey) {
     if (vercelEnvironment === "preview" || environment.previewProjectRef?.trim()) {
-      throw new Error("Isolated Supabase URL and anon key must be configured together.");
+      throw new Error("Preview Supabase URL and anon key must be configured together.");
     }
     return null;
   }
 
   if (isIsolatedEnvironment) {
-    validateIsolatedProject(url, anonKey, environment.previewProjectRef);
+    validatePreviewProject(
+      url,
+      anonKey,
+      environment.previewProjectRef,
+      vercelEnvironment,
+      environment.vercelGitCommitRef,
+    );
   }
 
   return { url, anonKey };
@@ -106,6 +131,7 @@ export function getSupabaseConfiguration(): SupabaseConfiguration | null {
     url: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
     anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
     vercelEnvironment: process.env.NEXT_PUBLIC_VERCEL_ENV ?? "",
+    vercelGitCommitRef: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF ?? "",
     nodeEnvironment: process.env.NODE_ENV ?? "",
     previewProjectRef: process.env.NEXT_PUBLIC_PREVIEW_SUPABASE_PROJECT_REF ?? "",
   });
