@@ -3,6 +3,7 @@ import { retireStoredCard } from "@/lib/retire-share-card";
 import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, VisitedCountry } from "@/lib/types";
 
 export const STAMP_BUCKET = "stamps-redacted";
+const MEMORY_BUCKET = "memories-photos";
 const SIGNED_URL_SECONDS = 3600;
 const PAGE_SIZE = 1000;
 
@@ -152,15 +153,82 @@ async function saveRows<T>(
   if (deleted.length) check(await client.from(table).delete().eq("profile_id", userId).in(keyColumn, deleted));
 }
 
+function isOwnedStoragePath(path: unknown, userId: string): path is string {
+  if (typeof path !== "string" || !path.startsWith(`${userId}/`)) return false;
+  return path.split("/").slice(1).every((segment) =>
+    segment.length > 0 && segment !== "." && segment !== ".." && !segment.includes("\\") && !/%2f|%5c|%2e/i.test(segment),
+  );
+}
+
+function removedIds<T>(before: T[], after: T[], key: (item: T) => string) {
+  const afterIds = new Set(after.map(key));
+  return before.filter((item) => !afterIds.has(key(item))).map(key);
+}
+
+async function getDeletedPhotoPaths(
+  client: SupabaseClient,
+  userId: string,
+  table: "stamps" | "memories",
+  column: "redacted_image_url" | "photo_url",
+  ids: string[],
+) {
+  if (!ids.length) return [];
+  const rows = check(await client.from(table).select(column).eq("profile_id", userId).in("id", ids)) as Row[];
+  return rows.flatMap((row) => isOwnedStoragePath(row[column], userId) ? [row[column] as string] : []);
+}
+
+async function removeUnreferencedPhotos(
+  client: SupabaseClient,
+  userId: string,
+  bucketName: string,
+  table: "stamps" | "memories",
+  column: "redacted_image_url" | "photo_url",
+  paths: string[],
+) {
+  let failed = false;
+  for (const path of new Set(paths)) {
+    if (!isOwnedStoragePath(path, userId)) continue;
+    try {
+      const references = check(await client.from(table).select("id")
+        .eq("profile_id", userId).eq(column, path).limit(1)) as Row[];
+      if (references.length) continue;
+      check(await client.storage.from(bucketName).remove([path]));
+    } catch {
+      failed = true;
+    }
+  }
+  return failed;
+}
+
+export interface PassportSaveResult {
+  shareCardDataVersion?: string;
+  mediaCleanupFailed: boolean;
+}
+
 export async function savePassportChanges(
   client: SupabaseClient,
   userId: string,
   previous: TravellerPassportData | undefined,
   next: TravellerPassportData,
-) {
+): Promise<PassportSaveResult> {
   if (next.profile.id !== userId || (previous && previous.profile.id !== userId)) {
     throw new Error("Only the owner can edit this passport.");
   }
+  const previousStamps = previous?.stamps ?? [];
+  const previousMemories = previous?.memories ?? [];
+  let mediaCleanupFailed = false;
+  const [stampPhotoPaths, memoryPhotoPaths] = await Promise.all([
+    getDeletedPhotoPaths(client, userId, "stamps", "redacted_image_url",
+      removedIds(previousStamps, next.stamps, (item) => item.id)).catch(() => {
+      mediaCleanupFailed = true;
+      return [];
+    }),
+    getDeletedPhotoPaths(client, userId, "memories", "photo_url",
+      removedIds(previousMemories, next.memories, (item) => item.id)).catch(() => {
+      mediaCleanupFailed = true;
+      return [];
+    }),
+  ]);
   const published = previous
     ? check(await client.from("profiles").select("share_card_revision").eq("id", userId).maybeSingle())
     : null;
@@ -190,7 +258,6 @@ export async function savePassportChanges(
     }
     if (Object.keys(patch).length) check(await client.from("profiles").update(patch).eq("id", userId));
   }
-  const previousStamps = previous?.stamps ?? [];
   const knownStampIds = new Set(previousStamps.map((stamp) => stamp.id));
   const newReviewedStamps = next.stamps.filter((stamp) => stamp.kind === "real" && !knownStampIds.has(stamp.id));
   const newReviewedIds = new Set(newReviewedStamps.map((stamp) => stamp.id));
@@ -200,16 +267,20 @@ export async function savePassportChanges(
   await saveRows(client, "stamps", userId, previousStamps, next.stamps.filter((stamp) => !newReviewedIds.has(stamp.id)),
     (item) => item.id, (item) => ({ ...stamps.write(item), is_hidden: item.isHidden ?? false, ink_verified: item.inkVerified ?? false }));
   for (const stamp of newReviewedStamps) await insertReviewedStamp(client, userId, stamp);
-  await saveRows(client, "memories", userId, previous?.memories ?? [], next.memories,
+  await saveRows(client, "memories", userId, previousMemories, next.memories,
     (item) => item.id, (item) => ({ ...memories.write(item), is_hidden: item.isHidden ?? false }));
   await saveRows(client, "journey_legs", userId, previous?.legs ?? [], next.legs,
     (item) => item.id, (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
   await saveRows(client, "land_borders", userId, previous?.landBorders ?? [], next.landBorders,
     (item) => item.id, (item) => ({ ...borders.write(item), is_hidden: item.isHidden ?? false }));
+  mediaCleanupFailed = await removeUnreferencedPhotos(client, userId, STAMP_BUCKET,
+    "stamps", "redacted_image_url", stampPhotoPaths) || mediaCleanupFailed;
+  mediaCleanupFailed = await removeUnreferencedPhotos(client, userId, MEMORY_BUCKET,
+    "memories", "photo_url", memoryPhotoPaths) || mediaCleanupFailed;
   // Data is already committed and its old publication pointer invalidated.
   // Origin cleanup must not turn a successful insert into a retry/duplicate.
   await retireStoredCard(client, userId, published?.share_card_revision).catch(error =>
     console.error("Passport saved; previous share-card cleanup failed", error));
   const saved = check(await client.from("profiles").select("share_card_data_version").eq("id", userId).maybeSingle());
-  return saved?.share_card_data_version as string | undefined;
+  return { shareCardDataVersion: saved?.share_card_data_version as string | undefined, mediaCleanupFailed };
 }
