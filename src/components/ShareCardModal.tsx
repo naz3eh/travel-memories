@@ -268,12 +268,12 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
             className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--rule)] px-4 text-xs font-semibold"
           >
             {copyStatus === "copied" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            <span aria-live="polite">{copyStatus === "copied" ? "Link copied" : "Copy profile link"}</span>
+            <span aria-live="polite">{copyStatus === "copied" ? "Link copied" : "Copy link"}</span>
           </button>
         </div>
         {copyStatus === "manual" ? (
           <label className="mt-4 block text-sm">
-            Copy this profile link
+            Copy this link
             <input
               readOnly
               type="url"
@@ -363,7 +363,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
       </div></> : null}
       {copyStatus === "manual" ? (
         <label className="mt-4 block text-sm">
-          Copy this {previewLimited ? "profile" : "card"} link
+          Copy this link
           <input
             readOnly
             type="url"
