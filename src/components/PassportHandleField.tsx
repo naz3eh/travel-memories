@@ -6,8 +6,8 @@ import { createClient } from "@/lib/supabase/client";
 import { cleanHandleAlternatives } from "@/lib/passport-handle";
 import { isAccountPassportHandle } from "@/lib/supabase/local-passport";
 
-export function PassportHandleField({ value, onChange, currentHandle, alias, disabled, onAvailability }: {
-  value: string; onChange: (value: string) => void; currentHandle?: string; alias?: string; disabled?: boolean;
+export function PassportHandleField({ value, onChange, currentHandle, alias, disabled, readOnly, onAvailability }: {
+  value: string; onChange: (value: string) => void; currentHandle?: string; alias?: string; disabled?: boolean; readOnly?: boolean;
   onAvailability: (available: boolean | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -42,6 +42,10 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
   }, [value, currentHandle, onAvailability, attempt]);
 
   return <div className="mt-4 text-sm">
+    {readOnly ? <>
+      <p className="country-editor-chip max-w-full"><span className="min-w-0 truncate">Your passport: @{value}</span></p>
+      <p className="mt-2 text-xs text-[var(--ink-soft)]">Handle changes will be available after this update goes live.</p>
+    </> : <>
     <button type="button" disabled={disabled} className="country-editor-chip max-w-full" aria-expanded={editing} onClick={() => setEditing(open => !open)}>
       <span className="min-w-0 truncate">Your passport: @{value}</span><Pencil className="shrink-0" size={13} aria-hidden="true" />
     </button>
@@ -56,5 +60,6 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
     {status === "error" ? <button type="button" disabled={disabled} className="min-h-11 underline underline-offset-4" onClick={() => setAttempt(value => value + 1)}>Retry handle check</button> : null}
     {alternatives.length ? <div className="mt-2 flex flex-wrap gap-2">{alternatives.map(handle => <button type="button" className="country-editor-chip" disabled={disabled} key={handle} onClick={() => onChange(handle)}>@{handle}</button>)}</div> : null}
     {alias && alias !== value && currentHandle ? <button type="button" className="mt-2 min-h-11 underline underline-offset-4" disabled={disabled} onClick={() => { onChange(alias); setEditing(true); }}>Use @{alias} instead</button> : null}
+    </>}
   </div>;
 }
