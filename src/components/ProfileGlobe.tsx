@@ -19,11 +19,17 @@ function posterPoint(lat: number, lng: number): { x: number; y: number } | null 
   };
 }
 
-function posterArc(leg: JourneyLeg): string {
+type AirportLookup = (code: string) => { lat: number; lng: number } | undefined;
+
+function posterArc(leg: JourneyLeg, airport?: AirportLookup): string {
   const origin = getCountryByCode(leg.originCountryCode ?? "");
   const destination = getCountryByCode(leg.destinationCountryCode ?? "");
-  const fromLat = leg.originLat ?? origin?.lat, fromLng = leg.originLng ?? origin?.lng;
-  const toLat = leg.destinationLat ?? destination?.lat, toLng = leg.destinationLng ?? destination?.lng;
+  const originAirport = airport?.(leg.originCode);
+  const destinationAirport = airport?.(leg.divertedToCode || leg.destinationCode);
+  const fromLat = leg.originLat ?? originAirport?.lat ?? origin?.lat;
+  const fromLng = leg.originLng ?? originAirport?.lng ?? origin?.lng;
+  const toLat = leg.destinationLat ?? destinationAirport?.lat ?? destination?.lat;
+  const toLng = leg.destinationLng ?? destinationAirport?.lng ?? destination?.lng;
   if (fromLat == null || fromLng == null || toLat == null || toLng == null) return "";
   const longitudeDelta = ((toLng - fromLng + 540) % 360) - 180;
   let path = "", previousVisible = false;
@@ -37,12 +43,24 @@ function posterArc(leg: JourneyLeg): string {
 }
 
 function GlobePoster({ visitedCountries = [], legs = [] }: { visitedCountries?: VisitedCountry[]; legs?: JourneyLeg[] }) {
+  const [airport, setAirport] = useState<AirportLookup>();
+  useEffect(() => {
+    if (!legs.some(leg => leg.mode === "flight" &&
+      (leg.originLat == null || leg.destinationLat == null))) return;
+    let active = true;
+    // Keep the large airport catalog out of the first profile payload.
+    void import("@/lib/airports").then(module => {
+      if (active) setAirport(() => module.findAirport);
+    });
+    return () => { active = false; };
+  }, [legs]);
   const points = [...new Set(visitedCountries.filter(country => country.status === "visited" && !country.isHidden)
     .map(country => country.countryCode.toUpperCase()))]
     .map(code => getCountryByCode(code)).filter(info => Boolean(info))
     .map(info => ({ code: info!.code, point: posterPoint(info!.lat, info!.lng) })).filter(item => item.point);
   const routes = [...legs].filter(leg => leg.mode === "flight" && !leg.isHidden)
-    .sort((a, b) => b.departureDate.localeCompare(a.departureDate)).slice(0, 10).map(posterArc).filter(Boolean);
+    .sort((a, b) => b.departureDate.localeCompare(a.departureDate))
+    .map(leg => posterArc(leg, airport)).filter(Boolean).slice(0, 10);
   return <section aria-label="Travel globe" className="travel-globe">
     <link rel="preload" as="image" href="/assets/v4/cache-v1/globe-base-day.webp" fetchPriority="high" />
     <link rel="preload" as="image" href="/assets/v4/cache-v1/globe-base-night.webp" fetchPriority="high" />
