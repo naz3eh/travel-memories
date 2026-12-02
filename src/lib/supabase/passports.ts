@@ -161,10 +161,11 @@ export async function savePassportChanges(
       ["visibility", "leaderboard_opt_in", "leaderboard_consent_version"].includes(key)));
     if (Object.keys(privacy).length) {
       const { data: { session } } = await client.auth.getSession();
-      if (!session) throw new Error("Sign in to change privacy settings.");
+      if (!session || session.user.id !== userId) throw new Error("Sign in to the passport owner's account to change privacy settings.");
       const response = await fetch("/api/profile/privacy", {
         method: "POST",
-        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json",
+          "X-Passport-Owner": userId },
         body: JSON.stringify(privacy),
       });
       if (!response.ok) throw new Error("Privacy settings could not be saved.");

@@ -6,6 +6,7 @@ export async function POST(request: Request) {
   const owner = await authenticatedCacheClient(request);
   if (!owner) return new Response(null, { status: 401 });
   const { client, userId } = owner;
+  if (request.headers.get("x-passport-owner") !== userId) return new Response(null, { status: 403 });
   const patch: unknown = await request.json().catch(() => null);
   const allowed = ["visibility", "leaderboard_opt_in", "leaderboard_consent_version"];
   if (!patch || typeof patch !== "object" || Array.isArray(patch) ||
