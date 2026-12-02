@@ -1,6 +1,7 @@
 import { TRAVELLER_CLASSES } from "@/lib/scoring";
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex } from "@noble/hashes/utils";
+import { getSupabaseConfiguration } from "./supabase/environment";
 import type { Profile, ScoreBreakdown } from "@/lib/types";
 
 export const CARD_DIMENSIONS = {
@@ -59,7 +60,9 @@ export function cardStorageDirectory(card: CardSnapshot): string {
 }
 
 export function storedCardUrl(directory: string, file: string): string {
-  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${SHARE_CARD_BUCKET}/${directory}/${file}`;
+  const configuration = getSupabaseConfiguration();
+  if (!configuration) throw new Error("Supabase is not configured.");
+  return `${configuration.url}/storage/v1/object/public/${SHARE_CARD_BUCKET}/${directory}/${file}`;
 }
 
 // Legacy browser passports may contain capitals; new account handles are lowercase.
