@@ -14,6 +14,23 @@ const AIRLINE_ALIASES: Record<string, string> = {
   "SCANDINAVIAN AIRLINES": "SK", "TAP AIR PORTUGAL": "TP",
 };
 
+const airlineNames = new Map<string, string>();
+for (const [alias, code] of Object.entries(AIRLINE_ALIASES)) {
+  if (!/^[A-Z0-9]{2,3}$/.test(alias) && alias.length > (airlineNames.get(code)?.length ?? 0)) {
+    airlineNames.set(code, alias);
+  }
+}
+
+export const AIRLINE_OPTIONS = [...airlineNames.entries()]
+  .sort((a, b) => a[1].localeCompare(b[1]))
+  .map(([value, name]) => ({
+    value,
+    label: `${name.toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())} (${value})`,
+    keywords: Object.entries(AIRLINE_ALIASES)
+      .filter(([, canonical]) => canonical === value)
+      .map(([alias]) => alias),
+  }));
+
 export function airlineKey(code?: string, name?: string): string {
   const value = code?.trim().toUpperCase() || name?.trim().toUpperCase() || "";
   return AIRLINE_ALIASES[value] ?? value;

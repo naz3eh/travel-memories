@@ -31,6 +31,7 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
   const insert = vi.fn(async (_table: string, _body: unknown) => success as { data: null; error: unknown });
   const upsert = vi.fn(async (_table: string, _body: unknown, _options: unknown) => success);
   const update = vi.fn(async (_table: string, _body: unknown, _key: string, _value: string) => success);
+  const deleteRows = vi.fn(async (_table: string, _key: string, _value: string, _column: string, _values: string[]) => success);
   const filter = vi.fn();
   const range = vi.fn(async (table: string, first: number, last: number) => ({
     data: (rows[table] ?? []).slice(first, Math.min(last + 1, first + serverCap)),
@@ -41,6 +42,9 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
     insert: (body: unknown) => insert(table, body),
     upsert: (body: unknown, options: unknown) => upsert(table, body, options),
     update: (body: unknown) => ({ eq: (key: string, value: string) => update(table, body, key, value) }),
+    delete: () => ({ eq: (key: string, value: string) => ({
+      in: (column: string, values: string[]) => deleteRows(table, key, value, column, values),
+    }) }),
     select: () => ({
       eq: (key: string, value: string) => {
         filter(table, key, value);
@@ -66,7 +70,7 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
   });
   vi.stubGlobal("fetch", request);
   const client = { from, storage: { from: bucket }, auth: { getSession } } as unknown as SupabaseClient;
-  return { client, from, filter, range, insert, update, upsert, bucket, upload, remove, createSignedUrls, request, getSession };
+  return { client, from, filter, range, insert, update, upsert, deleteRows, bucket, upload, remove, createSignedUrls, request, getSession };
 }
 
 describe("Supabase passports", () => {
@@ -177,6 +181,19 @@ describe("Supabase passports", () => {
     const read = mockSupabase({ profiles: [{ id: userId }], journey_legs: rows as unknown[] });
     const loaded = await loadOwnedPassport(read.client, userId);
     expect(loaded?.legs[0]).toMatchObject(leg);
+  });
+
+  it("deletes removed flight legs only from the owning profile", async () => {
+    const leg: JourneyLeg = {
+      id: stampId, mode: "flight", originCode: "SFO", destinationCode: "NRT", distanceKm: 8222,
+      departureDate: "2025-10-02", source: "manual",
+    };
+    const previous = { ...passport(), legs: [leg] };
+    const mock = mockSupabase();
+
+    await savePassportChanges(mock.client, userId, previous, { ...previous, legs: [] });
+
+    expect(mock.deleteRows).toHaveBeenCalledWith("journey_legs", "profile_id", userId, "id", [leg.id]);
   });
 
   it("fetches every owner list page even when the server limit is lower than the requested range", async () => {

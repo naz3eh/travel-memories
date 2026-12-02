@@ -2,16 +2,15 @@
 
 import React, { useId, useMemo, useRef, useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Download, Plane, Plus, ShieldCheck, Upload, X } from "lucide-react";
-import { computeFlightDistanceKm } from "@/lib/airports";
+import { FlightImportPanel } from "@/components/FlightImportPanel";
+import { SearchableCombobox, type ComboboxOption } from "@/components/SearchableCombobox";
+import { Download, Plane, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { AIRLINE_OPTIONS } from "@/lib/airlines";
+import { AIRPORTS, recentAirportCodes } from "@/lib/airports";
 import { getLandedCountries } from "@/lib/flight-countries";
 import { flightDistanceKm, summarizeFlights } from "@/lib/flight-stats";
-import {
-  exportToOpenFlightsCsv,
-  parseFlightCsv,
-  prepareFlightImport,
-  type FlightImportResult,
-} from "@/lib/importers";
+import { exportToOpenFlightsCsv } from "@/lib/importers";
+import { buildManualFlightLegs } from "@/lib/manual-flight";
 import type { JourneyLeg, Profile, VisitedCountry } from "@/lib/types";
 
 interface FlightsTabProps {
@@ -20,17 +19,18 @@ interface FlightsTabProps {
   visitedCountries: VisitedCountry[];
   canEdit?: boolean;
   onAddLegs?: (legs: JourneyLeg[], updates?: ReadonlyMap<JourneyLeg, JourneyLeg>) => boolean | Promise<boolean>;
+  onDeleteLeg?: (legId: string) => boolean | Promise<boolean>;
   onAddVisitedCountries?: (countries: { code: string; year: number }[]) => boolean | Promise<boolean>;
 }
-
-const SAMPLE_FLIGHTY_CSV = `Date,Airline,Flight,From,To,Canceled,Diverted To,PNR,Aircraft Type Name,Seat,Seat Type,Cabin Class,Flight Flighty ID
-2025-10-14,JL,44,LHR,HND,false,,AB12CD,Airbus A350-1000,12A,Window,Business,demo-fl-1001
-2025-10-21,NH,829,NRT,BOM,false,,XY99ZZ,Boeing 787-9,7K,Window,Business,demo-fl-1002
-2025-11-02,SQ,423,BOM,SIN,false,,PR44QT,Airbus A350-900,14A,Window,Economy,demo-fl-1003`;
 
 function formatFlightDistance(leg: JourneyLeg) {
   const km = flightDistanceKm(leg);
   return km ? `${km.toLocaleString("en-US")} km` : "—";
+}
+
+function labelForFlight(leg: JourneyLeg) {
+  const route = `${leg.originCode} to ${leg.divertedToCode || leg.destinationCode}`;
+  return leg.serviceNumber ? `${leg.serviceNumber} (${route})` : route;
 }
 
 export function FlightsTab({
@@ -39,31 +39,57 @@ export function FlightsTab({
   visitedCountries,
   canEdit = false,
   onAddLegs,
+  onDeleteLeg,
   onAddVisitedCountries,
 }: FlightsTabProps) {
   const [importModal, setImportModal] = useState(false);
   const [manualModal, setManualModal] = useState(false);
-  const [preview, setPreview] = useState<FlightImportResult | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
   const [importBanner, setImportBanner] = useState<string | null>(null);
   const [countryReview, setCountryReview] = useState({ open: false, version: 0 });
   const [countryBanner, setCountryBanner] = useState<string | null>(null);
+  const [flightActionMessage, setFlightActionMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [deletingFlightId, setDeletingFlightId] = useState<string | null>(null);
   const [showAllFlights, setShowAllFlights] = useState(false);
   const [saving, setSaving] = useState(false);
-  const importRequest = useRef(0);
 
-  // Manual flight form state
-  const [origin, setOrigin] = useState("BOM");
-  const [dest, setDest] = useState("NRT");
-  const [carrier, setCarrier] = useState("NH");
-  const [flightNum, setFlightNum] = useState("NH829");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [equipment, setEquipment] = useState("Boeing 787-9");
+  const [origin, setOrigin] = useState("");
+  const [dest, setDest] = useState("");
+  const [carrier, setCarrier] = useState("");
+  const [flightNum, setFlightNum] = useState("");
+  const [date, setDate] = useState("");
+  const [equipment, setEquipment] = useState("");
+  const [returnFlight, setReturnFlight] = useState(false);
+  const [returnDate, setReturnDate] = useState("");
+  const [returnFlightNum, setReturnFlightNum] = useState("");
+  const [manualMessage, setManualMessage] = useState<string | null>(null);
+  const keepOpen = useRef(false);
+  const manualFormId = useId();
 
   const visibleLegs = useMemo(
     () => legs.filter((l) => !l.isHidden && l.mode === "flight"),
     [legs],
   );
+
+  const airportOptions = useMemo<ComboboxOption[]>(
+    () => {
+      const recentRanks = new Map<string, number>();
+      recentAirportCodes(visibleLegs).forEach((iata, index) => recentRanks.set(iata, index));
+      return AIRPORTS
+        .filter((airport) => /^[A-Z]{3}$/.test(airport.iata))
+        .map((airport) => ({
+          value: airport.iata,
+          label: `${airport.iata} — ${airport.name || airport.city || airport.iata}`,
+          description: `${airport.city} · ${airport.countryCode} · ICAO ${airport.icao}`,
+          countryCode: airport.countryCode,
+          keywords: [airport.name, airport.icao, airport.city, airport.countryCode]
+            .filter((keyword): keyword is string => Boolean(keyword)),
+        }))
+        .sort((a, b) => (recentRanks.get(a.value) ?? Number.MAX_SAFE_INTEGER) -
+          (recentRanks.get(b.value) ?? Number.MAX_SAFE_INTEGER) || a.label.localeCompare(b.label));
+    },
+    [visibleLegs],
+  );
+  const airlineOptions = AIRLINE_OPTIONS as ComboboxOption[];
 
   const stats = useMemo(() => summarizeFlights(visibleLegs), [visibleLegs]);
   const landedCountries = useMemo(
@@ -71,59 +97,12 @@ export function FlightsTab({
     [canEdit, legs, profile.homeCountryCode, visitedCountries],
   );
   const showCountryReview = Boolean(onAddVisitedCountries && countryReview.open && landedCountries.length);
-  const { unique, duplicateCount, updates, rows: previewRows } = useMemo(
-    () => prepareFlightImport(preview, legs),
-    [legs, preview],
-  );
-  const updateCount = updates?.size ?? 0;
 
   const openCountryReview = () => {
     setCountryBanner(null);
     setCountryReview((current) => ({ open: true, version: current.version + 1 }));
   };
   const closeCountryReview = () => setCountryReview((current) => ({ ...current, open: false }));
-
-  const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
-    const request = ++importRequest.current;
-    setPreview(null);
-    setImportError(null);
-    try {
-      const csv = await file.text();
-      if (request === importRequest.current) setPreview(parseFlightCsv(csv));
-    } catch {
-      if (request === importRequest.current) setImportError("Could not read this file. Try selecting it again.");
-    }
-  };
-
-  const handleLoadSampleCsv = () => {
-    importRequest.current += 1;
-    setImportError(null);
-    setPreview(parseFlightCsv(SAMPLE_FLIGHTY_CSV, "flighty"));
-  };
-
-  const handleConfirmImport = async () => {
-    if (saving || !preview || !onAddLegs || (!unique.length && !updateCount)) return;
-    setSaving(true);
-    const saved = await onAddLegs(unique, updates);
-    setSaving(false);
-    if (!saved) {
-      setImportError("Could not save these flights. Please try again.");
-      return;
-    }
-    setImportBanner(
-      `Imported ${unique.length} flight(s) from ${preview.format.toUpperCase()}` +
-        (updateCount > 0 ? ` · updated ${updateCount} saved flight(s)` : "") +
-        (duplicateCount > updateCount ? ` · ${duplicateCount - updateCount} duplicate(s) skipped` : "") +
-        (preview.pnrStrippedCount > 0 ? ` · ${preview.pnrStrippedCount} PNR code(s) stripped` : ""),
-    );
-    setImportError(null);
-    setPreview(null);
-    setImportModal(false);
-    openCountryReview();
-  };
 
   const handleExportOpenFlights = () => {
     if (!canEdit) return;
@@ -137,55 +116,94 @@ export function FlightsTab({
     URL.revokeObjectURL(url);
   };
 
+  const resetManualForm = () => {
+    setOrigin("");
+    setDest("");
+    setCarrier("");
+    setFlightNum("");
+    setDate("");
+    setEquipment("");
+    setReturnFlight(false);
+    setReturnDate("");
+    setReturnFlightNum("");
+    setManualMessage(null);
+  };
+
+  const openManualModal = () => {
+    keepOpen.current = false;
+    resetManualForm();
+    setManualModal(true);
+  };
+
+  const closeManualModal = () => {
+    keepOpen.current = false;
+    resetManualForm();
+    setManualModal(false);
+  };
+
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onAddLegs || saving) return;
-    const orig = origin.trim().toUpperCase();
-    const dst = dest.trim().toUpperCase();
-    const leg: JourneyLeg = {
-      id: `manual-${Date.now()}`,
-      mode: "flight",
-      originCode: orig,
-      destinationCode: dst,
-      carrierCode: carrier.trim().toUpperCase() || undefined,
-      serviceNumber: flightNum.trim().toUpperCase() || undefined,
-      equipment: equipment.trim() || undefined,
-      distanceKm: computeFlightDistanceKm(orig, dst),
+    if (returnFlight && returnDate && date && returnDate < date) {
+      setManualMessage("Return date cannot be earlier than the outbound flight.");
+      return;
+    }
+    const entries = buildManualFlightLegs({
+      originCode: origin,
+      destinationCode: dest,
       departureDate: date,
-      source: "manual",
-    };
+      flightNumber: flightNum,
+      carrierCode: carrier,
+      equipment,
+      returnFlight: returnFlight ? { departureDate: returnDate, flightNumber: returnFlightNum } : undefined,
+    });
+    if (!entries) {
+      setManualMessage("Choose valid airports and flight dates.");
+      return;
+    }
     setSaving(true);
-    const saved = await onAddLegs([leg]);
+    let saved = false;
+    try {
+      saved = await onAddLegs(entries);
+    } catch {
+      saved = false;
+    }
     setSaving(false);
-    if (saved) setManualModal(false);
+    if (!saved) {
+      setManualMessage("Could not save this flight. Please try again.");
+      return;
+    }
+    const addAnother = keepOpen.current;
+    keepOpen.current = false;
+    resetManualForm();
+    if (addAnother) {
+      setManualMessage("Flight saved. You can enter another flight.");
+    } else {
+      setManualModal(false);
+    }
+  };
+
+  const handleDeleteFlight = async (leg: JourneyLeg) => {
+    if (!canEdit || !onDeleteLeg || deletingFlightId) return;
+    const label = labelForFlight(leg);
+    if (!window.confirm(`Delete ${label} from your flight log? This cannot be undone.`)) return;
+
+    setDeletingFlightId(leg.id);
+    setFlightActionMessage(null);
+    let deleted = false;
+    try {
+      deleted = await onDeleteLeg(leg.id);
+    } catch {
+      deleted = false;
+    }
+    setDeletingFlightId(null);
+    setFlightActionMessage(deleted
+      ? { kind: "success", text: `Deleted ${label} from your flight log.` }
+      : { kind: "error", text: "Could not delete this flight. Please try again." });
   };
 
   return (
     <div className="space-y-6">
-      {/* Flight Stats Grid */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Flights" value={stats.totalFlights} />
-        <StatCard label="Distance" value={`${stats.totalKm.toLocaleString("en-US")} km`} />
-        <StatCard label="Earth laps" value={`${stats.earthLaps}×`} />
-        <StatCard
-          label="Flight hours"
-          value={stats.flightsWithDuration ? `${(stats.totalMinutes / 60).toFixed(1)} h` : "—"}
-          sub={stats.flightsWithDuration < stats.totalFlights ? `Timed: ${stats.flightsWithDuration} of ${stats.totalFlights}` : undefined}
-        />
-        <StatCard label="Airports" value={stats.airportsCount} />
-        <StatCard label="Flight countries" value={stats.countriesCount} />
-        <StatCard label="Airlines" value={stats.airlinesCount} />
-        <StatCard
-          label="Longest"
-          value={
-            stats.longest
-              ? `${stats.longest.originCode}→${stats.longest.divertedToCode || stats.longest.destinationCode}`
-              : "—"
-          }
-          sub={stats.longest ? formatFlightDistance(stats.longest) : undefined}
-        />
-      </div>
-
       {/* Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
@@ -200,7 +218,7 @@ export function FlightsTab({
               </button>
               <button
                 type="button"
-                onClick={() => setManualModal(true)}
+                onClick={openManualModal}
                 className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
               >
                 <Plus className="h-3.5 w-3.5" /> Log flight
@@ -227,6 +245,31 @@ export function FlightsTab({
           </button>
         ) : null}
       </div>
+
+      {stats.totalFlights > 0 ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCard label="Flights" value={stats.totalFlights} />
+          {stats.totalKm > 0 ? <StatCard label="Distance" value={`${stats.totalKm.toLocaleString("en-US")} km`} /> : null}
+          {stats.earthLaps > 0 ? <StatCard label="Earth laps" value={`${stats.earthLaps}×`} /> : null}
+          {stats.flightsWithDuration > 0 ? (
+            <StatCard
+              label="Flight hours"
+              value={`${(stats.totalMinutes / 60).toFixed(1)} h`}
+              sub={stats.flightsWithDuration < stats.totalFlights ? `Timed: ${stats.flightsWithDuration} of ${stats.totalFlights}` : undefined}
+            />
+          ) : null}
+          {stats.airportsCount > 0 ? <StatCard label="Airports" value={stats.airportsCount} /> : null}
+          {stats.countriesCount > 0 ? <StatCard label="Flight countries" value={stats.countriesCount} /> : null}
+          {stats.airlinesCount > 0 ? <StatCard label="Airlines" value={stats.airlinesCount} /> : null}
+          {stats.longest && flightDistanceKm(stats.longest) > 0 ? (
+            <StatCard
+              label="Longest"
+              value={`${stats.longest.originCode}→${stats.longest.divertedToCode || stats.longest.destinationCode}`}
+              sub={formatFlightDistance(stats.longest)}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       {importBanner ? (
         <div className="flex items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--sky)]/40 px-4 py-3 text-sm text-[var(--ink)]">
@@ -257,166 +300,110 @@ export function FlightsTab({
           {countryBanner}
         </p>
       ) : null}
+      {flightActionMessage ? (
+        <p
+          role={flightActionMessage.kind === "error" ? "alert" : "status"}
+          className="rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] px-4 py-3 text-sm text-[var(--ink)]"
+        >
+          {flightActionMessage.text}
+        </p>
+      ) : null}
 
-      {/* Flight Log Table */}
-      <div className="overflow-x-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)]">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-[var(--line)] bg-[var(--paper-warm)]">
-            <tr className="font-mono-code text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-              <th className="px-4 py-3">Date</th>
-              <th className="px-4 py-3">Route</th>
-              <th className="px-4 py-3">Flight</th>
-              <th className="px-4 py-3">Aircraft</th>
-              <th className="px-4 py-3 text-right">Distance</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--line)]">
-            {(showAllFlights ? visibleLegs : visibleLegs.slice(0, 30)).map((leg) => (
-              <tr key={leg.id} className="hover:bg-[var(--paper-warm)]/60">
-                <td className="font-mono-code whitespace-nowrap px-4 py-3 text-xs text-[var(--ink-soft)]">
-                  {profile.hideExactDates ? leg.departureDate.slice(0, 4) : leg.departureDate}
-                </td>
-                <td className="font-mono-code whitespace-nowrap px-4 py-3 font-medium text-[var(--ink)]">
-                  {leg.originCode} <span className="text-[var(--coral)]">→</span>{" "}
-                  {leg.divertedToCode || leg.destinationCode}
-                </td>
-                <td className="px-4 py-3 text-[var(--ink)]">
-                  <span className="font-mono-code text-xs">{leg.serviceNumber || leg.carrierCode || "—"}</span>
-                  {leg.carrierName ? (
-                    <span className="ml-2 text-xs text-[var(--ink-soft)]">{leg.carrierName}</span>
-                  ) : null}
-                </td>
-                <td className="px-4 py-3 text-xs text-[var(--ink-soft)]">{leg.equipment || "—"}</td>
-                <td className="font-mono-code whitespace-nowrap px-4 py-3 text-right text-xs text-[var(--ink)]">
-                  {formatFlightDistance(leg)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {visibleLegs.length > 30 ? (
-          <div className="border-t border-[var(--line)] bg-[var(--paper-warm)]/60 px-4 py-3 text-center">
+      {visibleLegs.length === 0 ? (
+        <div className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] px-5 py-8 text-center">
+          <p className="font-display text-xl text-[var(--ink)]">No flights logged yet.</p>
+          <p className="mt-2 text-sm text-[var(--ink-soft)]">Import a flight CSV or add your first flight to start your log.</p>
+          {canEdit && onAddLegs ? (
             <button
               type="button"
-              onClick={() => setShowAllFlights((v) => !v)}
-              className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--coral)] hover:underline"
+              onClick={openManualModal}
+              className="mt-4 rounded-full bg-[var(--coral)] px-5 py-2.5 text-sm font-semibold text-[#FCF8F2]"
             >
-              {showAllFlights
-                ? "Show fewer flights"
-                : `Show all ${visibleLegs.length} flights`}
+              Log your first flight
             </button>
-          </div>
-        ) : null}
-      </div>
-
-      {/* CSV Import Modal */}
-      {importModal ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#202D48]/65 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Import flights CSV"
-        >
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-2xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
-                  FLIGHTY · OPENFLIGHTS · MYFLIGHTRADAR24
-                </p>
-                <h3 className="font-display text-2xl text-[var(--ink)]">Import your flight log</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  importRequest.current += 1;
-                  setImportModal(false);
-                  setPreview(null);
-                  setImportError(null);
-                }}
-                className="rounded-full border border-[var(--line)] p-2 text-[var(--ink)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <p className="mt-2 text-sm text-[var(--ink-soft)]">
-              Upload a CSV export from Flighty, OpenFlights, or myFlightradar24. We match columns by
-              header name, skip canceled flights, and strip PNR booking codes automatically.
-            </p>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              <label className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2]">
-                Select CSV file
-                <input type="file" accept=".csv,text/csv" onChange={handleCsvFile} className="hidden" />
-              </label>
-              <button
-                type="button"
-                onClick={handleLoadSampleCsv}
-                className="font-mono-code rounded-full border border-[var(--line)] bg-[var(--paper-warm)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
-              >
-                Try sample Flighty CSV
-              </button>
-            </div>
-
-            {importError || preview?.error ? (
-              <p role="alert" className="mt-4 text-sm text-[var(--coral-deep)]">
-                {importError || preview?.error}
-              </p>
-            ) : null}
-
-            {preview && !preview.error ? (
-              <div className="mt-5 space-y-4">
-                <div className="flex flex-wrap gap-3 rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-3.5 text-xs">
-                  <span className="font-mono-code uppercase text-[var(--ink)]">
-                    Format: <strong>{preview.format}</strong>
-                  </span>
-                  <span>Ready: <strong>{unique.length}</strong></span>
-                  <span>Skipped: <strong>{preview.skippedCount}</strong></span>
-                  {duplicateCount > 0 ? <span>Duplicates: <strong>{duplicateCount}</strong></span> : null}
-                  {updateCount > 0 ? <span>Flight updates: <strong>{updateCount}</strong></span> : null}
-                  <span>Warnings: <strong>{preview.warningCount}</strong></span>
-                  <span className="text-[var(--coral)]">
-                    PNRs stripped: <strong>{preview.pnrStrippedCount}</strong>
-                  </span>
-                </div>
-
-                <div className="max-h-56 overflow-y-auto rounded-2xl border border-[var(--line)]">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[var(--paper-warm)] font-mono-code uppercase text-[var(--ink-soft)]">
-                      <tr>
-                        <th className="px-3 py-2">Date</th>
-                        <th className="px-3 py-2">Route</th>
-                        <th className="px-3 py-2">Flight</th>
-                        <th className="px-3 py-2">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--line)]">
-                      {previewRows.map((r) => (
-                        <tr key={r.rowIndex}>
-                          <td className="font-mono-code px-3 py-2">{r.flight?.departureDate || "—"}</td>
-                          <td className="font-mono-code px-3 py-2">
-                            {r.flight?.originCode && r.flight.destinationCode ? `${r.flight.originCode} → ${r.flight.destinationCode}` : "—"}
-                          </td>
-                          <td className="font-mono-code px-3 py-2">{r.flight?.serviceNumber || "—"}</td>
-                          <td className="px-3 py-2">{r.status}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={saving || (!unique.length && !updateCount)}
-                  onClick={handleConfirmImport}
-                  className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
-                >
-                  {unique.length || !updateCount ? `Import ${unique.length} flight(s)` : `Update ${updateCount} saved flight(s)`}
-                </button>
-              </div>
-            ) : null}
-          </div>
+          ) : null}
         </div>
+      ) : (
+        <div className="overflow-x-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)]">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[var(--line)] bg-[var(--paper-warm)]">
+              <tr className="font-mono-code text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Route</th>
+                <th className="px-4 py-3">Flight</th>
+                <th className="px-4 py-3">Aircraft</th>
+                <th className="px-4 py-3 text-right">Distance</th>
+                {canEdit && onDeleteLeg ? <th className="px-4 py-3 text-right">Actions</th> : null}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--line)]">
+              {(showAllFlights ? visibleLegs : visibleLegs.slice(0, 30)).map((leg) => (
+                <tr key={leg.id} className="hover:bg-[var(--paper-warm)]/60">
+                  <td className="font-mono-code whitespace-nowrap px-4 py-3 text-xs text-[var(--ink-soft)]">
+                    {profile.hideExactDates ? leg.departureDate.slice(0, 4) : leg.departureDate}
+                  </td>
+                  <td className="font-mono-code whitespace-nowrap px-4 py-3 font-medium text-[var(--ink)]">
+                    {leg.originCode} <span className="text-[var(--coral)]">→</span>{" "}
+                    {leg.divertedToCode || leg.destinationCode}
+                  </td>
+                  <td className="px-4 py-3 text-[var(--ink)]">
+                    <span className="font-mono-code text-xs">{leg.serviceNumber || leg.carrierCode || "—"}</span>
+                    {leg.carrierName ? (
+                      <span className="ml-2 text-xs text-[var(--ink-soft)]">{leg.carrierName}</span>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-[var(--ink-soft)]">{leg.equipment || "—"}</td>
+                  <td className="font-mono-code whitespace-nowrap px-4 py-3 text-right text-xs text-[var(--ink)]">
+                    {formatFlightDistance(leg)}
+                  </td>
+                  {canEdit && onDeleteLeg ? (
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        disabled={deletingFlightId !== null}
+                        onClick={() => { void handleDeleteFlight(leg); }}
+                        aria-label={`Delete flight ${labelForFlight(leg)}`}
+                        className="rounded-full border border-[var(--line)] p-2 text-[var(--ink-soft)] hover:border-[var(--coral)] hover:text-[var(--coral)] disabled:opacity-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {visibleLegs.length > 30 ? (
+            <div className="border-t border-[var(--line)] bg-[var(--paper-warm)]/60 px-4 py-3 text-center">
+              <button
+                type="button"
+                onClick={() => setShowAllFlights((v) => !v)}
+                className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--coral)] hover:underline"
+              >
+                {showAllFlights
+                  ? "Show fewer flights"
+                  : `Show all ${visibleLegs.length} flights`}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {importModal && onAddLegs ? (
+        <FlightImportPanel
+          existingLegs={legs}
+          onConfirm={(newLegs, updates) => onAddLegs(newLegs, updates)}
+          onClose={() => setImportModal(false)}
+          onImported={({ format, importedCount, duplicateCount, updateCount, pnrStrippedCount }) => {
+            setImportBanner(
+              `Imported ${importedCount} flight(s) from ${format.toUpperCase()}` +
+                (updateCount > 0 ? ` · updated ${updateCount} saved flight(s)` : "") +
+                (duplicateCount > updateCount ? ` · ${duplicateCount - updateCount} duplicate(s) skipped` : "") +
+                (pnrStrippedCount > 0 ? ` · ${pnrStrippedCount} PNR code(s) stripped` : ""),
+            );
+            openCountryReview();
+          }}
+        />
       ) : null}
 
       {/* Manual Flight Modal */}
@@ -429,7 +416,7 @@ export function FlightsTab({
         >
           <form
             onSubmit={handleManualSubmit}
-            className="w-full max-w-md space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-2xl"
+            className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display flex items-center gap-2 text-2xl text-[var(--ink)]">
@@ -437,100 +424,158 @@ export function FlightsTab({
               </h3>
               <button
                 type="button"
-                onClick={() => setManualModal(false)}
+                onClick={closeManualModal}
+                aria-label="Close flight entry"
                 className="rounded-full border border-[var(--line)] p-2 text-[var(--ink)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
-                  From (IATA)
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={4}
-                  value={origin}
-                  onChange={(e) => setOrigin(e.target.value)}
-                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm uppercase"
-                />
-              </div>
-              <div>
-                <label className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
-                  To (IATA)
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={4}
-                  value={dest}
-                  onChange={(e) => setDest(e.target.value)}
-                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm uppercase"
-                />
-              </div>
-            </div>
+            <p className="text-sm text-[var(--ink-soft)]">
+              Add the flight number and date first, then choose the airports manually. No flight lookup provider is configured.
+            </p>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
-                  Flight #
-                </label>
+                <label htmlFor={`${manualFormId}-flight-number`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">Flight number</label>
                 <input
+                  id={`${manualFormId}-flight-number`}
                   type="text"
                   value={flightNum}
-                  onChange={(e) => setFlightNum(e.target.value)}
+                  onChange={(event) => setFlightNum(event.target.value)}
+                  autoComplete="off"
+                  placeholder="e.g. NH829"
                   className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm uppercase"
                 />
               </div>
               <div>
-                <label className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
-                  Date
-                </label>
+                <label htmlFor={`${manualFormId}-flight-date`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">Flight date</label>
                 <input
+                  id={`${manualFormId}-flight-date`}
                   type="date"
                   required
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(event) => { setDate(event.target.value); setManualMessage(null); }}
                   className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
+              <SearchableCombobox
+                label="From airport"
+                id={`${manualFormId}-origin`}
+                options={airportOptions}
+                value={origin}
+                onChange={setOrigin}
+                placeholder="Search airport"
+                required
+              />
+              <SearchableCombobox
+                label="To airport"
+                id={`${manualFormId}-destination`}
+                options={airportOptions}
+                value={dest}
+                onChange={setDest}
+                placeholder="Search airport"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <SearchableCombobox
+                label="Airline (optional)"
+                id={`${manualFormId}-airline`}
+                options={airlineOptions}
+                value={carrier}
+                onChange={setCarrier}
+                placeholder="Choose airline"
+                emptyMessage="No matching airline."
+              />
               <div>
-                <label className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
-                  Airline code
+                <label htmlFor={`${manualFormId}-aircraft`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
+                  Aircraft (optional)
                 </label>
                 <input
-                  type="text"
-                  value={carrier}
-                  onChange={(e) => setCarrier(e.target.value)}
-                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm uppercase"
-                />
-              </div>
-              <div>
-                <label className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
-                  Aircraft
-                </label>
-                <input
+                  id={`${manualFormId}-aircraft`}
                   type="text"
                   value={equipment}
-                  onChange={(e) => setEquipment(e.target.value)}
+                  onChange={(event) => setEquipment(event.target.value)}
+                  placeholder="Aircraft type"
                   className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm"
                 />
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2]"
-            >
-              Add to flight log
-            </button>
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-3">
+              <label htmlFor={`${manualFormId}-return-flight`} className="flex items-center gap-2 text-sm text-[var(--ink)]">
+                <input
+                  id={`${manualFormId}-return-flight`}
+                  type="checkbox"
+                  checked={returnFlight}
+                  onChange={(event) => { setReturnFlight(event.target.checked); setManualMessage(null); }}
+                  className="size-4 accent-[var(--coral)]"
+                />
+                Add a return flight
+              </label>
+              {returnFlight ? (
+                <div className="mt-3 space-y-3">
+                  <p className="text-xs text-[var(--ink-soft)]">
+                    Return route: {dest || "—"} → {origin || "—"}
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor={`${manualFormId}-return-date`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
+                        Return date
+                      </label>
+                      <input
+                        id={`${manualFormId}-return-date`}
+                        type="date"
+                        required
+                        min={date}
+                        value={returnDate}
+                        onChange={(event) => { setReturnDate(event.target.value); setManualMessage(null); }}
+                        className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`${manualFormId}-return-flight-number`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
+                        Return flight number (optional)
+                      </label>
+                      <input
+                        id={`${manualFormId}-return-flight-number`}
+                        type="text"
+                        value={returnFlightNum}
+                        onChange={(event) => setReturnFlightNum(event.target.value)}
+                        autoComplete="off"
+                        className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm uppercase"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {manualMessage ? <p role="status" className="text-sm text-[var(--ink-soft)]">{manualMessage}</p> : null}
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="submit"
+                disabled={saving}
+                onClick={() => { keepOpen.current = false; }}
+                className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] disabled:opacity-50"
+              >
+                Save flight
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                onClick={() => { keepOpen.current = true; }}
+                className="w-full rounded-full border border-[var(--line)] bg-[var(--paper-warm)] py-3 text-sm font-semibold text-[var(--ink)] disabled:opacity-50"
+              >
+                Save &amp; add another
+              </button>
+            </div>
           </form>
         </div>
       ) : null}
