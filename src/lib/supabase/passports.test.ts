@@ -86,7 +86,10 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
   const createSignedUrls = vi.fn(async (paths: string[]) => ({
     data: paths.map((path) => ({ path, signedUrl: `https://example.test/signed/${path}` })), error: null,
   }));
-  const bucket = vi.fn(() => ({ upload, remove, createSignedUrls }));
+  const list = vi.fn(async (_path: string) => ({
+    data: [] as { name: string; id?: string | null }[], error: null as unknown,
+  }));
+  const bucket = vi.fn((_name: string) => ({ upload, remove, createSignedUrls, list }));
   const getSession = vi.fn(async () => ({ data: { session: { user: { id: userId }, access_token: "test-token" } } }));
   const rpc = vi.fn(async (_name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: unknown }> => {
     const deletes = (args.p_deletes ?? {}) as Record<string, string[]>;
@@ -121,7 +124,7 @@ function mockSupabase(rows: Record<string, unknown[]> = {}, serverCap = 1000) {
   });
   vi.stubGlobal("fetch", request);
   const client = { from, rpc, storage: { from: bucket }, auth: { getSession } } as unknown as SupabaseClient;
-  return { client, from, filter, range, insert, update, upsert, deleteRows, bucket, upload, remove, createSignedUrls, request, getSession, rpc };
+  return { client, from, filter, range, insert, update, upsert, deleteRows, bucket, upload, remove, createSignedUrls, list, request, getSession, rpc };
 }
 
 describe("Supabase passports", () => {
@@ -156,6 +159,56 @@ describe("Supabase passports", () => {
       p_profile: { hide_exact_dates: true },
     }));
     await expect(savePassportChanges(mock.client, stampId, before, next)).rejects.toThrow("Only the owner");
+  });
+
+  it("purges every stored-card revision for restrictive profile and content changes", async () => {
+    const mock = mockSupabase();
+    const before = { ...passport(), profile: { ...passport().profile, visibility: "public" as const }, stamps: [stamp] };
+    const changes = [
+      { ...before, profile: { ...before.profile, visibility: "unlisted" as const } },
+      { ...before, profile: { ...before.profile, leaderboardOptIn: false } },
+      { ...before, profile: { ...before.profile, hideExactDates: true } },
+      { ...before, stamps: [{ ...stamp, isHidden: true }] },
+      { ...before, stamps: [] },
+    ];
+
+    for (const next of changes) {
+      const result = await savePassportChanges(mock.client, userId, before, next);
+      expect(result.privacyPurge).toEqual(expect.any(Function));
+      await result.privacyPurge?.();
+      await result.mediaCleanup;
+    }
+
+    expect(mock.bucket).toHaveBeenCalledWith("share-cards");
+    expect(mock.list).toHaveBeenCalledWith(userId, expect.objectContaining({ limit: 1000, offset: 0 }));
+  });
+
+  it("keeps ordinary profile edits on the asynchronous prior-revision cleanup path", async () => {
+    const mock = mockSupabase();
+    const before = { ...passport(), profile: { ...passport().profile, visibility: "public" as const } };
+    const result = await savePassportChanges(mock.client, userId, before, {
+      ...before, profile: { ...before.profile, bio: "Updated" },
+    });
+
+    expect(result.privacyPurge).toBeUndefined();
+    expect(mock.bucket).not.toHaveBeenCalledWith("share-cards");
+  });
+
+  it("does not remove a committed stamp image when its later privacy purge fails", async () => {
+    const mock = mockSupabase();
+    const before = { ...passport(), profile: { ...passport().profile, visibility: "public" as const } };
+    const next = {
+      ...before,
+      profile: { ...before.profile, visibility: "private" as const },
+      visitedCountries: [{ countryCode: "JP", status: "visited" as const, visitYear: 2025 }],
+      stamps: [stamp],
+    };
+    const result = await savePassportChanges(mock.client, userId, before, next);
+    mock.list.mockImplementationOnce(async () => ({ data: [], error: new Error("Purge failed") }));
+
+    await expect(result.privacyPurge?.()).rejects.toThrow("Purge failed");
+    expect(mock.rpc).toHaveBeenCalledOnce();
+    expect(mock.remove).not.toHaveBeenCalledWith([objectPath]);
   });
 
   it("does not overwrite provenance or privacy during an unrelated profile edit", async () => {
@@ -274,6 +327,7 @@ describe("Supabase passports", () => {
     const result = await savePassportChanges(mock.client, userId, previous, { ...previous, stamps: [] });
 
     expect(await result.mediaCleanup).toBe(true);
+    expect(await result.retryMediaCleanup()).toBe(false);
   });
 
   it("hydrates the owner with fresh signed URLs and never signs other folders or full URLs", async () => {
