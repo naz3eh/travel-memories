@@ -5,6 +5,7 @@ import { CountryFlag } from "@/components/CountryFlag";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Calendar, MapPin } from "lucide-react";
+import { findMemoryByRoute } from "@/lib/memory-identity";
 import { usePassports } from "@/lib/passport-store";
 import { getCountryByCode } from "@/lib/countries";
 
@@ -16,9 +17,11 @@ export default function MemoryDetailClient() {
   const passport = getPassport(username);
   const isOwner = Boolean(passport && activeUsername === passport.profile.username);
   const isPrivateBlocked = Boolean(passport && passport.profile.visibility === "private" && !isOwner);
-  const memory = isPrivateBlocked
-    ? undefined
-    : passport?.memories.find((m) => m.serialNumber === serialNum && (isOwner || !m.isHidden));
+  const visibleMemories = passport?.memories.filter((item) => isOwner || !item.isHidden) ?? [];
+  const memory = isPrivateBlocked ? undefined : findMemoryByRoute(visibleMemories, params.serial);
+  const memoryNotFoundMessage = /^\d+$/.test(params.serial)
+    ? `Memory #${String(serialNum || 0).padStart(4, "0")} isn't in this passport`
+    : "This memory isn't in this passport";
 
   if (!passport || isPrivateBlocked || !memory) {
     return (
@@ -29,7 +32,7 @@ export default function MemoryDetailClient() {
         <h1 className="font-display mt-2 text-3xl text-[var(--ink)]">
           {isPrivateBlocked
             ? `@${passport?.profile.username}'s passport is private`
-            : `Memory #${String(serialNum || 0).padStart(4, "0")} isn't in this passport`}
+            : memoryNotFoundMessage}
         </h1>
         <Link prefetch={false} href={`/@${username}`}
           className="font-mono-code mt-6 inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-5 py-2.5 text-xs uppercase tracking-[0.1em] text-[var(--ink)]"
