@@ -198,6 +198,10 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     }
 
     const nextKey = nextPassport.profile.username;
+    if (nextKey !== key && Object.hasOwn(latestStored, nextKey)) {
+      if (reportError) setStorageError("That handle belongs to another browser passport. Choose a different handle.");
+      return false;
+    }
     const merged = { ...latestStored, [nextKey]: nextPassport };
     if (nextKey !== key) delete merged[key];
     try {
