@@ -131,3 +131,56 @@ Country codes: BH Bahrain, CI Côte d'Ivoire, IE Ireland, IQ Iraq, IR Iran, JP J
 - **Global leaderboard — potential Major, not yet reproduced.** The expected row/name/flag did not pass the visibility assertion for Bahrain (390 Night, `country-BH-leaderboard.png`) and Chad (768 Day, `country-TD-leaderboard.png`). The test had already observed both QA users in the consented leaderboard API. The separate home-country tab assertion did not report a failure for either. Retest whether the global lookup timed out or actually omitted/mislabeled the row before treating this as a confirmed product Major.
 
 Raw Playwright report: `scripts/qa-results/round2-supplement-country-retest.json`. These results do not clear the gate or change the **0 confirmed Blockers, 2 confirmed Majors, 1 Minor** tally.
+
+## Round 3 — 825f67f9dd157bc002f5fce8c5568d8496830f95
+
+**Gate: incomplete — 0 confirmed Blockers, 0 confirmed Majors, 2 Minors.** The pinned deployment returned HTTP 200 at signed-out landing and `/@demo`; the candidate's five CI checks passed. The country run was stopped on request, and several attempted cases are unverified. PR #18 is unmerged; no production deployment changed.
+
+- **Main Playwright matrix:** `336 passed (10.6m)` across Chromium and WebKit, 320/390/768/1440, Day/Night. All 384 axe scans had zero serious/critical rule violations; 104 scans had contrast targets requiring manual review. The full account flow, upload including labels/date Tab order/exact opener restoration on Escape, close and save, fresh sign-in persistence, consent and reduced motion passed in all 16 cells. Enabled Save measured 5.62:1 Day and 5.02:1 Night; disabled Save measured 2.04:1 Day and 3.08:1 Night (2.72:1 at 1440 Night), recorded separately because inactive controls are exempt from WCAG AA.
+- **Minor — share percentile not exposed to assistive technology:** In the share modal at all widths and themes, the preview is an image with a generic alt naming its traveller class and country count, and no percentile text in the DOM. Screen readers cannot read the “Top X% in …” line. Extend the alt or add visually hidden text using the same source as the PNG. Example screenshot: `qa-results/round3-main/qa-share-Feed-keyboard-export-PNG-axe-and-visual-evidence-chromium-390-day/share-feed.png`. The image generator itself creates the exact country phrase and separates the worldwide phrase with a middle dot, which OCR sometimes misreads; the rendered pixels were checked before re-scoring OCR failures.
+- **Country retry diagnostics:** The first pass did not retain the original response code for the two onboarding timeouts. In targeted repeats, Cabo Verde (Chromium 390 Day) and Palau (Chromium 768 Day) each passed end to end. In both, the profile, home-country, Japan and Portugal saves and generated stamp writes returned HTTP 201; Step 2 showed Portugal pressed and no alert. No reproducible product failure; original cause unverified. Step 2 evidence: `qa-results/round3-retry-CV/` and `qa-results/round3-retry-PW/`; traces: `/home/ubuntu/travel-memories-round3-retry-CV.log` and `/home/ubuntu/travel-memories-round3-retry-PW.log`.
+- **Bahrain and Chad Global retest:** No post-hydration defect reproduced. Chromium 390 Night Bahrain loaded the authenticated header and home pill by 2,270 ms; score 95/rank 305 (API response 1,731 ms after request, 109 ms before Global). Chromium 768 Day Chad hydrated by 8,489 ms; score 120/rank 256 (API response 6,927 ms after request, 75 ms before Global). Both appeared at the end of 51 visible rows with the owner badge and correct flag/name, beyond the top 50; no retry needed in either case. Full row snapshots and timestamps: the corresponding `global-leaderboard.ndjson` files under `qa-results/round3-country-hydrated/`. This clears the concern from Round 2; its original API/DOM race was not independently captured.
+- **Visual matrix:** Reviewed the saved surface screenshots across all 16 cells against `design/reviews/v4/assets/after-{day,night}.webp`, including Day globe land, Night texture, the stamp preview seam, and the share exports (feed 1600×900, square 1600×1600, story 1080×1920). The separate keyboard capture measured header top at `0px` throughout all 16 cells; focused globe drew a 50% radius outline, with none after Tab away. The previous rectangular outline and header gap did not reproduce. WebKit mobile emulation reported `maxTouchPoints: 0` despite mobile/touch flags, so this verifies keyboard focus and scrolling, not real touch. Evidence: `qa-results/round3-visual/` and `qa-results/round3-profile-globe/`.
+
+### Lighthouse — three cold runs per page, width and theme
+
+Performance median **(individual runs)**. Accessibility was **100 (100/100/100)** in every cell. All 16 medians met the ≥90 gate. **Minor — isolated performance variance:** landing returned 83 at 320 Day and 84 at 768 Day; `/@demo` returned 88 at 1440 Night. No median failed. Raw scores, reports and screenshots: `qa-results/round3-lighthouse/`.
+
+| Width | Theme | Landing | `/@demo` + passport |
+|---|---|---|---|
+| 320 | Day | **94** (83/95/94) | **100** (100/100/100) |
+| 320 | Night | **96** (96/94/96) | **100** (99/100/100) |
+| 390 | Day | **97** (97/96/97) | **95** (95/91/96) |
+| 390 | Night | **96** (96/96/96) | **94** (91/95/94) |
+| 768 | Day | **96** (96/84/96) | **94** (94/94/94) |
+| 768 | Night | **95** (92/96/95) | **92** (91/92/93) |
+| 1440 | Day | **96** (96/96/92) | **94** (94/94/94) |
+| 1440 | Night | **94** (94/94/95) | **94** (88/94/94) |
+
+### Country round-trip — 196 onboarding options per cell
+
+The eight Chromium cells and two WebKit 320 cells completed on the original preview. WebKit 390 switched to localhost mid-cell, using a production build of the exact same pin and the approved QA Supabase backend. Local landing/profile returned 200 and the WebKit 390 Day core flow passed (`1 passed (16.3s)`). On request, the local country run and server were stopped before WebKit 390 completed. WebKit 768/1440 did not run.
+
+| Width | Chromium Day | Chromium Night | WebKit Day | WebKit Night |
+|---|---:|---:|---:|---:|
+| 320 | 196/196 | 196/196 | 195/196 | 196/196 |
+| 390 | 196/196 | 196/196 | 148/196 (149 attempted) | 145/196 (147 attempted) |
+| 768 | 196/196 | 196/196 | Not run (0/196) | Not run (0/196) |
+| 1440 | 195/196 | 196/196 | Not run (0/196) | Not run (0/196) |
+| **Engine total** | **1,567/1,568 (both themes)** | | **684/1,568 (both themes)** | |
+
+Across both engines: **2,251/3,136 verified**, 5 attempted but unverified, and 880 not run. The verified total includes the two targeted onboarding retries and 133 OCR-only cases whose individual PNGs had the correct country phrase (132 hosted, 1 local). The hosted montages are in `qa-results/round3-country-hydrated/ocr-review/`; the local Côte d’Ivoire PNG is `country-CI-share.png` in the WebKit 390 Night directory under `qa-results/round3-country-local/`. The matcher tries dialog text first, folds diacritics, and permits substituted middle dots only in OCR mode.
+
+| Cell | Country | Unverified step and evidence |
+|---|---|---|
+| Chromium 1440 Day (hosted) | SD — Sudan | Consent/rank API returned non-2xx before share/Global. `country-progress.json`; no PNG or HTTP status retained. |
+| WebKit 320 Day (hosted) | TZ — Tanzania | Share export returned non-2xx. `country-progress.json`; no PNG or HTTP status retained. |
+| WebKit 390 Night (hosted) | ID — Indonesia | Consent/rank API returned non-2xx before share/Global. `country-progress.json`; no PNG or HTTP status retained. |
+| WebKit 390 Day (local) | VC — Saint Vincent and the Grenadines | Visibility assertion failed. `country-progress.json` retains the first line only, with no locator or per-country screenshot. |
+| WebKit 390 Night (local) | KN — Saint Kitts and Nevis | Visibility assertion failed. `country-progress.json` retains the first line only, with no locator or per-country screenshot. |
+
+No severity assigned to those unverified attempts; the original cause and product impact were not established. No additional retries were made. Full manual contrast review of the 104 axe-incomplete scans and real-device touch were not verified. No QA was run against the later budget-control pins.
+
+### Cleanup
+
+Dry run: `2366 recorded email(s), 2362 matching auth user(s)`. The exact manifests identified 2,360 profiles, 7,093 visited-country rows, 4,731 stamps and 17 Storage files; no other app rows were inventoried. Apply reported `Removed 2362 QA auth user(s) and their cascading rows; no recorded users remain.` The final dry run showed zero matching users; the independent exact-ID check returned `{"auth_users":0,"app_rows":0,"storage_objects":0}`. All 2,366 manifests were retained; zero private password files remain. The localhost server was stopped.

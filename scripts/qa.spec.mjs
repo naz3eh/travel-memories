@@ -2,10 +2,11 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { PNG } from "pngjs";
 import { execFile } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { account, projectRef, scope } from "./qa-accounts.mjs";
+import { countryPercentileMatches } from "./qa-country-percentile.mjs";
 
 const formats = [
   ["Feed", 1600, 900],
@@ -55,6 +56,30 @@ function trackPage(page) {
     if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${new URL(response.url()).pathname}`);
   });
   return () => expect.soft([...new Set(problems)], "console/network errors").toEqual([]);
+}
+
+async function buttonContrast(button) {
+  return button.evaluate((element) => {
+    function rgb(color) {
+      return color.match(/[\d.]+/g).map(Number).slice(0, 3);
+    }
+    function blend(foreground, background, alpha) {
+      return foreground.map((value, i) => alpha * value + (1 - alpha) * background[i]);
+    }
+    function luminance(color) {
+      return color.reduce((sum, channel, i) => {
+        const value = channel / 255;
+        return sum + [0.2126, 0.7152, 0.0722][i] *
+          (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      }, 0);
+    }
+    const style = getComputedStyle(element);
+    const backdrop = rgb(getComputedStyle(element.closest("dialog")).backgroundColor);
+    const alpha = Number(style.opacity);
+    const foreground = luminance(blend(rgb(style.color), backdrop, alpha));
+    const background = luminance(blend(rgb(style.backgroundColor), backdrop, alpha));
+    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+  });
 }
 
 async function attachJSON(info, name, value) {
@@ -154,9 +179,13 @@ async function tabTo(page, locator) {
   await expect(locator).toBeFocused();
   expect.soft(await locator.evaluate((el) => {
     const visible = getComputedStyle(el);
+    const after = getComputedStyle(el, "::after");
+    const hasAfterOutline = after.content !== "none" && after.content !== "normal" &&
+      after.outlineStyle !== "none" && Number.parseFloat(after.outlineWidth) > 0;
     return el.matches(":focus-visible") &&
       ((visible.outlineStyle !== "none" && Number.parseFloat(visible.outlineWidth) > 0) ||
-        (visible.boxShadow !== "none" && visible.boxShadow !== getComputedStyle(el.parentElement).boxShadow));
+        (visible.boxShadow !== "none" && visible.boxShadow !== getComputedStyle(el.parentElement).boxShadow) ||
+        hasAfterOutline);
   }), "focused control has a visible outline or ring").toBe(true);
 }
 
@@ -289,8 +318,8 @@ async function onboard(page, user, code) {
   await expect(page.getByRole("heading", { name: /Where have you been/ })).toBeVisible();
 }
 
-async function pickCountries(page) {
-  for (const name of ["Japan", "Portugal"]) {
+async function pickCountries(page, homeCode) {
+  for (const [code, name] of [["JP", "Japan"], ["PT", "Portugal"], ["GB", "United Kingdom"]].filter(([code]) => code !== homeCode).slice(0, 2)) {
     await page.getByRole("searchbox").fill(name);
     const country = page.getByRole("button", { name: new RegExp(name + "$") });
     await country.click();
@@ -334,6 +363,7 @@ async function joinLeaderboards(page) {
 }
 
 const rankingsTimeout = 45_000;
+const globalRowTimeout = 10_000;
 const leaderboardRow = (page, user) =>
   page.getByTestId("leaderboard-list").getByRole("listitem").filter({ hasText: user.displayName });
 
@@ -352,13 +382,105 @@ async function waitForPublicRank(page, user, participates) {
   }, { timeout: rankingsTimeout, intervals: [1_000, 2_500, 5_000] }).toBe(participates);
 }
 
-async function openGlobalLeaderboard(page, theme) {
+async function openGlobalLeaderboard(page, theme, owner) {
+  const navigationStarted = Date.now();
+  const navigationStartedAt = new Date().toISOString();
   const [response] = await Promise.all([
-    page.waitForResponse((response) => new URL(response.url()).pathname === "/api/leaderboard"),
+    page.waitForResponse((response) => new URL(response.url()).pathname === "/api/leaderboard")
+      .then((response) => ({ response, receivedAt: new Date().toISOString() })),
     visit(page, "/leaderboards", theme),
   ]);
-  expect(response.ok(), "leaderboard page loaded rankings").toBe(true);
-  await page.getByRole("button", { name: "Global", exact: true }).click();
+  expect(response.response.ok(), "leaderboard page loaded rankings").toBe(true);
+  let hydration;
+  if (owner) {
+    const header = page.getByRole("banner");
+    const ownerLink = header.getByRole("link", { name: `@${owner.handle}`, exact: true });
+    const scopes = page.getByLabel("Leaderboard scope");
+    const homePill = scopes.getByRole("button", { name: `${owner.flag} ${owner.name}`, exact: true });
+    const headerState = async () => ({
+      visibleLinks: await header.getByRole("link").filter({ visible: true }).allInnerTexts(),
+      scopes: await scopes.getByRole("button").allTextContents(),
+    });
+    const initial = await headerState();
+    const readyAfter = (locator) => locator.waitFor({ state: "visible", timeout: rankingsTimeout })
+      .then(() => Date.now() - navigationStarted, () => null);
+    const [ownerHeaderAfterMs, ownerHomePillAfterMs] = await Promise.all([readyAfter(ownerLink), readyAfter(homePill)]);
+    hydration = {
+      initial, final: await headerState(), ownerHeaderAfterMs, ownerHomePillAfterMs,
+      globalRowTimeoutMs: globalRowTimeout, hydrationTimeoutMs: rankingsTimeout,
+      ready: ownerHeaderAfterMs !== null && ownerHomePillAfterMs !== null,
+    };
+  }
+  const global = page.getByRole("button", { name: "Global", exact: true });
+  await global.click();
+  await expect(global).toHaveAttribute("aria-pressed", "true");
+  return { ...response, navigationStartedAt, globalPressedAt: new Date().toISOString(), hydration };
+}
+
+async function globalRowVerdict(page, user, flag, name, theme) {
+  let verdict;
+  const attempts = [];
+  for (let retry = 0; retry < 2; retry++) {
+    try {
+      const ui = await openGlobalLeaderboard(page, theme, { ...user, flag, name });
+      const entries = (await ui.response.json())
+        .sort((a, b) => b.scoreAllTime - a.scoreAllTime || a.username.localeCompare(b.username));
+      const index = entries.findIndex(({ username }) => username === user.handle);
+      const entry = entries[index];
+      const cutoffScore = entries[49]?.scoreAllTime;
+      const dom = await readGlobalRows(page, user, flag, name, ui.hydration.ready);
+      verdict = dom.verdict;
+      attempts.push({
+        requestStartedAt: new Date(ui.response.request().timing().startTime).toISOString(),
+        responseReceivedAt: ui.receivedAt,
+        navigationStartedAt: ui.navigationStartedAt,
+        globalPressedAt: ui.globalPressedAt,
+        hydration: ui.hydration,
+        snapshotAt: new Date().toISOString(),
+        apiRow: entry ? { username: entry.username, score: entry.scoreAllTime, rank: index + 1 } : null,
+        cutoffScore,
+        outsideTop50OnTie: index >= 50 && entry?.scoreAllTime === cutoffScore,
+        ...dom,
+      });
+    } catch (error) {
+      verdict = `load failed or timed out: ${error.message.split("\n")[0]}`;
+      attempts.push({ snapshotAt: new Date().toISOString(), verdict });
+    }
+    if (!verdict) break;
+  }
+  if (verdict?.startsWith("absent:")) {
+    verdict = attempts.every((attempt) => attempt.hydration?.ready && attempt.verdict?.startsWith("absent:"))
+      ? "missing: the loaded Global list omitted the passport after owner hydration and an independent reload"
+      : "timed out: could not establish a reproducible absence across two hydrated attempts";
+  }
+  return { verdict, attempts };
+}
+
+async function readGlobalRows(page, user, flag, name, hydrated) {
+  const rows = page.getByTestId("leaderboard-list").getByRole("listitem");
+  const row = rows.filter({ has: page.locator(`a[href="/@${user.handle}"]`) })
+    .or(leaderboardRow(page, user));
+  let verdict = hydrated ? null : "timed out: authenticated header or owner home-country pill did not hydrate";
+  try {
+    if (hydrated) {
+      await expect(row.filter({ hasText: user.displayName }).filter({ hasText: `${flag} ${name} ·` }))
+        .toBeVisible({ timeout: globalRowTimeout });
+    }
+  } catch {
+    if (await row.count()) {
+      verdict = await row.first().isVisible()
+        ? `mislabeled: ${(await row.allTextContents()).join(" | ")}`
+        : "timed out: matching identity is in the DOM but not visible";
+    } else {
+      const error = await page.getByRole("status").filter({ hasText: "Public rankings couldn’t be loaded" }).isVisible();
+      verdict = !error && await rows.count()
+        ? "absent: loaded Global list has no row for this passport"
+        : "timed out: Global list did not load successfully";
+    }
+  }
+  const visibleRows = await rows.filter({ visible: true }).allInnerTexts();
+  const ownerPinned = await row.filter({ has: page.getByText("you", { exact: true }) }).count() > 0;
+  return { verdict, visibleRows, ownerPinned };
 }
 
 async function uploadStamp(page, info) {
@@ -366,12 +488,19 @@ async function uploadStamp(page, info) {
   await tabTo(page, opener);
   await page.keyboard.press("Enter");
   const modal = page.getByRole("dialog", { name: "Upload real immigration stamp" });
+  const close = modal.getByRole("button", { name: "Close studio" });
   await expect(modal).toBeVisible();
+  await expect.soft(close).toBeFocused();
   await evidence(page, info, "upload");
   await page.keyboard.press("Tab");
   expect.soft(await modal.evaluate((el) => el.contains(document.activeElement)), "keyboard focus enters upload dialog").toBe(true);
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();
+  await expect.soft(opener).toBeFocused();
+  await opener.click();
+  await close.click();
+  await expect(modal).toBeHidden();
+  await expect.soft(opener).toBeFocused();
   await opener.click();
   await modal.locator('input[type="file"]').setInputFiles(stampFixture);
   const editor = modal.getByRole("img", { name: "Stamp editor preview" });
@@ -385,16 +514,34 @@ async function uploadStamp(page, info) {
   await page.mouse.move(startX + box.width * 0.38, startY + box.height * 0.12, { steps: 5 });
   await page.mouse.up();
   await expect(modal.getByRole("button", { name: "Clear (1)" })).toBeEnabled();
-  await modal.getByRole("combobox").filter({ has: page.locator('option[value="BR"]') }).first().selectOption("BR");
-  await modal.getByLabel("Stamp Date (required)").fill("2012-07-24");
-  await modal.getByRole("button", { name: "Review safe copy" }).click();
+  await modal.getByRole("combobox", { name: "Country", exact: true }).selectOption("BR");
+  await expect.soft(modal.getByRole("combobox", { name: "Direction", exact: true })).toBeVisible();
+  const port = modal.getByRole("textbox", { name: "Port / Airport" });
+  const date = modal.getByLabel("Stamp Date (required)");
+  const review = modal.getByRole("button", { name: "Review safe copy" });
+  await date.fill("2012-07-24");
+  await port.focus();
+  await page.keyboard.press("Tab");
+  await expect.soft(date).toBeFocused();
+  for (let i = 0; i < 6 && !(await review.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press("Tab");
+    expect.soft(await modal.evaluate((el) => el.contains(document.activeElement)), "date Tab order stays in dialog").toBe(true);
+  }
+  await expect.soft(review).toBeFocused();
+  await review.click();
   const confirm = modal.getByRole("checkbox", { name: /I confirmed no passport number/ });
   const slam = modal.getByRole("button", { name: "Slam real stamp into passport" });
   await expect(slam).toBeDisabled();
+  await evidence(page, info, "upload-review-disabled");
+  const disabledContrast = await buttonContrast(slam);
   await confirm.check();
   await evidence(page, info, "upload-review");
+  const enabledContrast = await buttonContrast(slam);
+  await attachJSON(info, "upload-save-contrast", { disabledContrast, enabledContrast });
+  expect.soft(enabledContrast, "enabled Save button text contrast").toBeGreaterThanOrEqual(4.5);
   await slam.click();
   await expect(modal).toBeHidden();
+  await expect.soft(opener).toBeFocused();
 }
 
 async function assertStamp(page) {
@@ -423,7 +570,7 @@ test("core: sign up, onboarding, stamp, sign out and sign in on a fresh browser"
   await expect(page.getByLabel("Passport handle"), "Signup must yield a session for the QA account").toBeVisible();
   await evidence(page, info, "onboarding");
   await onboard(page, user, "GB");
-  await pickCountries(page);
+  await pickCountries(page, "GB");
   await evidence(page, info, "onboarding-countries");
   await openPassportFromOnboarding(page, user, theme);
   await expect(page.getByRole("heading", { name: user.displayName, exact: true })).toBeVisible();
@@ -462,7 +609,7 @@ test("reduced motion: no first stamp slam", async ({ page }, info) => {
   await visit(page, "/onboarding", info.project.metadata.theme);
   await authForm(page, user, "Create account");
   await onboard(page, user, "GB");
-  await pickCountries(page);
+  await pickCountries(page, "GB");
   await noMotion(page.getByRole("img", { name: "Slammed stamp preview" }));
 });
 
@@ -475,7 +622,7 @@ test("a public passport stays off leaderboards without explicit consent", async 
   await visit(page, "/onboarding", theme);
   await authForm(page, user, "Create account");
   await onboard(page, user, "GB");
-  await pickCountries(page);
+  await pickCountries(page, "GB");
   await visit(page, passport, theme);
   await makePublic(page);
   await openGlobalLeaderboard(page, theme);
@@ -523,6 +670,7 @@ test("home-country round-trip: every onboarding option", async ({ page, browser 
     const context = index === 0 ? null : await browser.newContext({ baseURL: process.env.BASE_URL, viewport: info.project.use.viewport });
     const tab = context ? await context.newPage() : page;
     const failures = [];
+    let global;
     async function assertVisible(label, locator) {
       try {
         await expect(locator).toBeVisible({ timeout: 1500 });
@@ -540,7 +688,7 @@ test("home-country round-trip: every onboarding option", async ({ page, browser 
         await prepare(tab, user);
       }
       await onboard(tab, user, value);
-      await pickCountries(tab);
+      await pickCountries(tab, value);
       await openPassportFromOnboarding(tab, user, theme);
       await assertVisible("profile", tab.getByText(`${flag} Based in ${name}`, { exact: false }));
       await makePublic(tab);
@@ -549,25 +697,31 @@ test("home-country round-trip: every onboarding option", async ({ page, browser 
       await tab.getByRole("button", { name: "Share", exact: true }).click();
       const imagePath = await tab.getByRole("link", { name: "Download PNG" }).getAttribute("href");
       const card = info.outputPath(`country-${value}-share.png`);
-      const expected = name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       let rendered = false;
+      let ocrText = "";
       try {
-        await expect.poll(async () => {
+        const dialog = tab.getByRole("dialog", { name: /share/i });
+        const source = (await dialog.innerText()).split("\n").find((line) => /top\s+\d+\s*%\s+in\s+/i.test(line));
+        if (source) {
+          expect(countryPercentileMatches(source, name), `share text: ${source}`).toBe(true);
+        } else {
           const image = await tab.request.get(imagePath);
           expect(image.ok(), "country share PNG").toBe(true);
           await writeFile(card, await image.body());
           rendered = true;
-          return cardText(card, theme);
-        }, { timeout: rankingsTimeout, intervals: [1_000, 2_500, 5_000] }).toMatch(
-          new RegExp(`top\\s+\\d+\\s*%\\s+in\\s+${expected}`, "i"),
-        );
+          ocrText = await cardText(card, theme);
+          expect(countryPercentileMatches(ocrText, name, true), `share OCR: ${ocrText}`).toBe(true);
+        }
       } catch (error) {
-        failures.push(`share: ${error.message.split("\n")[0]}`);
+        failures.push(`share: ${error.message.split("\n")[0]}${ocrText ? ` — ${ocrText}` : ""}`);
         if (rendered) await info.attach(`country-${value}-share`, { path: card, contentType: "image/png" });
       }
-      await openGlobalLeaderboard(tab, theme);
+      global = await globalRowVerdict(tab, user, flag, name, theme);
+      if (global.verdict) {
+        failures.push(`global leaderboard: ${global.verdict}`);
+        await evidence(tab, info, `country-${value}-global-leaderboard`);
+      }
       const row = leaderboardRow(tab, user);
-      await assertVisible("leaderboard", row.filter({ hasText: flag }).filter({ hasText: name }));
       const country = tab.getByRole("button", { name: `${flag} ${name}`, exact: true });
       await country.click();
       await expect(country).toHaveAttribute("aria-pressed", "true");
@@ -575,7 +729,11 @@ test("home-country round-trip: every onboarding option", async ({ page, browser 
     } catch (error) {
       failures.push(error.message.split("\n")[0]);
     } finally {
+      if (global) {
+        await appendFile(info.outputPath("global-leaderboard.ndjson"), JSON.stringify({ code: value, ...global }) + "\n");
+      }
       results.push({ code: value, failures });
+      await writeFile(info.outputPath("country-progress.json"), JSON.stringify({ total: options.length, results }));
       await context?.close();
     }
   }
