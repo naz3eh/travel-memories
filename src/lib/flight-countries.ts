@@ -10,6 +10,7 @@ interface LandedCountry {
   firstYear: number;
   visitYear: number;
   layoverOnly: boolean;
+  connectionUncertain: boolean;
 }
 
 interface LandedArrival {
@@ -17,6 +18,7 @@ interface LandedArrival {
   country: CountryInfo;
   year: number;
   layoverOnly: boolean;
+  connectionUncertain: boolean;
 }
 
 const HOUR_MS = 3_600_000;
@@ -60,15 +62,15 @@ function getLandedArrivals(
     .map((code) => code.toUpperCase()));
   const flights = legs.filter((leg) => leg.mode === "flight" && !leg.isHidden)
     .sort((a, b) => a.departureDate.localeCompare(b.departureDate));
-  const departures = new Map<string, number[]>();
-  for (const [index, leg] of flights.entries()) {
+  const departures = new Map<string, JourneyLeg[]>();
+  for (const leg of flights) {
     const key = airportKey(leg.originCode);
     const bucket = departures.get(key);
-    if (bucket) bucket.push(index);
-    else departures.set(key, [index]);
+    if (bucket) bucket.push(leg);
+    else departures.set(key, [leg]);
   }
   const arrivals: LandedArrival[] = [];
-  for (const [index, leg] of flights.entries()) {
+  for (const leg of flights) {
     const destination = leg.divertedToCode || leg.destinationCode;
     const airport = findAirport(destination);
     const country = getFlightArrivalCountry(leg);
@@ -78,45 +80,75 @@ function getLandedArrivals(
     if (leg.departureDate > airportLocalDate(now, findAirport(leg.originCode)) ||
         arrival.date > airportLocalDate(now, airport)) continue;
     const year = Number(arrival.date.slice(0, 4));
-    const layover = departures.get(airportKey(destination))?.some((nextIndex) => {
-      const next = flights[nextIndex];
-      if (next === leg) return false;
-      if (!arrival.time || !next.departureTime) {
-        return nextIndex > index && next.departureDate === arrival.date;
+    let layoverOnly = false;
+    let connectionUncertain = false;
+    for (const next of departures.get(airportKey(destination)) ?? []) {
+      if (next === leg) continue;
+      if (arrival.time && next.departureTime) {
+        const arrived = `${arrival.date}T${arrival.time}`;
+        const departed = `${next.departureDate}T${next.departureTime}`;
+        const arrivalInstant = flightInstant(arrived, airport);
+        const departureInstant = flightInstant(departed, airport);
+        const elapsed = arrivalInstant !== undefined && departureInstant !== undefined
+          ? departureInstant - arrivalInstant
+          : Date.parse(`${departed}Z`) - Date.parse(`${arrived}Z`);
+        if (elapsed >= 0 && elapsed <= 24 * HOUR_MS) {
+          layoverOnly = true;
+          break;
+        }
+        continue;
       }
-      const arrived = `${arrival.date}T${arrival.time}`;
-      const departed = `${next.departureDate}T${next.departureTime}`;
-      const arrivalInstant = flightInstant(arrived, airport);
-      const departureInstant = flightInstant(departed, airport);
-      const elapsed = arrivalInstant !== undefined && departureInstant !== undefined
-        ? departureInstant - arrivalInstant
-        : Date.parse(`${departed}Z`) - Date.parse(`${arrived}Z`);
-      return elapsed >= 0 && elapsed <= 24 * HOUR_MS;
-    }) ?? false;
+      if (next.departureDate !== arrival.date) continue;
 
-    arrivals.push({ leg, country, year, layoverOnly: layover });
+      const legDeparture = leg.departureTime
+        ? flightInstant(`${leg.departureDate}T${leg.departureTime}`, findAirport(leg.originCode))
+        : undefined;
+      const nextDeparture = next.departureTime
+        ? flightInstant(`${next.departureDate}T${next.departureTime}`, findAirport(next.originCode))
+        : undefined;
+      if (legDeparture !== undefined && nextDeparture !== undefined && nextDeparture <= legDeparture) continue;
+      connectionUncertain = true;
+    }
+
+    arrivals.push({ leg, country, year, layoverOnly, connectionUncertain: !layoverOnly && connectionUncertain });
   }
   return arrivals;
 }
 
 function summarizeLandedArrivals(arrivals: readonly LandedArrival[]): LandedCountry[] {
-  const countries = new Map<string, LandedCountry>();
-  for (const { country, year, layoverOnly } of arrivals) {
+  const countries = new Map<string, {
+    country: CountryInfo;
+    landings: number;
+    firstYear: number;
+    visitYear: number;
+    hasKnownVisit: boolean;
+    hasUncertainArrival: boolean;
+  }>();
+  for (const { country, year, layoverOnly, connectionUncertain } of arrivals) {
+    const knownVisit = !layoverOnly && !connectionUncertain;
     const candidate = countries.get(country.code);
     if (!candidate) {
-      countries.set(country.code, { country, landings: 1, firstYear: year, visitYear: year, layoverOnly });
+      countries.set(country.code, {
+        country, landings: 1, firstYear: year, visitYear: year,
+        hasKnownVisit: knownVisit, hasUncertainArrival: connectionUncertain,
+      });
       continue;
     }
     candidate.landings += 1;
     candidate.firstYear = Math.min(candidate.firstYear, year);
-    if (!layoverOnly) {
-      candidate.visitYear = candidate.layoverOnly ? year : Math.min(candidate.visitYear, year);
-      candidate.layoverOnly = false;
-    } else if (candidate.layoverOnly) {
-      candidate.visitYear = candidate.firstYear;
+    if (knownVisit) {
+      candidate.visitYear = candidate.hasKnownVisit ? Math.min(candidate.visitYear, year) : year;
+      candidate.hasKnownVisit = true;
     }
+    candidate.hasUncertainArrival ||= connectionUncertain;
   }
-  return [...countries.values()].sort((a, b) => a.country.name.localeCompare(b.country.name));
+  return [...countries.values()]
+    .map(({ country, landings, firstYear, visitYear, hasKnownVisit, hasUncertainArrival }) => ({
+      country, landings, firstYear, visitYear: hasKnownVisit ? visitYear : firstYear,
+      layoverOnly: !hasKnownVisit && !hasUncertainArrival,
+      connectionUncertain: !hasKnownVisit && hasUncertainArrival,
+    }))
+    .sort((a, b) => a.country.name.localeCompare(b.country.name));
 }
 
 export function getLandedCountries(
@@ -134,7 +166,8 @@ export function getEligibleLandedCountriesForImport(
   if (!importedIds.size) return [];
   const arrivals = getLandedArrivals(resultingLegs, homeCountryCode, visitedCountries, now);
   const importedNonLayoverCountries = new Set(arrivals
-    .filter(({ leg, layoverOnly }) => importedIds.has(leg.id) && !layoverOnly)
+    .filter(({ leg, layoverOnly, connectionUncertain }) =>
+      importedIds.has(leg.id) && !layoverOnly && !connectionUncertain)
     .map(({ country }) => country.code));
   if (!importedNonLayoverCountries.size) return [];
 

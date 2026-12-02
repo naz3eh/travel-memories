@@ -402,7 +402,7 @@ export function FlightsTab({
             const importedLegs = [...newLegs, ...(updates?.values() ?? [])];
             const landedCountries = getEligibleLandedCountriesForImport(
               importedLegs,
-              [...newLegs, ...updatedExistingLegs],
+              [...updatedExistingLegs, ...newLegs],
               profile.homeCountryCode,
               visitedCountries,
             );
@@ -605,15 +605,16 @@ function LandedCountriesPanel({ candidates, saving, onConfirm, onDismiss }: {
 }) {
   const headingId = useId();
   const [checked, setChecked] = useState(() => new Set(
-    candidates.filter((candidate) => !candidate.layoverOnly).map(({ country }) => country.code),
+    candidates.filter((candidate) => !candidate.layoverOnly && !candidate.connectionUncertain)
+      .map(({ country }) => country.code),
   ));
   const selected = candidates.filter(({ country }) => checked.has(country.code));
   return (
     <section aria-labelledby={headingId} className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 sm:p-6">
       <h3 id={headingId} className="font-display text-2xl text-[var(--ink)]">Countries you landed in</h3>
-      <p className="mt-1 text-sm text-[var(--ink-soft)]">Confirm the places you visited. Layovers are unchecked by default.</p>
+      <p className="mt-1 text-sm text-[var(--ink-soft)]">Confirm the places you visited. Layovers and unclear connections are unchecked by default.</p>
       <ul className="mt-4 grid max-h-80 gap-2 overflow-y-auto p-1 sm:grid-cols-2 lg:grid-cols-3">
-        {candidates.map(({ country, landings, firstYear, layoverOnly }) => (
+        {candidates.map(({ country, landings, firstYear, layoverOnly, connectionUncertain }) => (
           <li key={country.code}>
             <label className="flex h-full cursor-pointer items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2">
               <input
@@ -635,7 +636,7 @@ function LandedCountriesPanel({ candidates, saving, onConfirm, onDismiss }: {
                 <span className="block text-sm font-semibold text-[var(--ink)]">{country.name}</span>
                 <span className="font-mono-code block text-[11px] text-[var(--ink-soft)]">
                   {landings} {landings === 1 ? "landing" : "landings"} · first {firstYear}
-                  {layoverOnly ? " · Layover only" : ""}
+                  {connectionUncertain ? " · Connection timing unclear" : layoverOnly ? " · Layover only" : ""}
                 </span>
               </span>
             </label>
