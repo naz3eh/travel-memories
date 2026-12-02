@@ -41,8 +41,8 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
   }, [value, currentHandle, onAvailability]);
 
   return <div className="mt-4 text-sm">
-    <button type="button" disabled={disabled} className="country-editor-chip" aria-expanded={editing} onClick={() => setEditing(open => !open)}>
-      Your passport: @{value}<Pencil size={13} aria-hidden="true" />
+    <button type="button" disabled={disabled} className="country-editor-chip max-w-full" aria-expanded={editing} onClick={() => setEditing(open => !open)}>
+      <span className="min-w-0 truncate">Your passport: @{value}</span><Pencil className="shrink-0" size={13} aria-hidden="true" />
     </button>
     {editing ? <label className="mt-3 block max-w-sm">Passport handle
       <input className="mt-1 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 text-base"
@@ -50,7 +50,7 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
         onChange={event => onChange(event.target.value.toLowerCase())} aria-describedby="passport-handle-status" />
     </label> : null}
     <p id="passport-handle-status" role="status" className="mt-2 text-xs text-[var(--ink-soft)]">
-      {status === "checking" ? "Checking your handle…" : status === "taken" ? "That handle is taken. Try another." : status === "invalid" ? "Use up to 30 letters, numbers, dots or underscores; no dot at either end." : status === "error" ? "Couldn’t check your handle. Edit it or try again shortly." : "Your handle is visible to everyone."}
+      {status === "checking" ? "Checking your handle…" : status === "taken" ? "That handle is taken. Try another." : status === "invalid" ? "Use up to 30 letters, numbers, dots or underscores; no dot at either end." : status === "error" ? "Couldn’t check your handle. Edit it or try again shortly." : currentHandle ? "Available · your privacy stays the same." : "Your handle is visible to everyone."}
     </p>
     {alternatives.length ? <div className="mt-2 flex flex-wrap gap-2">{alternatives.map(handle => <button type="button" className="country-editor-chip" disabled={disabled} key={handle} onClick={() => onChange(handle)}>@{handle}</button>)}</div> : null}
     {alias && alias !== value && currentHandle ? <button type="button" className="mt-2 min-h-11 underline underline-offset-4" disabled={disabled} onClick={() => { onChange(alias); setEditing(true); }}>Use @{alias} instead</button> : null}
