@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [{
+      source: "/assets/palettes/v1/:path*",
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    }, {
       // Bump the directory version whenever these pre-compressed assets change.
       source: "/assets/v4/cache-v1/:path*",
       headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],

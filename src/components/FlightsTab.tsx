@@ -423,7 +423,7 @@ export function FlightsTab({
       {/* Manual Flight Modal */}
       {manualModal ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#202D48]/65 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]/65 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-label="Log a flight manually"

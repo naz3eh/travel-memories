@@ -352,7 +352,7 @@ export function StampUploadStudio({
   return (
     <dialog
       ref={dialogRef}
-      className="fixed inset-0 m-auto max-h-[92vh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto overscroll-contain rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 text-[var(--ink)] shadow-2xl backdrop:bg-[#202D48]/65 backdrop:backdrop-blur-sm sm:p-7"
+      className="fixed inset-0 m-auto max-h-[92vh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto overscroll-contain rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 text-[var(--ink)] shadow-2xl backdrop:bg-[var(--scrim)]/65 backdrop:backdrop-blur-sm sm:p-7"
       aria-modal="true"
       aria-label="Upload real immigration stamp"
       onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
@@ -451,7 +451,7 @@ export function StampUploadStudio({
               </div>
             ) : (
               <>
-                <div className="flex min-h-[290px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)] bg-[#202D48]/5 p-2">
+                <div className="flex min-h-[290px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--scrim)]/5 p-2">
                   {editorPreview ? (
                     <div
                       onPointerDown={onPointerDown}
@@ -473,7 +473,7 @@ export function StampUploadStudio({
                       {visibleCrop ? (
                         <div
                           aria-hidden="true"
-                          className="pointer-events-none absolute border-2 border-dashed border-[var(--paper)] shadow-[0_0_0_100vmax_#202D4866]"
+                          className="pointer-events-none absolute border-2 border-dashed border-[var(--paper)] shadow-[0_0_0_100vmax_#24191766]"
                           style={rectStyle(visibleCrop)}
                         />
                       ) : null}

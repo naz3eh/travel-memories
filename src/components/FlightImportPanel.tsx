@@ -103,7 +103,7 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
   return (
     <dialog
       ref={dialogRef}
-      className="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 text-[var(--ink)] shadow-2xl backdrop:bg-[#202D48]/65 backdrop:backdrop-blur-sm"
+      className="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 text-[var(--ink)] shadow-2xl backdrop:bg-[var(--scrim)]/65 backdrop:backdrop-blur-sm"
       aria-modal="true"
       aria-label="Import flights CSV"
       onCancel={(event) => { event.preventDefault(); if (!saving) handleClose(); }}

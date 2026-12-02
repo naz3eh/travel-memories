@@ -7,6 +7,9 @@ import { collectFlightArcs, latLonToUnitVec3 } from "@/lib/flight-arcs";
 import { prefersStaticGlobe } from "@/lib/globe-preferences";
 import type { JourneyLeg, VisitedCountry } from "@/lib/types";
 import { usePassports } from "@/lib/passport-store";
+import { getPalette } from "@/lib/palettes";
+import { usePalette } from "@/components/PaletteProvider";
+import { createGlobeAtmosphere, createGlobeRim } from "@/lib/globe-atmosphere";
 
 interface TravelGlobeProps {
   visitedCountries: VisitedCountry[];
@@ -52,6 +55,7 @@ export function TravelGlobe({
   variant = "card",
 }: TravelGlobeProps) {
   const { themeMode } = usePassports();
+  const palette = usePalette();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [staticPreferred, setStaticPreferred] = useState(true);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
@@ -119,10 +123,11 @@ export function TravelGlobe({
     camera.position.set(0, 0, 3.65);
 
     const night = themeMode === "night";
+    const colors = getPalette(palette, themeMode);
     // Day warmth belongs in the painted pigment, not a second yellow light
     // wash: multiplying the two turns sand orange and teal water green.
-    scene.add(new THREE.AmbientLight(night ? 0xadc6dc : 0xffffff, night ? 1.1 : 1.8));
-    const sun = new THREE.DirectionalLight(night ? 0xcbe9ff : 0xffffff, night ? 2 : 2.2);
+    scene.add(new THREE.AmbientLight(0xfff5e6, night ? 1.2 : 1.8));
+    const sun = new THREE.DirectionalLight(0xfff8ee, night ? 2 : 2.2);
     sun.position.set(night ? 3 : -3, 3, 5);
     scene.add(sun);
 
@@ -135,7 +140,7 @@ export function TravelGlobe({
     // Original painted texture from public-domain Natural Earth coastlines.
     const sphereGeo = new THREE.SphereGeometry(1, 64, 44);
     const textureLoader = new THREE.TextureLoader();
-    const texturePath = `/assets/v4/cache-v1/world-${themeMode}.webp`;
+    const texturePath = `/assets/palettes/v1/${palette}-${themeMode}-world.webp`;
     const earthTex = textureLoader.load(texturePath, () => {
       needsRender = true;
     });
@@ -153,17 +158,11 @@ export function TravelGlobe({
     });
     globeGroup.add(new THREE.Mesh(sphereGeo, sphereMat));
 
-    // Soft cream/sky Fresnel atmosphere rim (V3 spec)
-    const atmosphereMat = new THREE.ShaderMaterial({
-      vertexShader:
-        "varying vec3 n; varying vec3 v; void main(){vec4 p=modelViewMatrix*vec4(position,1.0);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}",
-      fragmentShader:
-        `varying vec3 n; varying vec3 v; void main(){float a=pow(1.0-max(0.0,dot(normalize(n),normalize(v))),3.2);gl_FragColor=vec4(0.78,0.88,0.92,a*${night ? "0.48" : "0.15"});}`,
-      transparent: true,
-      blending: THREE.NormalBlending,
-      depthWrite: false,
-    });
-    globeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1.028, 48, 32), atmosphereMat));
+    // Original soft luminous shell + grazing rim; opaque earth masks the back
+    // shell so the glow fades outward rather than washing over the continents.
+    const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(1.17, 48, 32), createGlobeAtmosphere(colors.globeGlow, night));
+    const rim = new THREE.Mesh(new THREE.SphereGeometry(1.004, 48, 32), createGlobeRim(colors.coverFoil, night));
+    globeGroup.add(atmosphere, rim);
 
     // Visited country pins (culled when rotating behind the horizon)
     const pinEntries: {
@@ -173,8 +172,8 @@ export function TravelGlobe({
       name: string;
     }[] = [];
     const pinGeo = new THREE.SphereGeometry(0.015, 12, 10);
-    const pinMatVisited = new THREE.MeshBasicMaterial({ color: night ? 0xf6bd8c : 0xa34a35 });
-    const pinMatTransit = new THREE.MeshBasicMaterial({ color: night ? 0xe9cfb3 : 0x8c6c4a });
+    const pinMatVisited = new THREE.MeshBasicMaterial({ color: colors.accentText });
+    const pinMatTransit = new THREE.MeshBasicMaterial({ color: colors.globeLand });
 
     for (const vc of visitedCountries) {
       const info = getCountryByCode(vc.countryCode);
@@ -200,7 +199,7 @@ export function TravelGlobe({
     const recentLegs = hero ? legs : [...legs].sort((a, b) => b.departureDate.localeCompare(a.departureDate));
     const { routes, endpoints } = collectFlightArcs(recentLegs, hero ? 64 : 10);
     const lineMat = new THREE.LineDashedMaterial({
-      color: night ? 0xf4c9a3 : 0x9d4935, transparent: true, opacity: hero ? .92 : .5, depthWrite: false,
+      color: colors.accentText, transparent: true, opacity: hero ? .92 : .5, depthWrite: false,
       dashSize: hero ? .009 : .006, gapSize: hero ? .018 : .025,
     });
     fadeRouteAtLimb(lineMat, localCamera);
@@ -214,8 +213,8 @@ export function TravelGlobe({
 
     // Anchor dots at each route's airport endpoints.
     const airportDotGeo = new THREE.SphereGeometry(0.012, 10, 8);
-    const airportDotMat = new THREE.MeshBasicMaterial({ color: night ? 0xffd7ad : 0xa34a35 });
-    const haloMat = new THREE.MeshBasicMaterial({ color: 0xffd3a1, transparent:true, opacity:night ? .18 : 0, depthWrite:false });
+    const airportDotMat = new THREE.MeshBasicMaterial({ color: colors.accentText });
+    const haloMat = new THREE.MeshBasicMaterial({ color: colors.globeGlow, transparent:true, opacity:night ? .18 : 0, depthWrite:false });
     const haloGeo = new THREE.SphereGeometry(.025, 10, 8);
     const airportDots: { mesh: THREE.Mesh; normal: THREE.Vector3 }[] = [];
     for (const normal of endpoints.values()) {
@@ -413,7 +412,7 @@ export function TravelGlobe({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry, onInteractiveReady, themeMode, variant]);
+  }, [fallback, visitedCountries, legs, height, interactive, onSelectCountry, onInteractiveReady, themeMode, variant, palette]);
 
   return (
     <section aria-label="Travel globe" className={`travel-globe ${variant === "hero" ? "is-hero" : ""}`}>
@@ -423,10 +422,10 @@ export function TravelGlobe({
       >
         {fallback ? (
           <div className="flex h-full items-center justify-center">
-            <img
-              src={`/assets/v4/cache-v1/globe-${variant === "hero" ? "" : "base-"}${themeMode}.webp`}
-              alt={variant === "hero" ? "Painted atlas globe with Lisbon, Marrakesh, Istanbul and Mumbai marked" : "Painted atlas globe; your countries are listed below"}
-              className="h-full w-full object-contain"
+            <div
+              role="img"
+              aria-label={variant === "hero" ? "Painted atlas globe with Lisbon, Marrakesh, Istanbul and Mumbai marked" : "Painted atlas globe; your countries are listed below"}
+              className={`palette-globe-poster h-full w-full ${variant === "hero" ? "is-hero" : ""}`}
             />
           </div>
         ) : (
