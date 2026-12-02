@@ -194,6 +194,8 @@ export async function savePassportChanges(
   const knownStampIds = new Set(previousStamps.map((stamp) => stamp.id));
   const newReviewedStamps = next.stamps.filter((stamp) => stamp.kind === "real" && !knownStampIds.has(stamp.id));
   const newReviewedIds = new Set(newReviewedStamps.map((stamp) => stamp.id));
+  await saveRows(client, "journey_legs", userId, previous?.legs ?? [], next.legs,
+    (item) => item.id, (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
   await saveRows(client, "visited_countries", userId, previous?.visitedCountries ?? [], next.visitedCountries,
     (item) => item.countryCode, (item) => ({ ...countries.write(item), is_hidden: item.isHidden ?? false }),
     "country_code", "profile_id,country_code");
@@ -202,8 +204,6 @@ export async function savePassportChanges(
   for (const stamp of newReviewedStamps) await insertReviewedStamp(client, userId, stamp);
   await saveRows(client, "memories", userId, previous?.memories ?? [], next.memories,
     (item) => item.id, (item) => ({ ...memories.write(item), is_hidden: item.isHidden ?? false }));
-  await saveRows(client, "journey_legs", userId, previous?.legs ?? [], next.legs,
-    (item) => item.id, (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
   await saveRows(client, "land_borders", userId, previous?.landBorders ?? [], next.landBorders,
     (item) => item.id, (item) => ({ ...borders.write(item), is_hidden: item.isHidden ?? false }));
   // Data is already committed and its old publication pointer invalidated.
