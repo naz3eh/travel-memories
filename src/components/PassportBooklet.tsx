@@ -50,7 +50,6 @@ export function PassportBooklet({
   });
   const singlePage = useSyncExternalStore(subscribeToSinglePage, getSinglePage, () => false);
   const pagesId = useId();
-  const instructionsId = useId();
   const touchStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const bookletRef = useRef<HTMLDivElement>(null);
 
@@ -75,18 +74,32 @@ export function PassportBooklet({
   }, [focusStampId, onStampFocused, pages]);
 
   const cover = COVER_STYLES[profile.coverColor] ?? COVER_STYLES.navy;
-  const contentLabel = firstPage === 0
-    ? lastPage === 0 ? "Cover" : "Cover and page 1"
-    : firstPage === lastPage ? `Page ${firstPage}` : `Pages ${firstPage} and ${lastPage}`;
   const position = singlePage
     ? firstPage === 0 ? "Cover" : `Page ${firstPage} of ${pages.length}`
-    : `Spread ${index + 1} of ${count} · ${contentLabel}`;
+    : `Spread ${index + 1} of ${count}`;
 
   function turn(step: -1 | 1) {
     setTurn((current) => {
       const next = turnPassportPage(current.cursor, pageCount, singlePage, step);
       return next === current.cursor ? current : { cursor: next, direction: step };
     });
+  }
+
+  if (visibleStamps.length === 0) {
+    return (
+      <div ref={bookletRef} className="rounded-3xl border border-dashed border-[var(--rule)] bg-[var(--paper-warm)] p-8 text-center">
+        <p className="font-display text-xl text-[var(--ink)]">No stamps yet. Start your passport with a real border stamp.</p>
+        {canEdit && onOpenUpload ? (
+          <button
+            type="button"
+            onClick={(event) => onOpenUpload(event.currentTarget)}
+            className={`${focusRing} mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)]`}
+          >
+            <Plus className="h-3.5 w-3.5" /> Upload your first stamp
+          </button>
+        ) : null}
+      </div>
+    );
   }
 
   return (
@@ -162,7 +175,6 @@ export function PassportBooklet({
               type="button"
               aria-disabled={index === 0}
               aria-controls={pagesId}
-              aria-describedby={instructionsId}
               aria-keyshortcuts="ArrowLeft"
               onClick={() => turn(-1)}
               className={`${focusRing} font-mono-code order-1 inline-flex items-center gap-1.5 rounded-full border border-[var(--rule)] bg-[var(--paper)] px-4 py-2 text-xs uppercase tracking-[0.1em] text-[var(--ink)] aria-disabled:text-[var(--muted)]`}
@@ -173,7 +185,6 @@ export function PassportBooklet({
               type="button"
               aria-disabled={index === count - 1}
               aria-controls={pagesId}
-              aria-describedby={instructionsId}
               aria-keyshortcuts="ArrowRight"
               onClick={() => turn(1)}
               className={`${focusRing} font-mono-code order-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--rule)] bg-[var(--paper)] px-4 py-2 text-xs uppercase tracking-[0.1em] text-[var(--ink)] aria-disabled:text-[var(--muted)]`}
@@ -184,9 +195,6 @@ export function PassportBooklet({
               <p role="status" className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink)]">
                 <span aria-hidden="true">{firstPage === 0 ? "Cover" : `Page ${firstPage} of ${pages.length}`}</span>
                 <span className="sr-only">{position}</span>
-              </p>
-              <p id={instructionsId} className="sr-only">
-                With page controls focused, use ← or →. Swipe to turn on touchscreens.
               </p>
             </div>
           </div>

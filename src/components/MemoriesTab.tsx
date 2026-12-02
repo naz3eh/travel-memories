@@ -80,12 +80,12 @@ export function MemoriesTab({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        {visibleMemories.length > 0 ? <div>
           <p className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink-soft)]">
             {visibleMemories.length} COLLECTIBLE MEMORIES · PROOF YOU WERE THERE
           </p>
-        </div>
-        {canEdit && onAddMemory ? (
+        </div> : null}
+        {visibleMemories.length > 0 && canEdit && onAddMemory ? (
           <button
             type="button"
             onClick={() => setOpenModal(true)}
@@ -97,11 +97,17 @@ export function MemoriesTab({
       </div>
 
       {visibleMemories.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-[var(--line)] bg-[var(--paper-warm)] p-10 text-center">
-          <p className="font-display text-xl text-[var(--ink)]">No memories minted yet</p>
-          <p className="mt-1 text-sm text-[var(--ink-soft)]">
-            Add a favorite moment with a photo, place, and note — each gets its own serial number.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-dashed border-[var(--rule)] bg-[var(--paper-warm)] p-6">
+          <p className="font-display text-lg text-[var(--ink)]">No memories yet. Save a favorite moment from your travels.</p>
+          {canEdit && onAddMemory ? (
+            <button
+              type="button"
+              onClick={() => setOpenModal(true)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add memory
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

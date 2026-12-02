@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, Check, Crop, Eraser, RotateCcw, RotateCw, ScanLine, ShieldAlert, Upload, X } from "lucide-react";
+import { SearchableCombobox, type ComboboxOption } from "@/components/SearchableCombobox";
 import { COUNTRIES } from "@/lib/countries";
 import { decodeStampPhoto, readStampPhoto, STAMP_PHOTO_ACCEPT, STAMP_PHOTO_READ_ERROR, validateStampPhoto } from "@/lib/stamp-intake";
 import {
@@ -30,6 +31,13 @@ type Gesture = { pointerId: number; start: Point } & (
 );
 type ProcessedStamp = Awaited<ReturnType<typeof processStampImageInBrowser>>;
 
+const countryOptions: ComboboxOption[] = COUNTRIES.map((country) => ({
+  value: country.code,
+  label: country.name,
+  countryCode: country.code,
+  keywords: [country.code],
+}));
+
 function rectFromGesture(gesture: Gesture, point: Point): StampRect {
   const { start } = gesture;
   if (gesture.kind === "move-crop") {
@@ -57,7 +65,7 @@ const rectStyle = ({ x, y, width, height }: StampRect) => ({
 
 export function StampUploadStudio({
   returnFocusTo,
-  defaultCountryCode = "JP",
+  defaultCountryCode = "",
   accountEnabled = false,
   onSave,
   onClose,
@@ -74,11 +82,10 @@ export function StampUploadStudio({
   const [draft, setDraft] = useState<{ tool: "crop" | "redact"; rect: StampRect } | null>(null);
 
   const [countryCode, setCountryCode] = useState(defaultCountryCode);
-  const [direction, setDirection] = useState<"entry" | "exit" | "both">("entry");
-  const [portOfEntry, setPortOfEntry] = useState("NRT");
+  const [direction, setDirection] = useState<"" | "entry" | "exit" | "both">("");
+  const [portOfEntry, setPortOfEntry] = useState("");
   const [stampedDate, setStampedDate] = useState("");
   const stampDateId = useId();
-  const countryId = useId();
   const directionId = useId();
   const portId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -273,7 +280,7 @@ export function StampUploadStudio({
   }, []);
 
   const handleReview = async () => {
-    if (!stampedDate || loadingPhoto || !sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
+    if (!countryCode || !direction || !stampedDate || loadingPhoto || !sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
     invalidateReview();
     setPreparingReview(true);
     try {
@@ -293,7 +300,7 @@ export function StampUploadStudio({
   };
 
   const handleSave = async () => {
-    if (!stampedDate || !review || !privacyConfirmed || saving) return;
+    if (!countryCode || !direction || !stampedDate || !review || !privacyConfirmed || saving) return;
     setSaveError(null);
     setSaving(true);
     try {
@@ -301,7 +308,7 @@ export function StampUploadStudio({
         countryCode,
         kind: "real",
         direction,
-        portOfEntry: portOfEntry.trim().toUpperCase() || countryCode,
+        portOfEntry: portOfEntry.trim().toUpperCase(),
         stampedDate,
         yearOnly: Number(stampedDate.split("-")[0]),
         redactedImageUrl: review.dataUrl,
@@ -596,21 +603,12 @@ export function StampUploadStudio({
           {/* Right: Metadata & Privacy Attestation */}
           <div className="space-y-4 lg:col-span-5">
             <div>
-              <label htmlFor={countryId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                Country
-              </label>
-              <select
-                id={countryId}
+              <SearchableCombobox
+                options={countryOptions}
                 value={countryCode}
-                onChange={(e) => setCountryCode(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
-              >
-                {COUNTRIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setCountryCode}
+                label="Country"
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -621,9 +619,10 @@ export function StampUploadStudio({
                 <select
                   id={directionId}
                   value={direction}
-                  onChange={(e) => setDirection(e.target.value as "entry" | "exit" | "both")}
+                  onChange={(e) => setDirection(e.target.value as "" | "entry" | "exit" | "both")}
                   className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
                 >
+                  <option value="">Choose direction</option>
                   <option value="entry">Entry</option>
                   <option value="exit">Exit</option>
                   <option value="both">Entry &amp; Exit</option>
@@ -638,7 +637,7 @@ export function StampUploadStudio({
                   type="text"
                   value={portOfEntry}
                   onChange={(e) => setPortOfEntry(e.target.value)}
-                  placeholder="NRT / KEF"
+                  placeholder="Airport or border code"
                   maxLength={12}
                   className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm uppercase text-[var(--ink)]"
                 />
@@ -690,7 +689,7 @@ export function StampUploadStudio({
 
             <button
               type="button"
-              disabled={saving || !stampedDate || loadingPhoto || (review ? !privacyConfirmed : Boolean(!editorPreview || preparingReview || draft))}
+              disabled={saving || !countryCode || !direction || !stampedDate || loadingPhoto || (review ? !privacyConfirmed : Boolean(!editorPreview || preparingReview || draft))}
               onClick={review ? handleSave : handleReview}
               className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] transition-colors hover:bg-[var(--coral-deep)] disabled:opacity-45"
             >

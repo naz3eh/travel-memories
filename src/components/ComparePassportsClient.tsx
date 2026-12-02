@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -8,37 +8,43 @@ import { ArrowRight } from "lucide-react";
 import { usePassports } from "@/lib/passport-store";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { getCountryByCode } from "@/lib/countries";
-import type { ScoreBreakdown, TravellerPassportData } from "@/lib/types";
+import type { TravellerPassportData } from "@/lib/types";
+import type { ComparePassport } from "@/lib/public-compare";
+
+type CompareLoadState = {
+  username: string;
+  status: "idle" | "loading" | "ready" | "error";
+  data?: ComparePassport;
+};
 
 export default function ComparePassportsClient() {
   const params = useParams<{ left: string; right: string }>();
-  const { getPassport, activeUsername } = usePassports();
+  const { allProfiles, activeUsername } = usePassports();
 
-  const leftHandle = decodeURIComponent(params.left || "demo").replace(/^@/, "");
-  const rightHandle = decodeURIComponent(params.right || "maya").replace(/^@/, "");
+  const leftHandle = decodeURIComponent(params.left || "").replace(/^@/, "");
+  const rightHandle = decodeURIComponent(params.right || "").replace(/^@/, "");
 
-  const leftRaw = getPassport(leftHandle);
-  const rightRaw = getPassport(rightHandle);
+  const leftRaw = allProfiles[leftHandle.toLowerCase()] ?? null;
+  const rightRaw = allProfiles[rightHandle.toLowerCase()] ?? null;
 
   const leftBlocked =
     leftRaw?.profile.visibility === "private" && activeUsername !== leftRaw.profile.username;
   const rightBlocked =
     rightRaw?.profile.visibility === "private" && activeUsername !== rightRaw.profile.username;
 
-  const leftData = leftBlocked ? null : leftRaw;
-  const rightData = rightBlocked ? null : rightRaw;
+  const leftRemote = usePublicComparePassport(leftHandle, !leftRaw && !leftBlocked);
+  const rightRemote = usePublicComparePassport(rightHandle, !rightRaw && !rightBlocked);
+  const leftData = leftBlocked ? null : leftRaw ? localComparePassport(leftRaw) : leftRemote.data ?? null;
+  const rightData = rightBlocked ? null : rightRaw ? localComparePassport(rightRaw) : rightRemote.data ?? null;
+  const loading = (!leftRaw && !leftBlocked && leftRemote.status === "loading") ||
+    (!rightRaw && !rightBlocked && rightRemote.status === "loading");
 
   const comparison = useMemo(() => {
     if (!leftData || !rightData) return null;
-    const leftScore = calculateTravellerScore(leftData);
-    const rightScore = calculateTravellerScore(rightData);
-
-    const leftSet = new Set(
-      leftData.visitedCountries.filter((c) => c.status !== "transit").map((c) => c.countryCode.toUpperCase()),
-    );
-    const rightSet = new Set(
-      rightData.visitedCountries.filter((c) => c.status !== "transit").map((c) => c.countryCode.toUpperCase()),
-    );
+    const leftScore = leftData.score;
+    const rightScore = rightData.score;
+    const leftSet = new Set(leftData.visitedCountryCodes);
+    const rightSet = new Set(rightData.visitedCountryCodes);
 
     const shared = Array.from(leftSet).filter((c) => rightSet.has(c));
     const onlyLeft = Array.from(leftSet).filter((c) => !rightSet.has(c));
@@ -46,6 +52,14 @@ export default function ComparePassportsClient() {
 
     return { leftScore, rightScore, shared, onlyLeft, onlyRight };
   }, [leftData, rightData]);
+
+  if (loading) {
+    return (
+      <main className="mx-auto max-w-2xl px-4 py-20 text-center">
+        <p role="status" className="text-sm text-[var(--ink-soft)]">Loading public passports for comparison…</p>
+      </main>
+    );
+  }
 
   if (!leftData || !rightData || !comparison) {
     return (
@@ -56,7 +70,7 @@ export default function ComparePassportsClient() {
             : "Couldn't load both passports"}
         </h1>
         <p className="mt-2 text-sm text-[var(--ink-soft)]">
-          Try comparing <Link prefetch={false} href="/@demo/vs/@maya" className="underline">@demo vs @maya</Link>.
+          <Link prefetch={false} href="/compare" className="underline">Search for another public passport</Link>.
         </p>
       </main>
     );
@@ -162,8 +176,8 @@ function Person({
   data,
   score,
 }: {
-  data: TravellerPassportData;
-  score: ScoreBreakdown;
+  data: ComparePassport;
+  score: ComparePassport["score"];
 }) {
   const home = getCountryByCode(data.profile.homeCountryCode);
   const first = data.profile.displayName.split(/\s+/)[0] || data.profile.username;
@@ -192,4 +206,54 @@ function Person({
       <span className="text-[9px] text-[var(--ink-soft)] sm:text-xs">{score.tier} class</span>
     </article>
   );
+}
+
+function localComparePassport(data: TravellerPassportData): ComparePassport {
+  const score = calculateTravellerScore(data);
+  return {
+    profile: {
+      username: data.profile.username,
+      displayName: data.profile.displayName,
+      homeCountryCode: data.profile.homeCountryCode,
+    },
+    score: {
+      travellerClass: score.travellerClass,
+      tier: score.tier,
+      total: score.total,
+      visitedCount: score.visitedCount,
+      continentsCount: score.continentsCount,
+      stampedCountriesCount: score.stampedCountriesCount,
+      totalFlightKm: score.totalFlightKm,
+    },
+    visitedCountryCodes: [...new Set(data.visitedCountries
+      .filter((country) => country.status !== "transit")
+      .map((country) => country.countryCode.toUpperCase()))],
+  };
+}
+
+function usePublicComparePassport(username: string, shouldLoad: boolean): CompareLoadState {
+  const [state, setState] = useState<CompareLoadState>({ username: "", status: "idle" });
+
+  useEffect(() => {
+    if (!shouldLoad) {
+      setState({ username, status: "idle" });
+      return;
+    }
+    let active = true;
+    setState({ username, status: "loading" });
+    void fetch(`/api/compare/passport?username=${encodeURIComponent(username)}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Passport unavailable.");
+        return await response.json() as ComparePassport;
+      })
+      .then((data) => {
+        if (active) setState({ username, status: "ready", data });
+      })
+      .catch(() => {
+        if (active) setState({ username, status: "error" });
+      });
+    return () => { active = false; };
+  }, [username, shouldLoad]);
+
+  return state.username === username ? state : { username, status: shouldLoad ? "loading" : "idle" };
 }
