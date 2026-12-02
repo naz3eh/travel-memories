@@ -16,7 +16,7 @@ type Scope = "Following" | "Country" | "Global";
 
 export default function LeaderboardsClient() {
   const { allProfiles, activeUsername, accountEnabled, getPassport } = usePassports();
-  const [scope, setScope] = useState<Scope>("Following");
+  const [scope, setScope] = useState<Scope>("Global");
   const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>("all");
   const [publicEntries, setPublicEntries] = useState<LeaderboardEntry[]>([]);
   const [following, setFollowing] = useState<string[]>([]);
@@ -79,7 +79,7 @@ export default function LeaderboardsClient() {
           A well-travelled circle.
         </h1>
         <p className="max-w-[650px] text-[var(--ink-soft)]">
-          A little inspiration for the next place on your list. Public profiles, here by choice.
+          Find inspiration among publicly shared journeys.
         </p>
       </div>
 
@@ -170,9 +170,9 @@ export default function LeaderboardsClient() {
       </ol>
 
       <p className="text-xs leading-relaxed text-[var(--ink-soft)]">
-        {accountEnabled ? "Public, opted-in passports. Top 50 and your position." : "Demo leaderboard."} Scores use self-reported travel plus reviewed ink bonuses.
+        {accountEnabled ? "Top 50 eligible public entries." : "Demo leaderboard."} Scores use self-reported travel plus reviewed ink bonuses.
         <br />
-        Real leaderboards are opt-in; country ranking uses the home country you choose.
+        Country rankings group travellers by home country.
       </p>
 
       <div className="mt-8 flex justify-center">
@@ -330,6 +330,7 @@ function ClassDetails({ classId, className }: { classId: string; className: stri
             <p className="text-xs text-[var(--ink-soft)]">{classInfo.oneLiner}</p>
           </div>
         </div>
+        <p className="mt-3 text-sm leading-relaxed text-[var(--ink-soft)]">{classInfo.rule}</p>
         <Link prefetch={false} href="/classes" className="font-mono-code mt-3 inline-flex min-h-9 items-center text-[10px] uppercase tracking-[0.1em] text-[var(--coral)] underline underline-offset-4">
           See all classes
         </Link>

@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_MAYA_DATA, DEMO_SAM_DATA } from "../demo-data";
-import { calculateTravellerScore, getCabinTier } from "../scoring";
+import { calculateTravellerScore, getCabinTier, TRAVELLER_CLASSES } from "../scoring";
 import type { TravellerPassportData } from "../types";
 
 describe("Traveller Score & Class engine", () => {
+  it("explains the Fledgling fallback in plain language", () => {
+    expect(TRAVELLER_CLASSES.find((travellerClass) => travellerClass.id === "fledgling")?.rule)
+      .toBe("Fewer than 3 countries outside your home country, when no other class qualifies.");
+  });
+
   it("evaluates @demo (Sam) as Business class, The Ink Collector", () => {
     const result = calculateTravellerScore(DEMO_SAM_DATA, new Date("2025-11-30T00:00:00Z"));
     expect(result.visitedCount).toBe(26);

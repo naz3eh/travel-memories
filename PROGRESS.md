@@ -6,6 +6,10 @@
 - Validation: local typecheck and dummy-only optimized build pass. Seven focused assertions cover AA text/button/foil contrast in all six palette/theme pairs and the URL bootstrap/storage fallback; near-threshold B/C day inks were darkened. UI mascot ink and synthetic fallback postmarks are warm; real photos and flags are unchanged.
 - Budget scope: no browser QA round, independent preview deployment or production change. Final combined preview belongs to the integration owner.
 
+## Section 7 leaderboard follow-up — PR #18 integration baseline
+
+The leaderboard now opens on Global, replaces outdated opt-in copy with neutral wording about eligible public entries, and shows plain-language Traveller Class qualifications. Existing privacy and eligibility filters remain unchanged. This branch starts at `5b4f797e309721c94f5fc7a2019e74391e829fa9`, the latest fetched PR #18 head; the supplied preview reported a cancelled deployment, so its source SHA could not be verified.
+
 ## Flight-entry and CSV import handoff (based on deployed 91cda9b)
 
 `src/components/FlightsTab.tsx` uses blank manual-flight values, puts flight number/date first, keeps local airport selection as the explicit route-entry path, makes airline/aircraft optional, supports dated return legs and “Save & add another,” and delegates imports to `FlightImportPanel`. Flight actions appear before statistics; zero/unknown stats and empty table headers are omitted in favor of a friendly empty state and first-flight action. The manual form labels controls by ID, rejects return dates before outbound dates in both UI and builder, and resets on a fresh open/close while retaining “Save & add another.” Owners also have a per-flight delete action with native confirmation; the store removes that leg through the existing owner-scoped passport save path.
