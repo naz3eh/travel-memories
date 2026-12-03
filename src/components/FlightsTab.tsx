@@ -4,7 +4,8 @@ import React, { useId, useMemo, useRef, useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { FlightImportPanel } from "@/components/FlightImportPanel";
 import { SearchableCombobox, type ComboboxOption } from "@/components/SearchableCombobox";
-import { Download, Plane, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { Download, Plane, Plus, Trash2, Upload, X } from "lucide-react";
+import { toast } from "sonner";
 import { AIRLINE_OPTIONS } from "@/lib/airlines";
 import { AIRPORTS, recentAirportCodes } from "@/lib/airports";
 import { getEligibleLandedCountriesForImport, getLandedCountries } from "@/lib/flight-countries";
@@ -55,7 +56,6 @@ export function FlightsTab({
   const [importModal, setImportModal] = useState(false);
   const [manualModal, setManualModal] = useState(false);
   const manualOpener = useRef<HTMLElement | null>(null);
-  const [importBanner, setImportBanner] = useState<string | null>(null);
   const [countryReview, setCountryReview] = useState({ open: false, version: 0 });
   const [countryBanner, setCountryBanner] = useState<string | null>(null);
   const [flightActionMessage, setFlightActionMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -283,13 +283,6 @@ export function FlightsTab({
         </div>
       ) : null}
 
-      {importBanner ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--sky)]/40 px-4 py-3 text-sm text-[var(--ink)]">
-          <ShieldCheck className="h-4 w-4 text-[var(--coral)]" />
-          <span>{importBanner}</span>
-        </div>
-      ) : null}
-
       {showCountryReview && onAddVisitedCountries ? (
         <LandedCountriesPanel
           key={countryReview.version}
@@ -419,7 +412,7 @@ export function FlightsTab({
           }}
           onClose={() => setImportModal(false)}
           onImported={({ format, importedCount, duplicateCount, updateCount, pnrStrippedCount }) => {
-            setImportBanner(
+            toast.success(
               `Imported ${importedCount} flight(s) from ${format.toUpperCase()}` +
                 (updateCount > 0 ? ` · updated ${updateCount} saved flight(s)` : "") +
                 (duplicateCount > updateCount ? ` · ${duplicateCount - updateCount} duplicate(s) skipped` : "") +

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
 const MemoriesTab = dynamic(() => import("./MemoriesTab").then(module => module.MemoriesTab));
 const FlightsTab = dynamic(() => import("./FlightsTab").then(module => module.FlightsTab));
 const TravellerClassReveal = dynamic(() => import("./TravellerClassReveal").then(module => module.TravellerClassReveal));
@@ -80,7 +81,14 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
   if (!data || !score) {
     if (!ready) {
-      return <main className="mx-auto max-w-3xl px-4 py-20 text-center" aria-busy="true">Loading passport…</main>;
+      return <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6" aria-busy="true">
+        <p role="status" className="sr-only">Loading passport…</p>
+        <Skeleton aria-hidden="true" className="h-72 rounded-3xl" />
+        <div aria-hidden="true" className="mt-10 flex flex-wrap gap-2">
+          {[0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-8 w-28 rounded-full" />)}
+        </div>
+        <Skeleton aria-hidden="true" className="mt-6 h-96 rounded-3xl" />
+      </main>;
     }
     return (
       <main className="mx-auto max-w-3xl px-4 py-20 text-center">

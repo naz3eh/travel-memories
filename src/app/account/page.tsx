@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Account = { id: string; email: string; available: boolean; pending: boolean };
 
@@ -83,7 +84,7 @@ export default function AccountPage() {
   return <main className="mx-auto max-w-2xl px-5 py-12 sm:py-20">
     <p className="eyebrow">Your account</p>
     <h1 className="mt-3 text-4xl text-[var(--ink)]">Account settings</h1>
-    {!ready ? <p className="mt-6" role="status">Loading your account…</p> : !signedIn ? <p className="mt-6"><Button asChild><Link prefetch={false} href="/onboarding?next=%2Faccount">Continue with Google</Link></Button></p> : <>
+    {!ready ? <div className="mt-6"><p role="status" className="sr-only">Loading your account…</p><Skeleton aria-hidden="true" className="h-64 rounded-2xl" /></div> : !signedIn ? <p className="mt-6"><Button asChild><Link prefetch={false} href="/onboarding?next=%2Faccount">Continue with Google</Link></Button></p> : <>
       {activePassport ? <p className="mt-6"><Link prefetch={false} href="/onboarding?edit=1" className="underline underline-offset-4">Edit passport and countries</Link></p> : null}
       {account ? <Card asChild className="mt-10 rounded-2xl border-[var(--rule)] p-6"><section aria-labelledby="delete-account-title">
         <h2 id="delete-account-title" className="text-2xl">Delete account</h2>
@@ -99,7 +100,7 @@ export default function AccountPage() {
           </Button>
           <p className="mt-3 text-xs leading-relaxed text-[var(--ink-soft)]">Once deletion starts, leave this page open. If it is interrupted, sign in and return here to finish.</p>
         </>}
-      </section></Card> : !error ? <p className="mt-6" role="status">Loading account settings…</p> : null}
+      </section></Card> : !error ? <div className="mt-10"><p role="status" className="sr-only">Loading account settings…</p><Skeleton aria-hidden="true" className="h-64 rounded-2xl" /></div> : null}
     </>}
     {error ? <p role="alert" className="mt-5 text-sm text-[var(--coral-deep)]">{error}</p> : null}
   </main>;

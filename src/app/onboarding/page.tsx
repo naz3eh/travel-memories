@@ -20,11 +20,13 @@ import { createClient } from "@/lib/supabase/client";
 import { isAccountPassportHandle } from "@/lib/supabase/local-passport";
 import type { JourneyLeg, Profile, VisitedCountry } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 
 const TravelGlobe = dynamic(() => import("@/components/TravelGlobe").then(module => module.TravelGlobe), { ssr: false });
+const UNDO_TOAST = "country-undo";
 type Identity = { username: string; displayName: string; avatarUrl?: string; usernameSource?: Profile["usernameSource"] };
 const continentOptions = [{ value: "All", label: "All continents" }, ...ALL_CONTINENTS.map(value => ({ value, label: value }))];
 
@@ -126,11 +128,23 @@ export default function OnboardingPage() {
     return () => { current = false; };
   }, [ready, signedIn]);
 
+  // Undo for a removed country lives in a 7s toast, driven by `removed`.
+  const undoRemoval = useRef<(event: React.MouseEvent) => void>(() => undefined);
+  undoRemoval.current = (event) => {
+    if (saving) { event.preventDefault(); return; } // was a disabled button while saving
+    if (removed) setSelected(previous => new Map(previous).set(removed.countryCode, removed));
+    setRemoved(null);
+  };
   useEffect(() => {
-    if (!removed) return;
-    const timeout = window.setTimeout(() => setRemoved(null), 7000);
-    return () => window.clearTimeout(timeout);
+    if (!removed) { toast.dismiss(UNDO_TOAST); return; }
+    const forget = () => setRemoved(current => current === removed ? null : current);
+    toast(`${getCountryByCode(removed.countryCode)?.name} removed`, {
+      id: UNDO_TOAST, position: "bottom-center", duration: 7000, closeButton: true,
+      action: { label: "Undo", onClick: event => undoRemoval.current(event) },
+      onAutoClose: forget, onDismiss: forget,
+    });
   }, [removed]);
+  useEffect(() => () => { toast.dismiss(UNDO_TOAST); }, []);
 
   const toggleCountry = useCallback((code: string) => {
     if (saving || !getCountryByCode(code)) return;
@@ -314,9 +328,5 @@ export default function OnboardingPage() {
       </Button>
     </div>
     {error || storageError ? <p role="alert" className="mt-4 text-sm">{error || storageError}</p> : null}
-    {removed ? <div role="status" className="country-editor-undo"><span>{getCountryByCode(removed.countryCode)?.name} removed</span>
-      <button type="button" disabled={saving} onClick={() => { setSelected(previous => new Map(previous).set(removed.countryCode, removed)); setRemoved(null); }}>Undo</button>
-      <button type="button" aria-label="Dismiss undo" className="search-combobox-clear" onClick={() => setRemoved(null)}><X size={16} /></button>
-    </div> : null}
   </div></main>;
 }

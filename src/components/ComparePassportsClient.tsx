@@ -11,6 +11,7 @@ import { getCountryByCode } from "@/lib/countries";
 import type { TravellerPassportData } from "@/lib/types";
 import type { ComparePassport } from "@/lib/public-compare";
 import { signInHref } from "@/lib/auth-routing";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type CompareLoadState = {
   username: string;
@@ -58,8 +59,13 @@ export default function ComparePassportsClient() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-2xl px-4 py-20 text-center">
-        <p role="status" className="text-sm text-[var(--ink-soft)]">Loading public passports for comparison…</p>
+      <main className="mx-auto max-w-5xl px-4 pb-16 pt-10 sm:px-6" aria-busy="true">
+        <p role="status" className="sr-only">Loading public passports for comparison…</p>
+        <div aria-hidden="true" className="grid gap-8 sm:grid-cols-2">
+          <Skeleton className="h-40 rounded-3xl" />
+          <Skeleton className="h-40 rounded-3xl" />
+        </div>
+        <Skeleton aria-hidden="true" className="mx-auto mt-9 h-72 max-w-[900px] rounded-3xl sm:mt-14" />
       </main>
     );
   }

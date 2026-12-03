@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface ShareCardModalProps {
   profile: Profile;
@@ -44,7 +45,10 @@ function CardPreview({ src, format, alt }: { src: string; format: CardFormat; al
         className="relative grid w-full place-items-center overflow-hidden rounded-xl bg-[var(--paper-elevated)]"
         style={{ aspectRatio: `${width} / ${height}`, maxWidth: `${42 * width / height}dvh` }}
       >
-        {loadState === "loading" ? <p role="status" className="text-center text-xs text-[var(--muted)]">Preparing preview…</p> : null}
+        {loadState === "loading" ? <>
+          <p role="status" className="sr-only">Preparing preview…</p>
+          <Skeleton aria-hidden="true" className="absolute inset-0 rounded-none" />
+        </> : null}
         {loadState === "error" ? (
           <button
             type="button"
