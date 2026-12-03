@@ -67,4 +67,13 @@ describe("public profile metadata", () => {
     expect(mocks.loadPublicPassport).not.toHaveBeenCalled();
     expect(page.props).toEqual({ username: "maya" });
   });
+
+  it("still describes a passport whose share card isn't rendered yet", async () => {
+    mocks.publicProfileCard.mockResolvedValueOnce(null);
+    mocks.loadPublicPassport.mockResolvedValueOnce({ ...DEMO_MAYA_DATA, profile: { ...DEMO_MAYA_DATA.profile, id: "", username: "alex_a", displayName: "Alex" } });
+    const metadata = await generateMetadata({ params: Promise.resolve({ username: "alex_a" }) });
+    expect(metadata.title).toMatch(/^Alex · .+ \| Travel Memories$/);
+    expect((metadata.twitter as { card: string }).card).toBe("summary");
+    expect((metadata.alternates?.canonical as URL).pathname).toBe("/@alex_a");
+  });
 });

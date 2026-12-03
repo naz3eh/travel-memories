@@ -21,7 +21,18 @@ export async function generateMetadata({ params }: UserPageProps) {
   const username = (await params).username.toLowerCase();
   if (!Object.hasOwn(DEMO_PROFILES, username)) {
     const card = await publicProfileCard(username);
-    if (!card) return {};
+    if (!card) {
+      // No current stored card yet (it renders when the owner next opens their passport):
+      // still describe the passport so links preview with a title and summary.
+      const passport = await loadPublicPassport(username).catch(() => null);
+      if (!passport) return {};
+      const travellerClass = calculateTravellerScore(passport).travellerClass.name;
+      return shareCardMetadata(
+        `${passport.profile.displayName} · ${travellerClass} | Travel Memories`,
+        `Explore ${passport.profile.displayName}’s travel passport, then create your own.`,
+        `/@${passport.profile.username}`,
+      );
+    }
     const imagePath = cardImagePath(card);
     return shareCardMetadata(
       `${card.name} | Travel Memories`, "Explore this travel passport, then create your own.",
