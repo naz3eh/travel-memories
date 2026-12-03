@@ -5,6 +5,8 @@ import { X } from "lucide-react";
 import { getFlightCountryCount } from "@/lib/flight-countries";
 import { parseFlightCsv, prepareFlightImport, type FlightImportResult } from "@/lib/importers";
 import type { JourneyLeg } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 export interface FlightImportPanelProps {
   existingLegs: JourneyLeg[];
@@ -27,7 +29,6 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
   const [importError, setImportError] = useState<string | null>(null);
   const confirming = useRef(false);
   const importRequest = useRef(0);
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const instructionsId = useId();
   const fileInputId = useId();
@@ -47,15 +48,11 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
     return { previewFlightCount: flights.length, previewCountryCount: getFlightCountryCount(flights) };
   }, [preview]);
 
+  // Return focus to the opener ourselves: Radix's own restore can capture the
+  // dialog's close button when Strict Mode mounts effects twice.
   useEffect(() => {
-    const dialog = dialogRef.current;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog?.showModal();
-    closeRef.current?.focus();
-    return () => {
-      dialog?.close();
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
+    return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, []);
 
   const handleCsvFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -113,13 +110,16 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 text-[var(--ink)] shadow-2xl backdrop:bg-[var(--scrim)]/65 backdrop:backdrop-blur-sm"
-      aria-modal="true"
+    <Dialog open onOpenChange={(open) => { if (!open) handleClose(); }}>
+    {/* Above the paper texture, as the native top-layer dialog was. Focus returns to the opener on close. */}
+    <DialogContent
+      aria-describedby={undefined}
+      aria-labelledby={undefined}
       aria-label="Import flights CSV"
-      onCancel={(event) => { event.preventDefault(); handleClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) handleClose(); }}
+      onOpenAutoFocus={(event) => { event.preventDefault(); closeRef.current?.focus(); }}
+      onCloseAutoFocus={(event) => event.preventDefault()}
+      overlayClassName="z-[70]"
+      className="z-[70] max-h-[90vh] max-w-2xl overflow-y-auto overscroll-contain p-6"
     >
       <div>
         <div className="flex items-start justify-between">
@@ -127,17 +127,19 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
             <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
               FLIGHTY · OPENFLIGHTS · MYFLIGHTRADAR24
             </p>
-            <h3 className="font-display text-2xl text-[var(--ink)]">Import your flight log</h3>
+            <DialogTitle className="font-display text-2xl text-[var(--ink)]">Import your flight log</DialogTitle>
           </div>
-          <button
+          <Button
             ref={closeRef}
             type="button"
+            variant="outline"
+            size="icon"
             onClick={handleClose}
             aria-label="Close flight import"
-            className="rounded-full border border-[var(--line)] p-2 text-[var(--ink)] disabled:opacity-50"
+            className="bg-transparent disabled:opacity-50"
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
 
         <p className="mt-2 text-sm text-[var(--ink-soft)]">
@@ -160,7 +162,7 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
         <div className="mt-4 flex flex-wrap gap-2">
           <label
             htmlFor={fileInputId}
-            className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] focus-within:ring-2 focus-within:ring-[var(--ink)]"
+            className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] focus-within:outline-2 focus-within:outline-offset-[5px] focus-within:outline-[var(--ring)]"
           >
             Select CSV file
             <input
@@ -250,19 +252,22 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
               </table>
             </div>
 
-            <button
+            <Button
               type="button"
+              variant="accent"
+              size="lg"
               disabled={!unique.length && !updateCount}
               onClick={handleConfirm}
-              className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
+              className="disabled:opacity-50"
             >
               {unique.length || !updateCount
                 ? invalidRows.length ? `Import the ${unique.length} valid rows` : `Import ${unique.length} flight(s)`
                 : `Update ${updateCount} saved flight(s)`}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
-    </dialog>
+    </DialogContent>
+    </Dialog>
   );
 }

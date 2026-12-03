@@ -1,6 +1,20 @@
 @import "tailwindcss";
 @import "./journal.css";
 @import "./onboarding.css";
+@import "tw-animate-css";
+
+/* State variants used by shadcn/ui components (from shadcn/tailwind.css). */
+@custom-variant data-open { &:where([data-state="open"]), &:where([data-open]:not([data-open="false"])) { @slot; } }
+@custom-variant data-closed { &:where([data-state="closed"]), &:where([data-closed]:not([data-closed="false"])) { @slot; } }
+@custom-variant data-checked { &:where([data-state="checked"]), &:where([data-checked]:not([data-checked="false"])) { @slot; } }
+@custom-variant data-unchecked { &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) { @slot; } }
+@custom-variant data-selected { &:where([data-selected="true"]) { @slot; } }
+@custom-variant data-disabled { &:where([data-disabled="true"]), &:where([data-disabled]:not([data-disabled="false"])) { @slot; } }
+@custom-variant data-active { &:where([data-state="active"]), &:where([data-active]:not([data-active="false"])) { @slot; } }
+@custom-variant data-horizontal { &:where([data-orientation="horizontal"]) { @slot; } }
+@custom-variant data-vertical { &:where([data-orientation="vertical"]) { @slot; } }
+/* shadcn `dark:` follows the app's day/night toggle. */
+@custom-variant dark (&:where([data-theme="night"], [data-theme="night"] *));
 
 @font-face {
   font-family: "Travel Memories Wordmark";
@@ -56,12 +70,54 @@
   --font-display: "Fraunces", Georgia, serif;
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  /* shadcn tokens alias palette C (src/lib/palettes.ts), so day/night follow it.
+     `--muted` stays the app's muted ink; shadcn's muted surface is mapped in @theme. */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper-elevated);
+  --card-foreground: var(--ink);
+  --popover: var(--paper-elevated);
+  --popover-foreground: var(--ink);
+  --primary: var(--coral);
+  --primary-foreground: var(--button-ink);
+  --secondary: var(--paper-warm);
+  --secondary-foreground: var(--ink);
+  --accent: var(--paper-warm);
+  --accent-foreground: var(--ink);
+  --destructive: var(--coral-deep);
+  --border: var(--rule);
+  --input: var(--rule);
+  /* Soft cocoa/amber focus ring, tuned to keep ≥3:1 against every paper surface. */
+  --ring: color-mix(in srgb, var(--coral) 70%, transparent);
+  --radius: 1rem;
 }
 
 [data-theme="night"] {
   color-scheme:dark;
   --hero-button: var(--accent-text);
   --hero-button-ink: var(--paper-stage);
+  --ring: color-mix(in srgb, var(--accent-text) 60%, transparent);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--paper-warm);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 }
 
 * {
@@ -105,7 +161,7 @@ body::after { content:""; pointer-events:none; position:fixed; inset:0; z-index:
 }
 .landing-header { background:color-mix(in srgb,var(--sky-top) 94%,transparent); }
 .time-pill { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; min-width:82px; padding:8px 12px; border:1px solid var(--rule); border-radius:40px; color:var(--ink); font-size:12px; background:color-mix(in srgb,var(--paper) 35%,transparent); }
-:focus-visible { outline:2px solid var(--ink); outline-offset:5px; }
+:focus-visible { outline:2px solid var(--ring); outline-offset:5px; }
 button, a, input, select { -webkit-tap-highlight-color:transparent; }
 .rounded-3xl.border { box-shadow:0 14px 38px color-mix(in srgb,var(--shadow) 5%,transparent); }
 .paper-cutout { filter:drop-shadow(2px 5px 3px color-mix(in srgb,var(--shadow) 12%,transparent)); }

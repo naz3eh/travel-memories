@@ -5,6 +5,7 @@ import { preload } from "react-dom";
 import { ChevronLeft, ChevronRight, Share2 } from "lucide-react";
 import Link from "next/link";
 import type { Profile, ScoreBreakdown } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 
 interface TravellerClassRevealProps {
   profile: Profile;
@@ -178,9 +179,9 @@ export function TravellerClassReveal({
           </div>
 
           {!active.isFinal ? (
-            <button type="button" onClick={() => setSlide(slides.length - 1)} className="min-h-11 px-2 text-xs underline underline-offset-4">
+            <Button type="button" onClick={() => setSlide(slides.length - 1)} variant="link" size="touch" className="px-2 text-xs">
               Skip to class
-            </button>
+            </Button>
           ) : onShare ? (
             <button
               type="button"

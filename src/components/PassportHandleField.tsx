@@ -5,6 +5,9 @@ import { Pencil } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { cleanHandleAlternatives } from "@/lib/passport-handle";
 import { isAccountPassportHandle } from "@/lib/supabase/local-passport";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export function PassportHandleField({ value, onChange, currentHandle, alias, disabled, readOnly, onAvailability }: {
   value: string; onChange: (value: string) => void; currentHandle?: string; alias?: string; disabled?: boolean; readOnly?: boolean;
@@ -49,17 +52,17 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
     <button type="button" disabled={disabled} className="country-editor-chip max-w-full" aria-expanded={editing} onClick={() => setEditing(open => !open)}>
       <span className="min-w-0 truncate">Your passport: @{value}</span><Pencil className="shrink-0" size={13} aria-hidden="true" />
     </button>
-    {editing ? <label className="mt-3 block max-w-sm">Passport handle
-      <input className="mt-1 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 text-base"
+    {editing ? <Label className="mt-3 block max-w-sm">Passport handle
+      <Input className="mt-1 block min-h-12 border-[var(--rule)] bg-[var(--paper)] py-0 text-base"
         value={value} maxLength={30} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={disabled}
         onChange={event => onChange(event.target.value.toLowerCase())} aria-describedby="passport-handle-status" />
-    </label> : null}
+    </Label> : null}
     <p id="passport-handle-status" role="status" className="mt-2 text-xs text-[var(--ink-soft)]">
       {status === "checking" ? "Checking your handle…" : status === "taken" ? "That handle is taken. Try another." : status === "invalid" ? "Use up to 30 letters, numbers, dots or underscores; no dot at either end." : status === "error" ? "Couldn’t check your handle. Edit it or try again shortly." : currentHandle ? "Available · your privacy stays the same." : "Your handle is visible to everyone."}
     </p>
-    {status === "error" ? <button type="button" disabled={disabled} className="min-h-11 underline underline-offset-4" onClick={() => setAttempt(value => value + 1)}>Retry handle check</button> : null}
+    {status === "error" ? <Button type="button" disabled={disabled} variant="link" size="touch" onClick={() => setAttempt(value => value + 1)}>Retry handle check</Button> : null}
     {alternatives.length ? <div className="mt-2 flex flex-wrap gap-2">{alternatives.map(handle => <button type="button" className="country-editor-chip" disabled={disabled} key={handle} onClick={() => onChange(handle)}>@{handle}</button>)}</div> : null}
-    {alias && alias !== value && currentHandle ? <button type="button" className="mt-2 min-h-11 underline underline-offset-4" disabled={disabled} onClick={() => { onChange(alias); setEditing(true); }}>Use @{alias} instead</button> : null}
+    {alias && alias !== value && currentHandle ? <Button type="button" variant="link" size="touch" className="mt-2" disabled={disabled} onClick={() => { onChange(alias); setEditing(true); }}>Use @{alias} instead</Button> : null}
     </>}
   </div>;
 }

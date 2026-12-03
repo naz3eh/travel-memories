@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Check, Copy, Download, ExternalLink, X } from "lucide-react";
 import { CARD_DIMENSIONS, cardImagePath, cardSharePath, cardRevision, getCardClass, makeCardSnapshot, xShareIntent, xShareText, type CardFormat, type CardSnapshot } from "@/lib/share-card";
 import { ensureStoredCard, type StoredCard } from "@/lib/stored-share-cards";
@@ -8,6 +8,11 @@ import { isPositiveShareCardStat, shareCardHighlights, shareCardStats } from "@/
 import type { Profile, ScoreBreakdown } from "@/lib/types";
 import { usePassports } from "@/lib/passport-store";
 import { usePalette } from "@/components/PaletteProvider";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface ShareCardModalProps {
   profile: Profile;
@@ -40,7 +45,10 @@ function CardPreview({ src, format, alt }: { src: string; format: CardFormat; al
         className="relative grid w-full place-items-center overflow-hidden rounded-xl bg-[var(--paper-elevated)]"
         style={{ aspectRatio: `${width} / ${height}`, maxWidth: `${42 * width / height}dvh` }}
       >
-        {loadState === "loading" ? <p role="status" className="text-center text-xs text-[var(--muted)]">Preparing preview…</p> : null}
+        {loadState === "loading" ? <>
+          <p role="status" className="sr-only">Preparing preview…</p>
+          <Skeleton aria-hidden="true" className="absolute inset-0 rounded-none" />
+        </> : null}
         {loadState === "error" ? (
           <button
             type="button"
@@ -77,7 +85,7 @@ export function ShareCardPreparationStatus({ status, onRetry }: {
 }) {
   return status === "error" ? (
     <p role="status" className="mt-5 text-sm text-[var(--muted)]">
-      Your card couldn’t be saved. <button type="button" onClick={onRetry} className="min-h-11 underline">Try again</button>
+      Your card couldn’t be saved. <Button type="button" onClick={onRetry} variant="link" size="touch" className="underline-offset-auto">Try again</Button>
     </p>
   ) : <p role="status" className="mt-5 text-sm text-[var(--muted)]">Preparing your share card…</p>;
 }
@@ -97,7 +105,6 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
   const [shareFile, setShareFile] = useState<File | null>(null);
   const [showXComposer, setShowXComposer] = useState(false);
   const [imageCopyStatus, setImageCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const shareable = profile.visibility !== "private";
   const revision = shareable ? cardRevision(makeCardSnapshot(profile, score, undefined, paletteId)) : "";
   const storedCard = shareable && prepared && prepared.dataVersion === profile.shareCardDataVersion &&
@@ -144,16 +151,11 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
     return () => { active = false; };
   }, [imagePath, profile.username, format]);
 
+  // Return focus to the opener ourselves: Radix's own restore can capture the
+  // dialog's close button when Strict Mode mounts effects twice.
   useEffect(() => {
-    const dialog = dialogRef.current;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog?.showModal();
-    return () => {
-      dialog?.close();
-      // React can remove the dialog before close() runs, bypassing the native
-      // dialog's focus restoration. Restore the still-connected opener explicitly.
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
+    return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, []);
 
   const copyLink = async () => {
@@ -193,29 +195,33 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      onCancel={onClose}
-      aria-labelledby="share-card-title"
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-3xl border border-[var(--rule)] bg-[var(--paper)] p-5 text-[var(--ink)] shadow-2xl backdrop:bg-black/65 sm:p-6"
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    {/* Above the paper texture, as the native top-layer dialog was; backdrop clicks don't close it. */}
+    <DialogContent
+      onCloseAutoFocus={(event) => event.preventDefault()}
+      onInteractOutside={(event) => event.preventDefault()}
+      overlayClassName="z-[70] bg-black/65 backdrop-blur-none"
+      className="z-[70] max-h-[calc(100dvh-2rem)] max-w-2xl overflow-y-auto border-[var(--rule)] p-5 sm:p-6"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="share-card-title" className="font-display text-2xl">Share Traveller Class</h2>
-          <p className="mt-1 text-sm text-[var(--muted)]">
+          <DialogTitle className="font-display text-2xl">Share Traveller Class</DialogTitle>
+          <DialogDescription className="mt-1 text-sm text-[var(--muted)]">
             {!shareable
               ? "Sharing is off while your passport is private."
               : "Anyone with the link can see this card, not your passport."}
-          </p>
+          </DialogDescription>
         </div>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="icon"
           onClick={onClose}
           aria-label="Close share modal"
-          className="shrink-0 rounded-full border border-[var(--rule)] p-3"
+          className="shrink-0 border-[var(--rule)] bg-transparent p-3 text-inherit"
         >
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       {shareable ? <>
@@ -267,14 +273,14 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
               {imageCopyStatus === "copied" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               <span aria-live="polite">{imageCopyStatus === "copied" ? "Image copied" : "Copy image"}</span>
             </button>
-            <button
+            <Button
               type="button"
               onClick={copyLink}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--rule)] px-4 text-xs font-semibold"
+              variant="outline" size="touch" className="border-[var(--rule)] bg-transparent px-4 text-xs font-semibold text-inherit"
             >
               {copyStatus === "copied" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               <span aria-live="polite">{copyStatus === "copied" ? "Link copied" : "Copy card link"}</span>
-            </button>
+            </Button>
         <a
           href={imagePath}
           onClick={async event => {
@@ -295,19 +301,20 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         </a>
       </div></> : null}
       {copyStatus === "manual" ? (
-        <label className="mt-4 block text-sm">
+        <Label className="mt-4 block text-sm">
           Copy this link
-          <input
+          <Input
             readOnly
             type="url"
             value={shareUrl}
             onFocus={(event) => event.currentTarget.select()}
-            className="mt-1 w-full rounded-xl border border-[var(--rule)] p-2"
+            className="mt-1 border-[var(--rule)] bg-transparent p-2"
           />
-        </label>
+        </Label>
       ) : null}
       {imageCopyStatus === "failed" ? <p role="status" className="mt-3 text-sm text-[var(--muted)]">Image copy isn’t available in this browser.</p> : null}
       </> : null}
-    </dialog>
+    </DialogContent>
+    </Dialog>
   );
 }

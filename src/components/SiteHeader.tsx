@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, LogOut, Menu, Moon, Pencil, Settings, Stamp, Sun, X } from "lucide-react";
+import { Menu, Moon, Pencil, Settings, Stamp, Sun, X } from "lucide-react";
 import { usePassports } from "@/lib/passport-store";
 import { createClient } from "@/lib/supabase/client";
 import { signInHref } from "@/lib/auth-routing";
+import type { AccountLink } from "@/components/AccountMenu";
+import { Button } from "@/components/ui/button";
 
 const NAV_LINKS = [
   { href: "/@demo", label: "Explore a passport" },
@@ -15,10 +18,10 @@ const NAV_LINKS = [
   { href: "/compare", label: "Compare" },
 ];
 
-const menuItemClass =
-  "flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[var(--ink)] hover:bg-[var(--paper-warm)] focus-visible:bg-[var(--paper-warm)] focus-visible:outline-2 focus-visible:outline-[var(--coral)]";
+const AccountMenu = dynamic(() => import("./AccountMenu").then((module) => module.AccountMenu));
+const MobileNav = dynamic(() => import("./MobileNav").then((module) => module.MobileNav), { ssr: false });
 
-function accountLinks(username: string) {
+function accountLinks(username: string): AccountLink[] {
   return [
     { href: `/@${username}`, label: "View my passport", icon: Stamp },
     { href: "/onboarding?edit=1", label: "Edit passport", icon: Pencil },
@@ -37,130 +40,13 @@ function TimeToggle() {
   </button>;
 }
 
-function AccountMenu({ username, displayName, avatarUrl, signingOut, onSignOut }: {
-  username: string;
-  displayName: string;
-  avatarUrl?: string;
-  signingOut: boolean;
-  onSignOut: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const close = (focusTrigger = false) => {
-    setOpen(false);
-    if (focusTrigger) triggerRef.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const onPointerDown = (event: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close(true);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  const onMenuKeyDown = (event: React.KeyboardEvent) => {
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []);
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const next = event.key === "ArrowDown" ? index + 1 : index - 1;
-      items[(next + items.length) % items.length]?.focus();
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      items[0]?.focus();
-    } else if (event.key === "End") {
-      event.preventDefault();
-      items[items.length - 1]?.focus();
-    } else if (event.key === "Tab") {
-      close();
-    }
-  };
-
-  return (
-    <div ref={rootRef} className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls="account-menu"
-        onClick={() => setOpen((value) => !value)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown") {
-            event.preventDefault();
-            setOpen(true);
-          }
-        }}
-        className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper)] py-1.5 pl-1.5 pr-3 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper-warm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--coral)]"
-      >
-        {avatarUrl ? (
-          <img src={avatarUrl} alt="" width={28} height={28} referrerPolicy="no-referrer"
-            className="h-7 w-7 rounded-full object-cover" />
-        ) : (
-          <span aria-hidden="true"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--coral)] text-xs font-bold text-[#FCF8F2]">
-            {(displayName || username).charAt(0).toUpperCase()}
-          </span>
-        )}
-        <span className="max-w-[180px] truncate">@{username}</span>
-        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
-      </button>
-      {open ? (
-        <div
-          ref={menuRef}
-          id="account-menu"
-          role="menu"
-          aria-label="Account"
-          onKeyDown={onMenuKeyDown}
-          className="absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border border-[var(--line)] bg-[var(--paper-elevated)] p-1.5 shadow-lg"
-        >
-          {accountLinks(username).map(({ href, label, icon: ItemIcon }) => (
-            <Link
-              prefetch={false}
-              key={href}
-              href={href}
-              role="menuitem"
-              onClick={() => close()}
-              className={menuItemClass}
-            >
-              <ItemIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {label}
-            </Link>
-          ))}
-          <div role="separator" className="mx-2 my-1 border-t border-[var(--line)]" />
-          <button
-            type="button"
-            role="menuitem"
-            disabled={signingOut}
-            onClick={() => { close(); onSignOut(); }}
-            className={`${menuItemClass} text-[var(--ink-soft)]`}
-          >
-            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {signingOut ? "Signing out…" : "Sign out"}
-          </button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const { activeUsername, activePassport, signedIn } = usePassports();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileNavLoaded, setMobileNavLoaded] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
@@ -225,97 +111,56 @@ export function SiteHeader() {
               username={activeUsername}
               displayName={activePassport?.profile.displayName ?? activeUsername}
               avatarUrl={activePassport?.profile.avatarUrl}
+              links={accountLinks(activeUsername)}
               signingOut={signingOut}
               onSignOut={signOut}
             />
           ) : showCta ? (
-            <Link
-              prefetch={false}
-              href={ctaHref}
-              className="journal-button compact"
-            >
-              {ctaLabel}
-            </Link>
+            <Button asChild size="compact">
+              <Link prefetch={false} href={ctaHref}>
+                {ctaLabel}
+              </Link>
+            </Button>
           ) : null}
           <TimeToggle />
         </div>
 
         {/* Mobile actions: compact single-line Sign up pill + accessible menu toggle */}
         <div className="site-header-actions flex items-center gap-2 xl:hidden">
-          {showCta ? <Link
-            prefetch={false}
-            href={ctaHref}
-            className="site-header-signup journal-button compact"
-          >
-            <span className="max-w-[27vw] truncate">{activeUsername ? `@${activeUsername}` : "Sign up"}</span>
-          </Link> : null}
+          {showCta ? <Button asChild size="compact" className="site-header-signup">
+            <Link prefetch={false} href={ctaHref}>
+              <span className="max-w-[27vw] truncate">{activeUsername ? `@${activeUsername}` : "Sign up"}</span>
+            </Link>
+          </Button> : null}
           <TimeToggle />
           <button
+            ref={menuButtonRef}
             type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            aria-haspopup="dialog"
             aria-expanded={mobileOpen}
-            aria-controls="mobile-navigation"
+            onClick={() => { setMobileNavLoaded(true); setMobileOpen((open) => !open); }}
             className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
+          {/* Loaded on the first tap, so the Sheet isn't in the initial bundle. */}
+          {mobileNavLoaded ? (
+            <MobileNav
+              open={mobileOpen}
+              onOpenChange={setMobileOpen}
+              returnFocusTo={menuButtonRef}
+              navLinks={NAV_LINKS}
+              accountLinks={signedIn && activeUsername ? accountLinks(activeUsername) : null}
+              signingOut={signingOut}
+              onSignOut={signOut}
+              ctaHref={ctaHref}
+              ctaLabel={ctaLabel}
+            />
+          ) : null}
         </div>
       </div>
 
-      {/* Mobile Drawer: same wordmark + Plex Mono uppercase nav treatment */}
-      {mobileOpen ? (
-        <div id="mobile-navigation" className="border-t border-[var(--line)] bg-[var(--paper)] px-4 py-5 xl:hidden">
-          <nav aria-label="Mobile navigation" className="flex flex-col gap-4">
-            {signedIn && activeUsername ? (
-              <>
-                {accountLinks(activeUsername).map(({ href, label, icon: ItemIcon }) => (
-                  <Link
-                    prefetch={false}
-                    key={href}
-                    href={href}
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-2.5 text-sm font-semibold text-[var(--ink)]"
-                  >
-                    <ItemIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {label}
-                  </Link>
-                ))}
-                <div className="border-t border-[var(--line)]" />
-                <button
-                  type="button"
-                  disabled={signingOut}
-                  onClick={signOut}
-                  className="flex items-center gap-2.5 text-left text-sm font-semibold text-[var(--ink-soft)]"
-                >
-                  <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {signingOut ? "Signing out…" : "Sign out"}
-                </button>
-                <div className="border-t border-[var(--line)]" />
-              </>
-            ) : null}
-            {NAV_LINKS.map((item) => (
-              <Link
-                prefetch={false}
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="font-mono-code text-[13px] uppercase tracking-[0.12em] text-[var(--ink)] opacity-85 hover:opacity-100"
-              >
-                {item.label}
-              </Link>
-            ))}
-            <Link
-              prefetch={false}
-              href={ctaHref}
-              onClick={() => setMobileOpen(false)}
-              className="font-mono-code mt-2 inline-flex justify-center rounded-full bg-[var(--coral)] px-4 py-3 text-[12px] uppercase tracking-[0.1em] text-[#FCF8F2]"
-            >
-              {ctaLabel}
-            </Link>
-          </nav>
-        </div>
-      ) : null}
       {signOutFailed && signedIn ? <p role="alert" className="px-4 pb-2 text-center text-sm text-[var(--coral-deep)]">Couldn’t sign out. Please try again.</p> : null}
     </header>
   );

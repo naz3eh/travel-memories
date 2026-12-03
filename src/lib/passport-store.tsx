@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import demoSeed from "@/lib/demo-passports.json";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { createMemoryId } from "@/lib/memory-identity";
@@ -10,6 +11,8 @@ import { retryPassportSnapshot, rollbackPassportSnapshot, type FailedPassportSna
 import {
   ACTIVE_USER_KEY, isAccountPassportHandle, loadPassportSetup, prepareLocalPassport, STORAGE_KEY,
 } from "@/lib/supabase/local-passport";
+
+const STORAGE_ERROR_TOAST = "passport-storage-error";
 import { savePassportChanges } from "@/lib/supabase/passports";
 import { resetStoredCardSession } from "@/lib/stored-share-cards";
 import { googleProfileDefaults } from "@/lib/onboarding-defaults";
@@ -967,6 +970,31 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     setStorageError(null);
   };
 
+  const storageErrorKind = !storageError ? null
+    : pendingPrivacyCleanup.current ? "privacy"
+    : failedSave.current ? (failedSave.current.routeRecovery ? "recover" : "failed")
+    : mediaCleanupFailures.current.length ? "media" : "plain";
+  const storageErrorHandlers = useRef({ retry: retryStorageError, recover: recoverStorageError, clear: clearStorageError });
+  storageErrorHandlers.current = { retry: retryStorageError, recover: recoverStorageError, clear: clearStorageError };
+  useEffect(() => {
+    if (!storageError || !storageErrorKind) { toast.dismiss(STORAGE_ERROR_TOAST); return; }
+    // Buttons never close the toast themselves: it follows storageError.
+    const button = (label: string, run: "retry" | "recover" | "clear") => ({
+      label,
+      onClick: (event: React.MouseEvent) => { event.preventDefault(); storageErrorHandlers.current[run](); },
+    });
+    const actions = {
+      privacy: { action: button("Retry", "retry") },
+      recover: { action: button("Retry", "retry"), cancel: button("Back to setup", "recover") },
+      failed: { action: button("Retry", "retry"), cancel: button("Dismiss", "clear") },
+      media: { action: button("Retry cleanup", "retry"), cancel: button("Dismiss", "clear") },
+      plain: { action: button("Dismiss", "clear") },
+    }[storageErrorKind];
+    toast.error(<span aria-hidden="true">{storageError}</span>, {
+      id: STORAGE_ERROR_TOAST, duration: Infinity, dismissible: false, ...actions,
+    });
+  }, [storageError, storageErrorKind]);
+
   const activePassport = activeUsername ? getPassport(activeUsername) : null;
 
   return (
@@ -1005,60 +1033,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       <React.Fragment key={accountGeneration.current}>{children}</React.Fragment>
-      {savePending && !storageError ? (
-        <div role="status" className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-xs text-[var(--ink)] shadow-xl">
-          Saving passport…
-          <progress aria-label="Saving passport" className="h-1 w-24 accent-[var(--coral)]" />
-        </div>
-      ) : null}
-      {storageError ? (
-        <div
-          role="alert"
-          className="fixed bottom-4 right-4 z-50 flex max-w-xl flex-wrap items-center gap-3 rounded-2xl border border-[var(--coral)] bg-[var(--paper)] px-4 py-3 text-xs text-[var(--ink)] shadow-xl"
-        >
-          <span>{storageError}</span>
-          {pendingPrivacyCleanup.current ? (
-            <button type="button" onClick={retryStorageError}
-              className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline">
-              Retry
-            </button>
-          ) : failedSave.current ? (
-            <>
-              <button type="button" onClick={retryStorageError}
-                className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline">
-                Retry
-              </button>
-              {failedSave.current.routeRecovery ? (
-                <button type="button" onClick={recoverStorageError}
-                  className="font-mono-code shrink-0 uppercase text-[var(--ink-soft)] hover:underline">
-                  Back to setup
-                </button>
-              ) : (
-                <button type="button" onClick={clearStorageError}
-                  className="font-mono-code shrink-0 uppercase text-[var(--ink-soft)] hover:underline">
-                  Dismiss
-                </button>
-              )}
-            </>
-          ) : mediaCleanupFailures.current.length ? (
-            <>
-              <button type="button" onClick={retryStorageError}
-                className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline">
-                Retry cleanup
-              </button>
-              <button type="button" onClick={clearStorageError}
-                className="font-mono-code shrink-0 uppercase text-[var(--ink-soft)] hover:underline">
-                Dismiss
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={clearStorageError}
-              className="font-mono-code shrink-0 uppercase text-[var(--coral)] hover:underline">
-              Dismiss
-            </button>
-          )}
-        </div>
-      ) : null}
+      {/* Saves are optimistic and silent; only failures surface, as a persistent toast.
+          Sonner announces politely, so the message is also an assertive alert. */}
+      <p role="alert" className="sr-only">{storageError}</p>
     </PassportContext.Provider>
   );
 }

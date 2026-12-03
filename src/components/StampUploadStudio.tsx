@@ -15,6 +15,10 @@ import {
   type StampRect,
 } from "@/lib/stamp-privacy";
 import type { Stamp } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 interface StampUploadStudioProps {
   returnFocusTo?: HTMLElement | null;
@@ -88,7 +92,6 @@ export function StampUploadStudio({
   const stampDateId = useId();
   const directionId = useId();
   const portId = useId();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [privacyConfirmed, setPrivacyConfirmed] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -259,12 +262,8 @@ export function StampUploadStudio({
   };
 
   useEffect(() => {
-    const dialog = dialogRef.current;
     const opener = returnFocusTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    dialog?.showModal();
-    closeRef.current?.focus();
     return () => {
-      dialog?.close();
       if (opener?.isConnected) {
         opener.focus({ preventScroll: true });
         opener.scrollIntoView({ block: "nearest", behavior: "instant" });
@@ -328,17 +327,8 @@ export function StampUploadStudio({
   };
 
   const visibleCrop = draft?.tool === "crop" ? draft.rect : crop;
-  const focusBoundary = (edge: "first" | "last") => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const controls = [...dialog.querySelectorAll<HTMLElement>(
-      'button, input, select, textarea, a[href], [tabindex]',
-    )].filter((node) => !node.hasAttribute("data-focus-guard") && node.tabIndex >= 0 &&
-      !node.matches(":disabled") && node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
-    (edge === "first" ? controls[0] : controls.at(-1))?.focus();
-  };
   const photoPicker = (
-    <label className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] focus-within:ring-2 focus-within:ring-[var(--ink)]">
+    <label className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] focus-within:outline-2 focus-within:outline-offset-[5px] focus-within:outline-[var(--ring)]">
       {sourceImage || intakeError || loadingPhoto ? "Replace photo" : "Choose photo"}
       <input
         type="file"
@@ -350,35 +340,40 @@ export function StampUploadStudio({
   );
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="fixed inset-0 m-auto max-h-[92vh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto overscroll-contain rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 text-[var(--ink)] shadow-2xl backdrop:bg-[var(--scrim)]/65 backdrop:backdrop-blur-sm sm:p-7"
-      aria-modal="true"
+    <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
+    {/* Above the paper texture, as the native top-layer dialog was. Backdrop clicks
+        don't close it, and focus returns to the opener via the effect above. */}
+    <DialogContent
+      aria-describedby={undefined}
+      aria-labelledby={undefined}
       aria-label="Upload real immigration stamp"
-      onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
+      onOpenAutoFocus={(event) => { event.preventDefault(); closeRef.current?.focus(); }}
+      onCloseAutoFocus={(event) => event.preventDefault()}
+      onInteractOutside={(event) => event.preventDefault()}
+      overlayClassName="z-[70]"
+      className="z-[70] max-h-[92vh] max-w-4xl overflow-y-auto overscroll-contain p-5 sm:p-7"
     >
-        {/* Wrap only after native controls finish their own Tab sequence,
-            including the month/day/year segments of a date input. */}
-        <span tabIndex={0} data-focus-guard className="sr-only" onFocus={() => focusBoundary("last")} />
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
               REAL STAMP PRIVACY STUDIO
             </p>
-            <h2 className="font-display text-2xl text-[var(--ink)] sm:text-3xl">
+            <DialogTitle className="font-display text-2xl text-[var(--ink)] sm:text-3xl">
               Upload an immigration stamp
-            </h2>
+            </DialogTitle>
           </div>
-          <button
+          <Button
             ref={closeRef}
             type="button"
+            variant="outline"
+            size="icon"
             onClick={onClose}
             disabled={saving}
             aria-label="Close studio"
-            className="rounded-full border border-[var(--line)] p-2 text-[var(--ink)] hover:bg-[var(--paper-warm)]"
+            className="bg-transparent hover:bg-[var(--paper-warm)]"
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
 
         {/* Mandatory Privacy Warning */}
@@ -411,13 +406,13 @@ export function StampUploadStudio({
                     className="block h-auto max-h-[400px] w-auto max-w-full object-contain"
                   />
                 </div>
-                <button
+                <Button
                   type="button"
                   onClick={invalidateReview}
-                  className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
+                  variant="mono" className="bg-transparent px-3 py-1.5 tracking-normal"
                 >
                   Back to editing
-                </button>
+                </Button>
               </div>
             ) : !sourceImage ? (
               <div
@@ -440,13 +435,13 @@ export function StampUploadStudio({
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
                   {photoPicker}
-                  <button
+                  <Button
                     type="button"
                     onClick={loadSample}
-                    className="font-mono-code rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
+                    variant="mono" size="sm"
                   >
                     Try sample stamp
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (
@@ -517,17 +512,17 @@ export function StampUploadStudio({
                     Redact
                   </button>
                   {crop ? (
-                    <button
+                    <Button
                       type="button"
                       onClick={() => {
                         if (gestureRef.current) return;
                         setCrop(undefined);
                         invalidateReview();
                       }}
-                      className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
+                      variant="mono" className="bg-transparent px-3 py-1.5 tracking-normal"
                     >
                       Reset crop
-                    </button>
+                    </Button>
                   ) : null}
                   <button
                     type="button"
@@ -553,16 +548,16 @@ export function StampUploadStudio({
                   >
                     <ScanLine className="h-3.5 w-3.5" /> Suggest MRZ
                   </button>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => {
                       setRedactionMode((m) => (m === "mosaic" ? "solid" : "mosaic"));
                       invalidateReview();
                     }}
-                    className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
+                    variant="mono" className="bg-transparent px-3 py-1.5 tracking-normal"
                   >
                     Style: {redactionMode}
-                  </button>
+                  </Button>
                   <button
                     type="button"
                     onClick={() => {
@@ -613,9 +608,9 @@ export function StampUploadStudio({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor={directionId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <Label htmlFor={directionId} variant="field">
                   Direction
-                </label>
+                </Label>
                 <select
                   id={directionId}
                   value={direction}
@@ -629,33 +624,33 @@ export function StampUploadStudio({
                 </select>
               </div>
               <div>
-                <label htmlFor={portId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <Label htmlFor={portId} variant="field">
                   Port / Airport
-                </label>
-                <input
+                </Label>
+                <Input
                   id={portId}
                   type="text"
                   value={portOfEntry}
                   onChange={(e) => setPortOfEntry(e.target.value)}
                   placeholder="Airport or border code"
                   maxLength={12}
-                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm uppercase text-[var(--ink)]"
+                  className="font-mono-code mt-1 uppercase"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor={stampDateId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+              <Label htmlFor={stampDateId} variant="field">
                 Stamp Date (required)
-              </label>
-              <input
+              </Label>
+              <Input
                 id={stampDateId}
                 type="date"
                 required
                 aria-describedby={!stampedDate ? `${stampDateId}-hint` : undefined}
                 value={stampedDate}
                 onChange={(e) => setStampedDate(e.target.value)}
-                className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
+                className="font-mono-code mt-1"
               />
               {!stampedDate ? (
                 <p id={`${stampDateId}-hint`} className="mt-1 text-xs text-[var(--ink-soft)]">
@@ -698,7 +693,7 @@ export function StampUploadStudio({
             </button>
           </div>
         </div>
-        <span tabIndex={0} data-focus-guard className="sr-only" onFocus={() => focusBoundary("first")} />
-    </dialog>
+    </DialogContent>
+    </Dialog>
   );
 }

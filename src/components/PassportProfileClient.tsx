@@ -13,6 +13,11 @@ import { ProfileGlobe } from "@/components/ProfileGlobe";
 import { ProfileStat } from "@/components/ProfileStat";
 import { PassportBooklet } from "@/components/PassportBooklet";
 import { OwnerShareCardRepair } from "@/components/OwnerShareCardRepair";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
 const MemoriesTab = dynamic(() => import("./MemoriesTab").then(module => module.MemoriesTab));
 const FlightsTab = dynamic(() => import("./FlightsTab").then(module => module.FlightsTab));
 const TravellerClassReveal = dynamic(() => import("./TravellerClassReveal").then(module => module.TravellerClassReveal));
@@ -76,7 +81,14 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
   if (!data || !score) {
     if (!ready) {
-      return <main className="mx-auto max-w-3xl px-4 py-20 text-center" aria-busy="true">Loading passport…</main>;
+      return <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6" aria-busy="true">
+        <p role="status" className="sr-only">Loading passport…</p>
+        <Skeleton aria-hidden="true" className="h-72 rounded-3xl" />
+        <div aria-hidden="true" className="mt-10 flex flex-wrap gap-2">
+          {[0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-8 w-28 rounded-full" />)}
+        </div>
+        <Skeleton aria-hidden="true" className="mt-6 h-96 rounded-3xl" />
+      </main>;
     }
     return (
       <main className="mx-auto max-w-3xl px-4 py-20 text-center">
@@ -163,7 +175,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
     <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
       {shareCardRepair}
       {/* Boarding-Pass Header */}
-      <section className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
+      <Card asChild className="p-6 shadow-sm sm:p-8"><section>
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="flex min-w-0 max-w-full items-start gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-2">
@@ -178,9 +190,9 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                 <h1 className="font-display min-w-0 max-w-full text-3xl leading-none text-[var(--ink)] [overflow-wrap:anywhere] sm:text-4xl">
                   {data.profile.displayName}
                 </h1>
-                <span className="font-mono-code rounded-full bg-[var(--ink)] px-2.5 py-1 text-[10.5px] uppercase tracking-[0.1em] text-[var(--paper)]">
+                <Badge>
                   {score.tier}
-                </span>
+                </Badge>
               </div>
               <p className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink-soft)]">
                 @{data.profile.username} · {homeCountry ? <><CountryFlag code={homeCountry.code} /> Based in {homeCountry.name}</> : data.profile.homeCountryCode} · {score.travellerClass.name}
@@ -212,21 +224,21 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               </Link>
             ) : null}
             {isOwner ? (
-              <button
+              <Button
                 type="button"
                 onClick={(event) => openUpload(event.currentTarget)}
-                className="inline-flex scroll-my-24 items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+                variant="accent" size="sm" className="scroll-my-24"
               >
                 <Upload className="h-3.5 w-3.5" /> Upload real stamp
-              </button>
+              </Button>
             ) : null}
-            <button
+            <Button
               type="button"
               onClick={() => setShowShare(true)}
-              className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--paper-warm)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
+              variant="mono" size="sm" className="bg-[var(--paper-warm)]"
             >
               <Share2 className="h-3.5 w-3.5" /> Share
-            </button>
+            </Button>
             <Link prefetch={false}
               href={`/compare?left=${encodeURIComponent(data.profile.username)}`}
               className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
@@ -242,7 +254,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             {profileStats.map((stat) => <ProfileStat key={stat.label} {...stat} />)}
           </div>
         ) : null}
-      </section>
+      </section></Card>
 
       {/* Interactive 3D Globe + Continent Breakdown */}
       <section className="mt-8 grid gap-6 lg:grid-cols-12">
@@ -252,7 +264,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             legs={data.legs}
           />
         </div>
-        <div className="flex flex-col justify-between rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 lg:col-span-4">
+        <Card className="flex flex-col justify-between p-6 lg:col-span-4">
           <div>
             <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
               CONTINENT BREAKDOWN
@@ -283,78 +295,75 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               ? "Counting UN states + territories."
               : "Counting 195 UN member & observer states."}
           </p>
-        </div>
+        </Card>
       </section>
 
       {/* Wayfinding Tabs */}
-      <div className="mt-10 flex flex-wrap gap-2 border-b border-[var(--line)] pb-3">
-        {(
-          [
-            { id: "stamps", label: `Stamps (${data.stamps.length})` },
-            { id: "memories", label: `Memories (${data.memories.length})` },
-            { id: "flights", label: `Flights (${score.totalFlights})` },
-            { id: "score", label: `Score & Class` },
-          ] as { id: TabId; label: string }[]
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`font-mono-code rounded-full px-4 py-2 text-xs uppercase tracking-[0.12em] transition ${
-              tab === item.id
-                ? "bg-[var(--ink)] text-[var(--paper)]"
-                : "text-[var(--ink-soft)] hover:bg-[var(--paper-warm)] hover:text-[var(--ink)]"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onValueChange={(next) => setTab(next as TabId)}>
+        <TabsList aria-label="Passport sections" className="mt-10 flex flex-wrap gap-2 border-b border-[var(--line)] pb-3">
+          {(
+            [
+              { id: "stamps", label: `Stamps (${data.stamps.length})` },
+              { id: "memories", label: `Memories (${data.memories.length})` },
+              { id: "flights", label: `Flights (${score.totalFlights})` },
+              { id: "score", label: `Score & Class` },
+            ] as { id: TabId; label: string }[]
+          ).map((item) => (
+            <TabsTrigger
+              key={item.id}
+              value={item.id}
+              className="font-mono-code rounded-full px-4 py-2 text-xs uppercase tracking-[0.12em] transition data-[state=active]:bg-[var(--ink)] data-[state=active]:text-[var(--paper)] data-[state=inactive]:text-[var(--ink-soft)] data-[state=inactive]:hover:bg-[var(--paper-warm)] data-[state=inactive]:hover:text-[var(--ink)]"
+            >
+              {item.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      {/* Tab Content */}
-      <section className="mt-6">
-        {tab === "stamps" ? (
-          <PassportBooklet
-            profile={data.profile}
-            stamps={data.stamps}
-            focusStampId={lastSavedStampId}
-            onStampFocused={() => setLastSavedStampId(null)}
-            canEdit={isOwner}
-            onOpenUpload={openUpload}
-            onDeleteStamp={(stampId) => deleteStamp(data.profile.username, stampId)}
-          />
-        ) : null}
+        {/* Tab Content */}
+        <section className="mt-6">
+          <TabsContent value="stamps">
+            <PassportBooklet
+              profile={data.profile}
+              stamps={data.stamps}
+              focusStampId={lastSavedStampId}
+              onStampFocused={() => setLastSavedStampId(null)}
+              canEdit={isOwner}
+              onOpenUpload={openUpload}
+              onDeleteStamp={(stampId) => deleteStamp(data.profile.username, stampId)}
+            />
+          </TabsContent>
 
-        {tab === "memories" ? (
-          <MemoriesTab
-            profile={data.profile}
-            memories={data.memories}
-            canEdit={isOwner}
-            onAddMemory={(mem) => addMemory(data.profile.username, mem)}
-            onDeleteMemory={(memoryId) => deleteMemory(data.profile.username, memoryId)}
-          />
-        ) : null}
+          <TabsContent value="memories">
+            <MemoriesTab
+              profile={data.profile}
+              memories={data.memories}
+              canEdit={isOwner}
+              onAddMemory={(mem) => addMemory(data.profile.username, mem)}
+              onDeleteMemory={(memoryId) => deleteMemory(data.profile.username, memoryId)}
+            />
+          </TabsContent>
 
-        {tab === "flights" ? (
-          <FlightsTab
-            profile={data.profile}
-            legs={data.legs}
-            visitedCountries={data.visitedCountries}
-            canEdit={isOwner}
-            onAddLegs={(newLegs, updates, options) => addFlightLegs(data.profile.username, newLegs, updates, options)}
-            onDeleteLeg={isOwner ? (legId) => deleteFlightLeg(data.profile.username, legId) : undefined}
-            onAddVisitedCountries={(countries) => addVisitedCountries(data.profile.username, countries)}
-          />
-        ) : null}
+          <TabsContent value="flights">
+            <FlightsTab
+              profile={data.profile}
+              legs={data.legs}
+              visitedCountries={data.visitedCountries}
+              canEdit={isOwner}
+              onAddLegs={(newLegs, updates, options) => addFlightLegs(data.profile.username, newLegs, updates, options)}
+              onDeleteLeg={isOwner ? (legId) => deleteFlightLeg(data.profile.username, legId) : undefined}
+              onAddVisitedCountries={(countries) => addVisitedCountries(data.profile.username, countries)}
+            />
+          </TabsContent>
 
-        {tab === "score" ? (
-          <TravellerClassReveal
-            profile={data.profile}
-            score={score}
-            onShare={() => setShowShare(true)}
-          />
-        ) : null}
-      </section>
+          <TabsContent value="score">
+            <TravellerClassReveal
+              profile={data.profile}
+              score={score}
+              onShare={() => setShowShare(true)}
+            />
+          </TabsContent>
+        </section>
+      </Tabs>
 
       {showUpload ? (
         <StampUploadStudio

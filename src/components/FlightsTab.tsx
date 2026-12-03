@@ -4,7 +4,8 @@ import React, { useId, useMemo, useRef, useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { FlightImportPanel } from "@/components/FlightImportPanel";
 import { SearchableCombobox, type ComboboxOption } from "@/components/SearchableCombobox";
-import { Download, Plane, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { Download, Plane, Plus, Trash2, Upload, X } from "lucide-react";
+import { toast } from "sonner";
 import { AIRLINE_OPTIONS } from "@/lib/airlines";
 import { AIRPORTS, recentAirportCodes } from "@/lib/airports";
 import { getEligibleLandedCountriesForImport, getLandedCountries } from "@/lib/flight-countries";
@@ -12,6 +13,11 @@ import { flightDistanceKm, summarizeFlights } from "@/lib/flight-stats";
 import { exportToOpenFlightsCsv } from "@/lib/importers";
 import { buildManualFlightLegs } from "@/lib/manual-flight";
 import type { JourneyLeg, Profile, VisitedCountry } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 interface FlightsTabProps {
   profile: Profile;
@@ -49,7 +55,7 @@ export function FlightsTab({
 }: FlightsTabProps) {
   const [importModal, setImportModal] = useState(false);
   const [manualModal, setManualModal] = useState(false);
-  const [importBanner, setImportBanner] = useState<string | null>(null);
+  const manualOpener = useRef<HTMLElement | null>(null);
   const [countryReview, setCountryReview] = useState({ open: false, version: 0 });
   const [countryBanner, setCountryBanner] = useState<string | null>(null);
   const [flightActionMessage, setFlightActionMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -135,6 +141,7 @@ export function FlightsTab({
   };
 
   const openManualModal = () => {
+    manualOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     keepOpen.current = false;
     resetManualForm();
     setManualModal(true);
@@ -214,40 +221,40 @@ export function FlightsTab({
         <div className="flex flex-wrap gap-2">
           {canEdit && onAddLegs ? (
             <>
-              <button
+              <Button
                 type="button"
                 onClick={() => setImportModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+                variant="accent" size="sm"
               >
                 <Upload className="h-3.5 w-3.5" /> Import Flighty / CSV
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={openManualModal}
-                className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
+                variant="mono" size="sm"
               >
                 <Plus className="h-3.5 w-3.5" /> Log flight
-              </button>
+              </Button>
             </>
           ) : null}
           {onAddVisitedCountries && landedCountries.length > 0 && !showCountryReview ? (
-            <button
+            <Button
               type="button"
               onClick={openCountryReview}
-              className="font-mono-code rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
+              variant="mono" size="sm"
             >
               Add landed countries ({landedCountries.length})
-            </button>
+            </Button>
           ) : null}
         </div>
         {canEdit ? (
-          <button
+          <Button
             type="button"
             onClick={handleExportOpenFlights}
-            className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink-soft)] hover:text-[var(--ink)]"
+            variant="mono" size="sm" className="bg-[var(--paper-warm)] px-3.5 text-[var(--ink-soft)] hover:text-[var(--ink)]"
           >
             <Download className="h-3.5 w-3.5" /> Export OpenFlights CSV
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -273,13 +280,6 @@ export function FlightsTab({
               sub={formatFlightDistance(stats.longest)}
             />
           ) : null}
-        </div>
-      ) : null}
-
-      {importBanner ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--sky)]/40 px-4 py-3 text-sm text-[var(--ink)]">
-          <ShieldCheck className="h-4 w-4 text-[var(--coral)]" />
-          <span>{importBanner}</span>
         </div>
       ) : null}
 
@@ -317,21 +317,21 @@ export function FlightsTab({
       ) : null}
 
       {visibleLegs.length === 0 ? (
-        <div className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] px-5 py-8 text-center">
+        <Card className="px-5 py-8 text-center">
           <p className="font-display text-xl text-[var(--ink)]">No flights logged yet.</p>
           <p className="mt-2 text-sm text-[var(--ink-soft)]">Import a flight CSV or add your first flight to start your log.</p>
           {canEdit && onAddLegs ? (
-            <button
+            <Button
               type="button"
               onClick={openManualModal}
-              className="mt-4 rounded-full bg-[var(--coral)] px-5 py-2.5 text-sm font-semibold text-[#FCF8F2]"
+              variant="accent" className="mt-4 px-5 py-2.5 text-sm hover:bg-[var(--coral)]"
             >
               Log your first flight
-            </button>
+            </Button>
           ) : null}
-        </div>
+        </Card>
       ) : (
-        <div className="overflow-x-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)]">
+        <Card className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-[var(--line)] bg-[var(--paper-warm)]">
               <tr className="font-mono-code text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
@@ -393,7 +393,7 @@ export function FlightsTab({
               </button>
             </div>
           ) : null}
-        </div>
+        </Card>
       )}
 
       {importModal && onAddLegs ? (
@@ -412,7 +412,7 @@ export function FlightsTab({
           }}
           onClose={() => setImportModal(false)}
           onImported={({ format, importedCount, duplicateCount, updateCount, pnrStrippedCount }) => {
-            setImportBanner(
+            toast.success(
               `Imported ${importedCount} flight(s) from ${format.toUpperCase()}` +
                 (updateCount > 0 ? ` · updated ${updateCount} saved flight(s)` : "") +
                 (duplicateCount > updateCount ? ` · ${duplicateCount - updateCount} duplicate(s) skipped` : "") +
@@ -423,29 +423,28 @@ export function FlightsTab({
       ) : null}
 
       {/* Manual Flight Modal */}
-      {manualModal ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]/65 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
+      <Dialog open={manualModal} onOpenChange={(open) => { if (!open) closeManualModal(); }}>
+        <DialogContent
+          aria-describedby={undefined}
+          aria-labelledby={undefined}
           aria-label="Log a flight manually"
+          onCloseAutoFocus={(event) => { event.preventDefault(); manualOpener.current?.focus(); }}
+          onInteractOutside={(event) => event.preventDefault()}
+          className="max-h-[90vh] max-w-xl overflow-y-auto p-6"
         >
-          <form
-            onSubmit={handleManualSubmit}
-            className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-2xl"
-          >
+          <form onSubmit={handleManualSubmit} className="space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-display flex items-center gap-2 text-2xl text-[var(--ink)]">
+              <DialogTitle className="font-display flex items-center gap-2 text-2xl text-[var(--ink)]">
                 <Plane className="h-5 w-5 text-[var(--coral)]" /> Log a flight
-              </h3>
-              <button
+              </DialogTitle>
+              <Button
                 type="button"
                 onClick={closeManualModal}
                 aria-label="Close flight entry"
-                className="rounded-full border border-[var(--line)] p-2 text-[var(--ink)]"
+                variant="outline" size="icon" className="bg-transparent"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
 
             <p className="text-sm text-[var(--ink-soft)]">
@@ -454,26 +453,26 @@ export function FlightsTab({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor={`${manualFormId}-flight-number`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">Flight number</label>
-                <input
+                <Label htmlFor={`${manualFormId}-flight-number`} variant="field" className="tracking-normal">Flight number</Label>
+                <Input
                   id={`${manualFormId}-flight-number`}
                   type="text"
                   value={flightNum}
                   onChange={(event) => setFlightNum(event.target.value)}
                   autoComplete="off"
                   placeholder="e.g. NH829"
-                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm uppercase"
+                  className="font-mono-code mt-1 py-2 uppercase"
                 />
               </div>
               <div>
-                <label htmlFor={`${manualFormId}-flight-date`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">Flight date</label>
-                <input
+                <Label htmlFor={`${manualFormId}-flight-date`} variant="field" className="tracking-normal">Flight date</Label>
+                <Input
                   id={`${manualFormId}-flight-date`}
                   type="date"
                   required
                   value={date}
                   onChange={(event) => { setDate(event.target.value); setManualMessage(null); }}
-                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm"
+                  className="font-mono-code mt-1 py-2"
                 />
               </div>
             </div>
@@ -510,16 +509,16 @@ export function FlightsTab({
                 emptyMessage="No matching airline."
               />
               <div>
-                <label htmlFor={`${manualFormId}-aircraft`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
+                <Label htmlFor={`${manualFormId}-aircraft`} variant="field" className="tracking-normal">
                   Aircraft (optional)
-                </label>
-                <input
+                </Label>
+                <Input
                   id={`${manualFormId}-aircraft`}
                   type="text"
                   value={equipment}
                   onChange={(event) => setEquipment(event.target.value)}
                   placeholder="Aircraft type"
-                  className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2 text-sm"
+                  className="mt-1 py-2"
                 />
               </div>
             </div>
@@ -542,30 +541,30 @@ export function FlightsTab({
                   </p>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor={`${manualFormId}-return-date`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
+                      <Label htmlFor={`${manualFormId}-return-date`} variant="field" className="tracking-normal">
                         Return date
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         id={`${manualFormId}-return-date`}
                         type="date"
                         required
                         min={date}
                         value={returnDate}
                         onChange={(event) => { setReturnDate(event.target.value); setManualMessage(null); }}
-                        className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm"
+                        className="font-mono-code mt-1 bg-[var(--paper)] py-2"
                       />
                     </div>
                     <div>
-                      <label htmlFor={`${manualFormId}-return-flight-number`} className="font-mono-code block text-[11px] uppercase text-[var(--ink-soft)]">
+                      <Label htmlFor={`${manualFormId}-return-flight-number`} variant="field" className="tracking-normal">
                         Return flight number (optional)
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         id={`${manualFormId}-return-flight-number`}
                         type="text"
                         value={returnFlightNum}
                         onChange={(event) => setReturnFlightNum(event.target.value)}
                         autoComplete="off"
-                        className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm uppercase"
+                        className="font-mono-code mt-1 bg-[var(--paper)] py-2 uppercase"
                       />
                     </div>
                   </div>
@@ -575,26 +574,26 @@ export function FlightsTab({
 
             {manualMessage ? <p role="status" className="text-sm text-[var(--ink-soft)]">{manualMessage}</p> : null}
             <div className="grid grid-cols-2 gap-3">
-              <button
+              <Button
                 type="submit"
                 disabled={saving}
                 onClick={() => { keepOpen.current = false; }}
-                className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] disabled:opacity-50"
+                variant="accent" size="lg" className="hover:bg-[var(--coral)] disabled:opacity-50"
               >
                 Save flight
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 disabled={saving}
                 onClick={() => { keepOpen.current = true; }}
-                className="w-full rounded-full border border-[var(--line)] bg-[var(--paper-warm)] py-3 text-sm font-semibold text-[var(--ink)] disabled:opacity-50"
+                variant="outline" size="lg" className="bg-[var(--paper-warm)] font-semibold disabled:opacity-50"
               >
                 Save &amp; add another
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -612,7 +611,7 @@ function LandedCountriesPanel({ candidates, saving, onConfirm, onDismiss }: {
   ));
   const selected = candidates.filter(({ country }) => checked.has(country.code));
   return (
-    <section aria-labelledby={headingId} className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 sm:p-6">
+    <Card asChild className="p-5 sm:p-6"><section aria-labelledby={headingId}>
       <h3 id={headingId} className="font-display text-2xl text-[var(--ink)]">Countries you landed in</h3>
       <p className="mt-1 text-sm text-[var(--ink-soft)]">Confirm the places you visited. Layovers and unclear connections are unchecked by default.</p>
       <ul className="mt-4 grid max-h-80 gap-2 overflow-y-auto p-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -654,15 +653,15 @@ function LandedCountriesPanel({ candidates, saving, onConfirm, onDismiss }: {
         >
           Confirm visited ({selected.length})
         </button>
-        <button
+        <Button
           type="button"
           onClick={onDismiss}
-          className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-2 text-sm font-semibold text-[var(--ink)]"
+          variant="outline" size="sm" className="text-sm font-semibold"
         >
           Not now
-        </button>
+        </Button>
       </div>
-    </section>
+    </section></Card>
   );
 }
 

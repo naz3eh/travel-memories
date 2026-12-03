@@ -3,6 +3,7 @@ import "./globals.css";
 import { PassportProvider } from "@/lib/passport-store";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+import { Toaster } from "@/components/ui/sonner";
 import { THEME_BOOTSTRAP } from "@/lib/time-theme";
 import { PALETTE_STYLES } from "@/lib/palettes";
 
@@ -33,6 +34,7 @@ export default function RootLayout({
           <SiteHeader />
           <div className="flex-1">{children}</div>
           <SiteFooter />
+          <Toaster />
         </PassportProvider>
       </body>
     </html>

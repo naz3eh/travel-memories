@@ -19,8 +19,14 @@ import { emailAliasHandle } from "@/lib/passport-handle";
 import { createClient } from "@/lib/supabase/client";
 import { isAccountPassportHandle } from "@/lib/supabase/local-passport";
 import type { JourneyLeg, Profile, VisitedCountry } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
 
 const TravelGlobe = dynamic(() => import("@/components/TravelGlobe").then(module => module.TravelGlobe), { ssr: false });
+const UNDO_TOAST = "country-undo";
 type Identity = { username: string; displayName: string; avatarUrl?: string; usernameSource?: Profile["usernameSource"] };
 const continentOptions = [{ value: "All", label: "All continents" }, ...ALL_CONTINENTS.map(value => ({ value, label: value }))];
 
@@ -122,11 +128,23 @@ export default function OnboardingPage() {
     return () => { current = false; };
   }, [ready, signedIn]);
 
+  // Undo for a removed country lives in a 7s toast, driven by `removed`.
+  const undoRemoval = useRef<(event: React.MouseEvent) => void>(() => undefined);
+  undoRemoval.current = (event) => {
+    if (saving) { event.preventDefault(); return; } // was a disabled button while saving
+    if (removed) setSelected(previous => new Map(previous).set(removed.countryCode, removed));
+    setRemoved(null);
+  };
   useEffect(() => {
-    if (!removed) return;
-    const timeout = window.setTimeout(() => setRemoved(null), 7000);
-    return () => window.clearTimeout(timeout);
+    if (!removed) { toast.dismiss(UNDO_TOAST); return; }
+    const forget = () => setRemoved(current => current === removed ? null : current);
+    toast(`${getCountryByCode(removed.countryCode)?.name} removed`, {
+      id: UNDO_TOAST, position: "bottom-center", duration: 7000, closeButton: true,
+      action: { label: "Undo", onClick: event => undoRemoval.current(event) },
+      onAutoClose: forget, onDismiss: forget,
+    });
   }, [removed]);
+  useEffect(() => () => { toast.dismiss(UNDO_TOAST); }, []);
 
   const toggleCountry = useCallback((code: string) => {
     if (saving || !getCountryByCode(code)) return;
@@ -204,11 +222,11 @@ export default function OnboardingPage() {
 
   if (!signedIn && ready) return <main className="onboarding-stage"><PassportAccountForm /></main>;
   if (accountLoadFailed) return <main className="onboarding-stage"><div role="alert" className="mx-auto max-w-xl">
-    Your passport couldn’t be loaded. <button type="button" className="underline" onClick={() => window.location.reload()}>Try again</button>
+    Your passport couldn’t be loaded. <Button type="button" variant="link" className="underline-offset-auto" onClick={() => window.location.reload()}>Try again</Button>
   </div></main>;
   if (!ready || (!identity && !error)) return <main className="onboarding-stage" aria-busy="true"><p className="mx-auto max-w-5xl">Opening your passport…</p></main>;
   if (!identity) return <main className="onboarding-stage"><div role="alert" className="mx-auto max-w-xl"><p>{error}</p>
-    <button type="button" className="journal-button mt-4" onClick={() => window.location.reload()}>Try again</button></div></main>;
+    <Button type="button" variant="journal" className="mt-4" onClick={() => window.location.reload()}>Try again</Button></div></main>;
 
   return <main className="onboarding-stage"><div className="mx-auto max-w-6xl">
     <header className="mb-7">
@@ -225,9 +243,9 @@ export default function OnboardingPage() {
         onChange={username => { setImportHandleEdited(true); setIdentity({ ...identity, username, usernameSource: "chosen" }); }} />
     </header>
 
-    {localPassportHandle && !activePassport ? <aside className="mb-6 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-4 text-sm">
+    {localPassportHandle && !activePassport ? <Card asChild className="mb-6 rounded-2xl border-[var(--rule)] p-4 text-sm"><aside>
       <p>A passport is saved in this browser. Bring it into your account only if it belongs to you.</p>
-      <div className="mt-3 flex flex-wrap gap-4"><button type="button" disabled={saving} className="min-h-11 underline" onClick={async () => {
+      <div className="mt-3 flex flex-wrap gap-4"><Button type="button" disabled={saving} variant="link" size="touch" className="underline-offset-auto" onClick={async () => {
         const generation = setupGeneration.current;
         const current = () => mounted.current && generation === setupGeneration.current;
         setSaving(true);
@@ -239,8 +257,8 @@ export default function OnboardingPage() {
           else { setEditDetails(true); setError("Your browser passport couldn’t be brought over. Try another handle in profile details below."); }
         }
         finally { if (current()) setSaving(false); }
-      }}>Keep my browser passport</button><button type="button" disabled={saving} className="min-h-11 underline" onClick={dismissLocalPassport}>Start fresh instead</button></div>
-    </aside> : null}
+      }}>Keep my browser passport</Button><Button type="button" disabled={saving} variant="link" size="touch" className="underline-offset-auto" onClick={dismissLocalPassport}>Start fresh instead</Button></div>
+    </aside></Card> : null}
 
     <div className="country-editor-layout">
       <section className="country-editor-globe" aria-label="Your selected places">
@@ -258,24 +276,24 @@ export default function OnboardingPage() {
         <details className="mt-5 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-4" open={editDetails} onToggle={event => setEditDetails(event.currentTarget.open)}>
           <summary className="min-h-11 cursor-pointer text-sm font-semibold">Edit profile details</summary>
           <div className="mt-3 space-y-4">
-            <label className="block text-sm">Name<input className="mt-1 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 text-base" value={identity.displayName} maxLength={80} disabled={saving}
-              onChange={event => setIdentity({ ...identity, displayName: event.target.value })} /></label>
-            <label className="block text-sm">About you<textarea className="mt-1 block min-h-20 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] p-3 text-base" value={bio} maxLength={280} disabled={saving}
-              placeholder="Add a line about you" onChange={event => setBio(event.target.value)} /></label>
+            <Label className="block text-sm">Name<Input className="mt-1 block min-h-12 border-[var(--rule)] bg-[var(--paper)] py-0 text-base" value={identity.displayName} maxLength={80} disabled={saving}
+              onChange={event => setIdentity({ ...identity, displayName: event.target.value })} /></Label>
+            <Label className="block text-sm">About you<textarea className="mt-1 block min-h-20 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] p-3 text-base" value={bio} maxLength={280} disabled={saving}
+              placeholder="Add a line about you" onChange={event => setBio(event.target.value)} /></Label>
           </div>
         </details>
       </section>
 
       <section aria-label="Pick countries" className="min-w-0 space-y-5">
-        <section className="rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-5" aria-label="Import your flights">
-          <button type="button" className="journal-button" disabled={saving} onClick={() => setShowImport(true)}>Import from Flighty</button>
+        <Card asChild className="rounded-2xl border-[var(--rule)] p-5"><section aria-label="Import your flights">
+          <Button type="button" variant="journal" disabled={saving} onClick={() => setShowImport(true)}>Import from Flighty</Button>
           <ol className="mt-4 list-inside list-decimal space-y-1 text-sm leading-relaxed text-[var(--ink-soft)]">
             <li>Flighty → Settings → Export flights.</li>
             <li>Upload your CSV (myFlightradar24 and OpenFlights work too).</li>
             <li>Review the preview, then add your flights and places together.</li>
           </ol>
           {stagedLegs.length ? <p role="status" className="mt-3 text-sm">{stagedLegs.length} {stagedLegs.length === 1 ? "flight" : "flights"} ready to save. Completed destinations are selected; your home country only counts if you select it.</p> : null}
-        </section>
+        </section></Card>
         {showImport && !saving ? <FlightImportPanel existingLegs={allLegs} onClose={() => setShowImport(false)}
           onConfirm={legs => { importFlights(legs); setShowImport(false); }} /> : null}
         <div>
@@ -305,14 +323,10 @@ export default function OnboardingPage() {
     <div className="country-editor-actions flex flex-wrap items-center justify-between gap-4">
       <div className="text-xs leading-relaxed text-[var(--ink-soft)]"><p>{activePassport ? "Your existing profile visibility stays the same." : "Your new passport will be public. Only add places you’re happy to share."}</p>
         <p>No perfect dates needed. You can change your places any time.</p></div>
-      <button type="button" onClick={() => void finish()} disabled={saving || (!selected.size && !stagedLegs.length && !activePassport) || (identity.username !== activePassport?.profile.username && handleAvailable !== true)} className="journal-button gap-3 disabled:opacity-60">
+      <Button type="button" onClick={() => void finish()} disabled={saving || (!selected.size && !stagedLegs.length && !activePassport) || (identity.username !== activePassport?.profile.username && handleAvailable !== true)} variant="journal" className="gap-3 disabled:opacity-60">
         {saving ? saveStage || "Saving…" : activePassport ? "Save countries" : "Passport ready"}<ArrowRight size={17} aria-hidden="true" />
-      </button>
+      </Button>
     </div>
     {error || storageError ? <p role="alert" className="mt-4 text-sm">{error || storageError}</p> : null}
-    {removed ? <div role="status" className="country-editor-undo"><span>{getCountryByCode(removed.countryCode)?.name} removed</span>
-      <button type="button" disabled={saving} onClick={() => { setSelected(previous => new Map(previous).set(removed.countryCode, removed)); setRemoved(null); }}>Undo</button>
-      <button type="button" aria-label="Dismiss undo" className="search-combobox-clear" onClick={() => setRemoved(null)}><X size={16} /></button>
-    </div> : null}
   </div></main>;
 }

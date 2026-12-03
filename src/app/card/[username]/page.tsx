@@ -8,6 +8,7 @@ import { loadCanonicalShareCard } from "@/lib/canonical-share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
 import { shareCardMetadata } from "@/lib/share-card-metadata";
 import { isPositiveShareCardStat, shareCardStats } from "@/lib/share-card-highlights";
+import { Card } from "@/components/ui/card";
 
 type SharePageProps = {
   params: Promise<{ username: string }>;
@@ -91,14 +92,14 @@ export default async function SharedCardPage(props: SharePageProps) {
         {...CARD_DIMENSIONS.og}
         alt={cardAlt(card)}
         className="mt-5 h-auto w-full rounded-2xl border border-[var(--rule)]"
-      /> : <section role="status" className="mt-5 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-6 text-left">
+      /> : <Card asChild className="mt-5 rounded-2xl border-[var(--rule)] p-6 text-left"><section role="status">
         <h2 className="font-display text-2xl text-[var(--ink)]">Current passport summary</h2>
         <p className="mt-2 text-sm text-[var(--muted)]">A current card image isn’t available. These details come from the saved passport.</p>
         <div className="mt-4 flex flex-wrap gap-3 text-sm font-semibold text-[var(--ink)]">
           {shareCardStats(card).map(({ value, label }) => <span key={label}>{value} {label}</span>)}
           {isPositiveShareCardStat(card.points) ? <span>{card.points} Traveller Score points</span> : null}
         </div>
-      </section>}
+      </section></Card>}
       <Link prefetch={false} href="/onboarding"
         className="mt-6 inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[var(--button-ink)] hover:bg-[var(--coral-hover)]"
       >
