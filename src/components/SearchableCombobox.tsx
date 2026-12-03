@@ -126,7 +126,7 @@ export function SearchableCombobox({ id, label, options, value, onChange,
         {trailing}
       </div>
       {/* Bottom sheet above any page or modal, as the native top-layer sheet was. */}
-      <SheetContent side="bottom" showCloseButton={false} aria-describedby={undefined}
+      <SheetContent side="bottom" aria-describedby={undefined}
         onOpenAutoFocus={event => { event.preventDefault(); sheetInput.current?.focus(); }}
         overlayClassName="z-[80] bg-[color-mix(in_srgb,var(--scrim)_50%,transparent)] supports-backdrop-filter:backdrop-blur-none"
         className="z-[80] max-h-[85dvh] gap-0 rounded-t-[24px] border border-[var(--rule)] bg-[var(--paper)] pb-[max(12px,env(safe-area-inset-bottom))] text-base text-[var(--ink)] shadow-none">

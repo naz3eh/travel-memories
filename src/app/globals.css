@@ -96,7 +96,7 @@
   color-scheme:dark;
   --hero-button: var(--accent-text);
   --hero-button-ink: var(--paper-stage);
-  --ring: color-mix(in srgb, var(--accent-text) 50%, transparent);
+  --ring: color-mix(in srgb, var(--accent-text) 60%, transparent);
 }
 
 @theme inline {

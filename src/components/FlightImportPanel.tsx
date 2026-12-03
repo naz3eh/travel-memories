@@ -162,7 +162,7 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
         <div className="mt-4 flex flex-wrap gap-2">
           <label
             htmlFor={fileInputId}
-            className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] focus-within:ring-2 focus-within:ring-[var(--ink)]"
+            className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] focus-within:outline-2 focus-within:outline-offset-[5px] focus-within:outline-[var(--ring)]"
           >
             Select CSV file
             <input

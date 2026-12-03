@@ -190,7 +190,7 @@ export function SiteHeader() {
             {/* Drops in under the header, like the old in-flow drawer. */}
             <SheetContent
               side="top"
-              showCloseButton={false}
+             
               aria-describedby={undefined}
               overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
               className="gap-0 border-t border-[var(--line)] text-base data-[side=top]:top-20 data-[side=top]:border-b-0 bg-[var(--paper)] px-4 py-5 shadow-none xl:hidden"
