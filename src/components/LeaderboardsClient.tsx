@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { fetchLeaderboard } from "@/lib/leaderboard-fetch";
 import Link from "next/link";
@@ -12,6 +12,7 @@ import { rankLeaderboard, type LeaderboardTimeframe } from "@/lib/leaderboard";
 import { TRAVELLER_CLASSES } from "@/lib/scoring";
 import { usePassports } from "@/lib/passport-store";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type Scope = "Following" | "Country" | "Global";
 
@@ -190,20 +191,12 @@ export default function LeaderboardsClient() {
 
 function ClassDetails({ classId, className }: { classId: string; className: string }) {
   const classInfo = TRAVELLER_CLASSES.find((travellerClass) => travellerClass.id === classId);
-  const panelId = useId();
-  const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressFocusOpen = useRef(false);
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
-  const [position, setPosition] = useState<{
-    left: number;
-    top?: number;
-    bottom?: number;
-    width: number;
-    maxHeight: number;
-  }>({ left: 16, top: 16, width: 288, maxHeight: 240 });
 
   const clearCloseTimer = useCallback(() => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -214,33 +207,15 @@ function ClassDetails({ classId, className }: { classId: string; className: stri
     setOpen(false);
     setPinned(false);
   }, [clearCloseTimer]);
-  const updatePosition = useCallback(() => {
-    const trigger = triggerRef.current;
-    if (!trigger) return;
-    const rect = trigger.getBoundingClientRect();
-    const gutter = Math.min(16, Math.max(0, (window.innerWidth - 1) / 2));
-    const width = Math.max(1, Math.min(288, window.innerWidth - gutter * 2));
-    const left = Math.max(gutter, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - gutter));
-    const availableBelow = Math.max(0, window.innerHeight - rect.bottom - gutter);
-    const availableAbove = Math.max(0, rect.top - gutter);
-    const placeBelow = availableBelow >= 160 || availableBelow >= availableAbove;
-    setPosition({
-      left,
-      top: placeBelow ? rect.bottom : undefined,
-      bottom: placeBelow ? undefined : window.innerHeight - rect.top,
-      width,
-      maxHeight: Math.max(1, placeBelow ? availableBelow : availableAbove),
-    });
-  }, []);
   const show = useCallback(() => {
     clearCloseTimer();
-    updatePosition();
     setOpen(true);
-  }, [clearCloseTimer, updatePosition]);
+  }, [clearCloseTimer]);
   const scheduleClose = useCallback(() => {
     clearCloseTimer();
     closeTimer.current = setTimeout(() => {
-      if (pinned || rootRef.current?.contains(document.activeElement)) return;
+      const focused = document.activeElement;
+      if (pinned || triggerRef.current === focused || contentRef.current?.contains(focused)) return;
       close();
     }, 120);
   }, [clearCloseTimer, close, pinned]);
@@ -255,87 +230,63 @@ function ClassDetails({ classId, className }: { classId: string; className: stri
   }, [clearCloseTimer, close, pinned, show]);
 
   useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
-  useEffect(() => {
-    if (!open) return;
-    const dismissOutside = (event: Event) => {
-      if (!rootRef.current?.contains(event.target as Node)) close();
-    };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      close();
-      const trigger = triggerRef.current;
-      if (trigger && document.activeElement !== trigger) {
-        suppressFocusOpen.current = true;
-        trigger.focus();
-      } else {
-        suppressFocusOpen.current = false;
-      }
-    };
-    window.addEventListener("pointerdown", dismissOutside);
-    window.addEventListener("focusin", dismissOutside);
-    window.addEventListener("keydown", handleEscape);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.removeEventListener("pointerdown", dismissOutside);
-      window.removeEventListener("focusin", dismissOutside);
-      window.removeEventListener("keydown", handleEscape);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [open, close, updatePosition]);
 
   if (!classInfo) return null;
+  const hover = {
+    onPointerEnter: (event: React.PointerEvent) => { if (event.pointerType !== "touch") show(); },
+    onPointerLeave: scheduleClose,
+  };
 
   return (
-    <div
-      ref={rootRef}
-      className="relative inline-flex align-middle"
-      onPointerEnter={(event) => { if (event.pointerType !== "touch") show(); }}
-      onPointerLeave={scheduleClose}
-    >
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label={`About ${className} class`}
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-haspopup="dialog"
-        onFocus={() => {
-          if (suppressFocusOpen.current) {
-            suppressFocusOpen.current = false;
-            return;
-          }
-          show();
-        }}
-        onPointerEnter={(event) => { if (event.pointerType !== "touch") show(); }}
-        onClick={togglePinned}
-        className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-soft)] hover:bg-[var(--paper-warm)] hover:text-[var(--ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--coral)]"
-      >
-        <Info className="h-4 w-4" aria-hidden="true" />
-      </button>
-      {open ? <div
-        id={panelId}
-        role="dialog"
-        aria-label={`${classInfo.name} class information`}
-        onPointerEnter={show}
-        onPointerLeave={scheduleClose}
-        style={{ position: "fixed", left: position.left, top: position.top, bottom: position.bottom, width: position.width, maxHeight: position.maxHeight }}
-        className="z-50 overflow-y-auto rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-4 text-left shadow-xl"
-      >
-        <div className="flex items-center gap-3">
-          <img src={classInfo.mascotAsset} alt="" className="h-12 w-12 shrink-0 object-contain" />
-          <div>
-            <p className="font-display text-base text-[var(--ink)]">{classInfo.name}</p>
-            <p className="text-xs text-[var(--ink-soft)]">{classInfo.oneLiner}</p>
+    <Popover open={open} onOpenChange={(next) => { if (!next) close(); }}>
+      <div className="relative inline-flex align-middle" {...hover}>
+        <PopoverTrigger asChild>
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-label={`About ${className} class`}
+            onFocus={() => {
+              if (suppressFocusOpen.current) {
+                suppressFocusOpen.current = false;
+                return;
+              }
+              show();
+            }}
+            onClick={(event) => { event.preventDefault(); togglePinned(); }}
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-soft)] hover:bg-[var(--paper-warm)] hover:text-[var(--ink)]"
+          >
+            <Info className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          inline
+          ref={contentRef}
+          aria-label={`${classInfo.name} class information`}
+          sideOffset={0}
+          collisionPadding={16}
+          // Opening on hover or focus must not move focus; closing must not pull it back.
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onEscapeKeyDown={() => {
+            const trigger = triggerRef.current;
+            suppressFocusOpen.current = Boolean(trigger && document.activeElement !== trigger);
+            if (suppressFocusOpen.current) trigger?.focus();
+          }}
+          className="block max-h-(--radix-popover-content-available-height) w-72 max-w-[calc(100vw-32px)] gap-0 overflow-y-auto rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-4 text-left text-[length:inherit] shadow-xl ring-0"
+        >
+          <div className="flex items-center gap-3">
+            <img src={classInfo.mascotAsset} alt="" className="h-12 w-12 shrink-0 object-contain" />
+            <div>
+              <p className="font-display text-base text-[var(--ink)]">{classInfo.name}</p>
+              <p className="text-xs text-[var(--ink-soft)]">{classInfo.oneLiner}</p>
+            </div>
           </div>
-        </div>
-        <p className="mt-3 text-sm leading-relaxed text-[var(--ink-soft)]">{classInfo.rule}</p>
-        <Link prefetch={false} href="/classes" className="font-mono-code mt-3 inline-flex min-h-9 items-center text-[10px] uppercase tracking-[0.1em] text-[var(--coral)] underline underline-offset-4">
-          See all classes
-        </Link>
-      </div> : null}
-    </div>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--ink-soft)]">{classInfo.rule}</p>
+          <Link prefetch={false} href="/classes" className="font-mono-code mt-3 inline-flex min-h-9 items-center text-[10px] uppercase tracking-[0.1em] text-[var(--coral)] underline underline-offset-4">
+            See all classes
+          </Link>
+        </PopoverContent>
+      </div>
+    </Popover>
   );
 }

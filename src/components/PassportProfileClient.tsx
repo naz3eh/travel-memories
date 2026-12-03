@@ -16,6 +16,7 @@ import { OwnerShareCardRepair } from "@/components/OwnerShareCardRepair";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 const MemoriesTab = dynamic(() => import("./MemoriesTab").then(module => module.MemoriesTab));
 const FlightsTab = dynamic(() => import("./FlightsTab").then(module => module.FlightsTab));
 const TravellerClassReveal = dynamic(() => import("./TravellerClassReveal").then(module => module.TravellerClassReveal));
@@ -290,74 +291,71 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
       </section>
 
       {/* Wayfinding Tabs */}
-      <div className="mt-10 flex flex-wrap gap-2 border-b border-[var(--line)] pb-3">
-        {(
-          [
-            { id: "stamps", label: `Stamps (${data.stamps.length})` },
-            { id: "memories", label: `Memories (${data.memories.length})` },
-            { id: "flights", label: `Flights (${score.totalFlights})` },
-            { id: "score", label: `Score & Class` },
-          ] as { id: TabId; label: string }[]
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`font-mono-code rounded-full px-4 py-2 text-xs uppercase tracking-[0.12em] transition ${
-              tab === item.id
-                ? "bg-[var(--ink)] text-[var(--paper)]"
-                : "text-[var(--ink-soft)] hover:bg-[var(--paper-warm)] hover:text-[var(--ink)]"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onValueChange={(next) => setTab(next as TabId)}>
+        <TabsList aria-label="Passport sections" className="mt-10 flex flex-wrap gap-2 border-b border-[var(--line)] pb-3">
+          {(
+            [
+              { id: "stamps", label: `Stamps (${data.stamps.length})` },
+              { id: "memories", label: `Memories (${data.memories.length})` },
+              { id: "flights", label: `Flights (${score.totalFlights})` },
+              { id: "score", label: `Score & Class` },
+            ] as { id: TabId; label: string }[]
+          ).map((item) => (
+            <TabsTrigger
+              key={item.id}
+              value={item.id}
+              className="font-mono-code rounded-full px-4 py-2 text-xs uppercase tracking-[0.12em] transition data-[state=active]:bg-[var(--ink)] data-[state=active]:text-[var(--paper)] data-[state=inactive]:text-[var(--ink-soft)] data-[state=inactive]:hover:bg-[var(--paper-warm)] data-[state=inactive]:hover:text-[var(--ink)]"
+            >
+              {item.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      {/* Tab Content */}
-      <section className="mt-6">
-        {tab === "stamps" ? (
-          <PassportBooklet
-            profile={data.profile}
-            stamps={data.stamps}
-            focusStampId={lastSavedStampId}
-            onStampFocused={() => setLastSavedStampId(null)}
-            canEdit={isOwner}
-            onOpenUpload={openUpload}
-            onDeleteStamp={(stampId) => deleteStamp(data.profile.username, stampId)}
-          />
-        ) : null}
+        {/* Tab Content */}
+        <section className="mt-6">
+          <TabsContent value="stamps">
+            <PassportBooklet
+              profile={data.profile}
+              stamps={data.stamps}
+              focusStampId={lastSavedStampId}
+              onStampFocused={() => setLastSavedStampId(null)}
+              canEdit={isOwner}
+              onOpenUpload={openUpload}
+              onDeleteStamp={(stampId) => deleteStamp(data.profile.username, stampId)}
+            />
+          </TabsContent>
 
-        {tab === "memories" ? (
-          <MemoriesTab
-            profile={data.profile}
-            memories={data.memories}
-            canEdit={isOwner}
-            onAddMemory={(mem) => addMemory(data.profile.username, mem)}
-            onDeleteMemory={(memoryId) => deleteMemory(data.profile.username, memoryId)}
-          />
-        ) : null}
+          <TabsContent value="memories">
+            <MemoriesTab
+              profile={data.profile}
+              memories={data.memories}
+              canEdit={isOwner}
+              onAddMemory={(mem) => addMemory(data.profile.username, mem)}
+              onDeleteMemory={(memoryId) => deleteMemory(data.profile.username, memoryId)}
+            />
+          </TabsContent>
 
-        {tab === "flights" ? (
-          <FlightsTab
-            profile={data.profile}
-            legs={data.legs}
-            visitedCountries={data.visitedCountries}
-            canEdit={isOwner}
-            onAddLegs={(newLegs, updates, options) => addFlightLegs(data.profile.username, newLegs, updates, options)}
-            onDeleteLeg={isOwner ? (legId) => deleteFlightLeg(data.profile.username, legId) : undefined}
-            onAddVisitedCountries={(countries) => addVisitedCountries(data.profile.username, countries)}
-          />
-        ) : null}
+          <TabsContent value="flights">
+            <FlightsTab
+              profile={data.profile}
+              legs={data.legs}
+              visitedCountries={data.visitedCountries}
+              canEdit={isOwner}
+              onAddLegs={(newLegs, updates, options) => addFlightLegs(data.profile.username, newLegs, updates, options)}
+              onDeleteLeg={isOwner ? (legId) => deleteFlightLeg(data.profile.username, legId) : undefined}
+              onAddVisitedCountries={(countries) => addVisitedCountries(data.profile.username, countries)}
+            />
+          </TabsContent>
 
-        {tab === "score" ? (
-          <TravellerClassReveal
-            profile={data.profile}
-            score={score}
-            onShare={() => setShowShare(true)}
-          />
-        ) : null}
-      </section>
+          <TabsContent value="score">
+            <TravellerClassReveal
+              profile={data.profile}
+              score={score}
+              onShare={() => setShowShare(true)}
+            />
+          </TabsContent>
+        </section>
+      </Tabs>
 
       {showUpload ? (
         <StampUploadStudio
