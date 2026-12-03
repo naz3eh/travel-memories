@@ -1,15 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, LogOut, Menu, Moon, Pencil, Settings, Stamp, Sun, X } from "lucide-react";
+import { LogOut, Menu, Moon, Pencil, Settings, Stamp, Sun, X } from "lucide-react";
 import { usePassports } from "@/lib/passport-store";
 import { createClient } from "@/lib/supabase/client";
 import { signInHref } from "@/lib/auth-routing";
+import type { AccountLink } from "@/components/AccountMenu";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
@@ -20,10 +20,9 @@ const NAV_LINKS = [
   { href: "/compare", label: "Compare" },
 ];
 
-const menuItemClass =
-  "cursor-pointer gap-2.5 rounded-lg px-3 py-2.5 font-medium text-[var(--ink)] focus:bg-[var(--paper-warm)] focus:text-[var(--ink)]";
+const AccountMenu = dynamic(() => import("./AccountMenu").then((module) => module.AccountMenu));
 
-function accountLinks(username: string) {
+function accountLinks(username: string): AccountLink[] {
   return [
     { href: `/@${username}`, label: "View my passport", icon: Stamp },
     { href: "/onboarding?edit=1", label: "Edit passport", icon: Pencil },
@@ -40,54 +39,6 @@ function TimeToggle() {
     {night ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
     <span>{night ? "Night" : "Day"}</span>
   </button>;
-}
-
-function AccountMenu({ username, displayName, avatarUrl, signingOut, onSignOut }: {
-  username: string;
-  displayName: string;
-  avatarUrl?: string;
-  signingOut: boolean;
-  onSignOut: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
-      <DropdownMenuTrigger
-        className="group inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper)] py-1.5 pl-1.5 pr-3 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper-warm)]"
-      >
-        <Avatar className="h-7 w-7 after:hidden">
-          {avatarUrl ? <AvatarImage src={avatarUrl} alt="" width={28} height={28} referrerPolicy="no-referrer" /> : null}
-          <AvatarFallback aria-hidden="true" className="bg-[var(--coral)] text-xs font-bold text-[#FCF8F2]">
-            {(displayName || username).charAt(0).toUpperCase()}
-          </AvatarFallback>
-        </Avatar>
-        <span className="max-w-[180px] truncate">@{username}</span>
-        <ChevronDown className="h-3.5 w-3.5 transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        sideOffset={8}
-        aria-label="Account"
-        // Tab leaves the menu, as it did before; Radix otherwise traps it.
-        onKeyDown={(event) => { if (event.key === "Tab") setOpen(false); }}
-        className="w-56 overflow-visible rounded-2xl border border-[var(--line)] bg-[var(--paper-elevated)] p-1.5 shadow-lg ring-0"
-      >
-        {accountLinks(username).map(({ href, label, icon: ItemIcon }) => (
-          <DropdownMenuItem key={href} asChild className={menuItemClass}>
-            <Link prefetch={false} href={href}>
-              <ItemIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {label}
-            </Link>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator className="mx-2 bg-[var(--line)]" />
-        <DropdownMenuItem disabled={signingOut} onSelect={onSignOut} className={`${menuItemClass} text-[var(--ink-soft)]`}>
-          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {signingOut ? "Signing out…" : "Sign out"}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 }
 
 export function SiteHeader() {
@@ -159,6 +110,7 @@ export function SiteHeader() {
               username={activeUsername}
               displayName={activePassport?.profile.displayName ?? activeUsername}
               avatarUrl={activePassport?.profile.avatarUrl}
+              links={accountLinks(activeUsername)}
               signingOut={signingOut}
               onSignOut={signOut}
             />

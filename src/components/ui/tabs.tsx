@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Tabs as TabsPrimitive } from "radix-ui"
+import * as TabsPrimitive from "@radix-ui/react-tabs"
 
 // Unstyled Radix tabs: call sites keep the site's own pill look.
 function Tabs({ ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
