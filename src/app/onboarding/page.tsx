@@ -16,7 +16,6 @@ import { googleProfileDefaults, localeHomeCountry } from "@/lib/onboarding-defau
 import { usePassports } from "@/lib/passport-store";
 import { safeNextPath } from "@/lib/auth-routing";
 import { emailAliasHandle } from "@/lib/passport-handle";
-import { isSharedDatabasePreview, preserveSharedPreviewHandle } from "@/lib/shared-preview";
 import { createClient } from "@/lib/supabase/client";
 import { isAccountPassportHandle } from "@/lib/supabase/local-passport";
 import type { JourneyLeg, Profile, VisitedCountry } from "@/lib/types";
@@ -51,7 +50,6 @@ export default function OnboardingPage() {
   const initialized = useRef(false);
   const mounted = useRef(true);
   const setupGeneration = useRef(0);
-  const handleLocked = Boolean(activePassport && isSharedDatabasePreview());
 
   useEffect(() => {
     mounted.current = true;
@@ -172,7 +170,7 @@ export default function OnboardingPage() {
 
   const finish = async () => {
     if (saving || !identity) return;
-    const savedIdentity = preserveSharedPreviewHandle(identity, activePassport?.profile);
+    const savedIdentity = identity;
     const generation = setupGeneration.current;
     const current = () => mounted.current && generation === setupGeneration.current;
     if (!home) { setEditHome(true); setError("Choose your home country to continue."); return; }
@@ -221,10 +219,10 @@ export default function OnboardingPage() {
         <h1 className="font-display text-4xl sm:text-5xl">{activePassport ? "Add a few places. Remove a few." : `Where have you been, ${identity.displayName.split(" ")[0]}?`}</h1>
       </div>
       <p className="mt-3 text-sm leading-relaxed text-[var(--ink-soft)]">Tap the places you’ve visited, or let your flights do the remembering.</p>
-      <PassportHandleField value={handleLocked ? activePassport!.profile.username : identity.username} currentHandle={activePassport?.profile.username}
+      <PassportHandleField value={identity.username} currentHandle={activePassport?.profile.username}
         alias={identity.usernameSource === "legacy_unknown" || identity.usernameSource === "auto_v1" ? alias : undefined}
-        disabled={saving} readOnly={handleLocked} onAvailability={setHandleAvailable}
-        onChange={username => { if (!handleLocked) { setImportHandleEdited(true); setIdentity({ ...identity, username, usernameSource: "chosen" }); } }} />
+        disabled={saving} onAvailability={setHandleAvailable}
+        onChange={username => { setImportHandleEdited(true); setIdentity({ ...identity, username, usernameSource: "chosen" }); }} />
     </header>
 
     {localPassportHandle && !activePassport ? <aside className="mb-6 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-4 text-sm">
@@ -307,7 +305,7 @@ export default function OnboardingPage() {
     <div className="country-editor-actions flex flex-wrap items-center justify-between gap-4">
       <div className="text-xs leading-relaxed text-[var(--ink-soft)]"><p>{activePassport ? "Your existing profile visibility stays the same." : "Your new passport will be public. Only add places you’re happy to share."}</p>
         <p>No perfect dates needed. You can change your places any time.</p></div>
-      <button type="button" onClick={() => void finish()} disabled={saving || (!selected.size && !stagedLegs.length && !activePassport) || (!handleLocked && identity.username !== activePassport?.profile.username && handleAvailable !== true)} className="journal-button gap-3 disabled:opacity-60">
+      <button type="button" onClick={() => void finish()} disabled={saving || (!selected.size && !stagedLegs.length && !activePassport) || (identity.username !== activePassport?.profile.username && handleAvailable !== true)} className="journal-button gap-3 disabled:opacity-60">
         {saving ? saveStage || "Saving…" : activePassport ? "Save countries" : "Passport ready"}<ArrowRight size={17} aria-hidden="true" />
       </button>
     </div>

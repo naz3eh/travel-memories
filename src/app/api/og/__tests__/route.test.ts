@@ -1,22 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "../route";
 import { CARD_DIMENSIONS, makeCardSnapshot } from "@/lib/share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
 import { DEMO_SAM_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
-import { PRODUCTION_SUPABASE_PROJECT_REF } from "@/lib/supabase/environment";
 
 vi.mock("@/lib/public-profile-card", () => ({ publicProfileCard: vi.fn() }));
 beforeEach(() => {
-  vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "production");
-  vi.stubEnv("NEXT_PUBLIC_PREVIEW_SUPABASE_PROJECT_REF", PRODUCTION_SUPABASE_PROJECT_REF);
   vi.mocked(publicProfileCard).mockImplementation(async username =>
     username === "demo" ? makeCardSnapshot(DEMO_SAM_DATA.profile, calculateTravellerScore(DEMO_SAM_DATA)) : null);
 });
-
-afterEach(() => vi.unstubAllEnvs());
 
 describe("stored share images", () => {
   it("never trusts forged stats on old real-user requests", async () => {
@@ -34,8 +29,9 @@ describe("stored share images", () => {
     expect(response.headers.get("location")).toContain("/assets/share-cards/demo/");
   });
 
-  it("withholds real stored images in shared preview while preserving demo assets", async () => {
-    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "preview");
+  it("redirects real stored card requests to their stored PNG", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://projectref.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
     const owner = "00000000-0000-4000-8000-000000000001";
     const realCard = {
       ...makeCardSnapshot({ ...DEMO_SAM_DATA.profile, id: owner, username: "qa_person" }, calculateTravellerScore(DEMO_SAM_DATA)),
@@ -45,14 +41,9 @@ describe("stored share images", () => {
     vi.mocked(publicProfileCard).mockResolvedValue(realCard);
 
     const realResponse = await GET(new Request(`http://localhost/api/og?username=qa_person&revision=${realCard.publishedRevision}&palette=b`));
-    expect(realResponse.status).toBe(404);
-    expect(realResponse.headers.get("location")).toBeNull();
-    expect(realResponse.headers.get("cache-control")).toBe("no-store");
-
-    vi.mocked(publicProfileCard).mockResolvedValue(makeCardSnapshot(DEMO_SAM_DATA.profile, calculateTravellerScore(DEMO_SAM_DATA)));
-    const demoResponse = await GET(new Request("http://localhost/api/og?username=demo"));
-    expect(demoResponse.status).toBe(302);
-    expect(demoResponse.headers.get("location")).toContain("/assets/share-cards/demo/");
+    expect(realResponse.status).toBe(302);
+    expect(new URL(realResponse.headers.get("location")!).pathname).toContain(`/share-cards/${owner}/${realCard.publishedRevision}/day-og.png`);
+    vi.unstubAllEnvs();
   });
   it.each(Object.entries(CARD_DIMENSIONS))("redirects %s to an already-built PNG at the exact size", async (format, size) => {
     const response = await GET(new Request(`http://localhost/api/og?username=demo&format=${format}`));

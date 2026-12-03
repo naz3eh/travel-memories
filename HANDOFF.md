@@ -19,6 +19,13 @@
 - Required app environment names: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_PREVIEW_SUPABASE_PROJECT_REF`, `NEXT_PUBLIC_VERCEL_ENV`, `NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
 - Google OAuth provider settings need a web client ID/secret; use secure secret entry if the test project requires the secret. Owner confirmed the Google origin, but hosted sign-in was not tested.
 
+## Release plan
+1. On "wipe now": `SUPABASE_DB_URL=… SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… scripts/wipe-live-data.sh` (backs up to `backups/prewipe-*` first).
+2. Merge PR #18 into `main`.
+3. `supabase link --project-ref lwqqrwnwycnxuulkhqwu` then `supabase db push` (applies `0009`, `0010`, `0011`; `0012` was dropped as redundant once profiles are public-only).
+4. Deploy `main` to production (Vercel promote); smoke test: Google sign-in, add a country, share-card image on `/@handle/card`, delete a test account, CSV import with an invalid row.
+5. Rollback: restore `backups/prewipe-*/full.dump` via `pg_restore`, or redeploy the previous Vercel build. Storage files cannot be undeleted — only the path list is backed up.
+
 ## Relevant files / next local step
 - Auth: `src/components/GoogleSignInButton.tsx`, `src/lib/post-sign-in.ts`, `src/lib/auth-routing.ts`.
 - Save/guards: `src/lib/supabase/passports.ts`, `src/lib/supabase/environment.ts`, `src/lib/shared-preview.ts`, `supabase/migrations/0010_atomic_passport_save.sql`, `supabase/migrations/0011_passport_handle_aliases.sql`.

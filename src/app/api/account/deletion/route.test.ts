@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ enabled: vi.fn(), authenticate: vi.fn(), cleanup: vi.fn(), rpc: vi.fn(), invalidate: vi.fn() }));
-vi.mock("@/lib/preview-account-deletion", () => ({ isPreviewAccountDeletionEnabled: state.enabled }));
+const state = vi.hoisted(() => ({ authenticate: vi.fn(), cleanup: vi.fn(), rpc: vi.fn(), invalidate: vi.fn() }));
 vi.mock("@/lib/public-cache-revalidation", () => ({ authenticatedCacheClient: state.authenticate }));
 vi.mock("@/lib/delete-account", () => ({ removeOwnedAccountFiles: state.cleanup }));
 vi.mock("next/cache", () => ({ revalidatePath: state.invalidate, revalidateTag: state.invalidate }));
@@ -15,17 +14,9 @@ const request = (body: unknown = { confirmation: "DELETE" }, owner = ownerId) =>
 describe("account self-deletion boundary", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    state.enabled.mockReturnValue(true);
     state.authenticate.mockResolvedValue({ userId: ownerId, client: { rpc: state.rpc } });
     state.rpc.mockResolvedValue({ data: false, error: null });
     state.cleanup.mockResolvedValue(undefined);
-  });
-  it("keeps a disabled/shared environment closed before creating an authenticated client", async () => {
-    state.enabled.mockReturnValue(false);
-    expect((await POST(request())).status).toBe(503);
-    expect(state.authenticate).not.toHaveBeenCalled();
-    expect(state.rpc).not.toHaveBeenCalled();
-    expect(state.cleanup).not.toHaveBeenCalled();
   });
   it("requires a verified session before any RPC or cleanup", async () => {
     state.authenticate.mockResolvedValue(null);

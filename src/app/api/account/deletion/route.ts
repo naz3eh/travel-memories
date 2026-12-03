@@ -1,7 +1,6 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { removeOwnedAccountFiles } from "@/lib/delete-account";
 import { authenticatedCacheClient } from "@/lib/public-cache-revalidation";
-import { isPreviewAccountDeletionEnabled } from "@/lib/preview-account-deletion";
 
 export const maxDuration = 60;
 
@@ -14,11 +13,6 @@ function invalidatePublicViews() {
 async function accountDeletion(request: Request, confirmed: boolean) {
   const requestId = crypto.randomUUID();
   const headers = { "Cache-Control": "private, no-store", "X-Request-ID": requestId };
-  // Check before creating a client: inherited production credentials must
-  // never make destructive account actions available on a preview.
-  if (!isPreviewAccountDeletionEnabled()) {
-    return Response.json({ available: false, error: "Account deletion is not enabled here." }, { status: confirmed ? 503 : 200, headers });
-  }
   let stage = "authenticate";
   try {
     const owner = await authenticatedCacheClient(request);

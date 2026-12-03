@@ -3,13 +3,11 @@ import { ArrowRight } from "lucide-react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CARD_DIMENSIONS, cardImagePath, cardSharePath, getCardClass, type CardSnapshot } from "@/lib/share-card";
 import { resolvePalette } from "@/lib/palettes";
-import { resolveAnonymousPassportHandle } from "@/lib/anonymous-passport-handle";
 import { resolvePublicPassportHandle } from "@/lib/public-passport-handle";
 import { loadCanonicalShareCard } from "@/lib/canonical-share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
 import { shareCardMetadata } from "@/lib/share-card-metadata";
 import { isPositiveShareCardStat, shareCardStats } from "@/lib/share-card-highlights";
-import { isSharedDatabasePreview } from "@/lib/shared-preview";
 
 type SharePageProps = {
   params: Promise<{ username: string }>;
@@ -20,9 +18,7 @@ async function getCard({ params, searchParams }: SharePageProps): Promise<{ card
   const query = await searchParams;
   const requestedHandle = (await params).username;
   const handle = requestedHandle.toLowerCase();
-  const username = await (isSharedDatabasePreview()
-    ? resolveAnonymousPassportHandle(handle)
-    : resolvePublicPassportHandle(handle));
+  const username = await resolvePublicPassportHandle(handle);
   const requestedPalette = query.palette === undefined ? undefined : resolvePalette(query.palette);
   const publishedCard = await publicProfileCard(username, requestedPalette);
   if (username !== requestedHandle) {

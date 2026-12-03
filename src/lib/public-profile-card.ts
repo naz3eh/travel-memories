@@ -2,7 +2,6 @@ import { unstable_cache } from "next/cache";
 import { resolvePalette, type PaletteId } from "./palettes";
 import { loadCanonicalShareCard } from "./canonical-share-card";
 import { cardRevision, hasCurrentShareCardManifest, isCardOwner, storedCardUrl, type CardSnapshot } from "./share-card";
-import { isSharedDatabasePreview } from "./shared-preview";
 
 // Cached anonymous reader; never trust storage manifest content as statistics.
 const readPublishedProfileCard = async (username: string, requestedPalette?: PaletteId): Promise<CardSnapshot | null> => {
@@ -34,16 +33,6 @@ const readPublishedProfileCard = async (username: string, requestedPalette?: Pal
 const readCachedPublicProfileCard = unstable_cache(readPublishedProfileCard,
   ["public-cards-v7"], { revalidate: 600, tags: ["public-cards"] });
 
-export async function publicProfileCard(username: string, requestedPalette?: PaletteId): Promise<CardSnapshot | null> {
-  if (!isSharedDatabasePreview()) return readCachedPublicProfileCard(username, requestedPalette);
-
-  try {
-    const source = await loadCanonicalShareCard(username);
-    if (!source) return null;
-    if (!source.card.storageOwner || !isCardOwner(source.card.storageOwner)) return source.card;
-    return {
-      ...source.card,
-      paletteId: requestedPalette ?? resolvePalette(source.card.paletteId),
-    };
-  } catch { return null; }
+export function publicProfileCard(username: string, requestedPalette?: PaletteId): Promise<CardSnapshot | null> {
+  return readCachedPublicProfileCard(username, requestedPalette);
 }

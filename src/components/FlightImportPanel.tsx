@@ -37,6 +37,11 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
     [existingLegs, preview],
   );
   const updateCount = updates?.size ?? 0;
+  // Invalid rows fail validation but aren't deliberately skipped like canceled flights.
+  const invalidRows = useMemo(
+    () => preview?.rows.filter((row) => !row.selected && row.skippedReason !== "Canceled flight skipped") ?? [],
+    [preview],
+  );
   const { previewFlightCount, previewCountryCount } = useMemo(() => {
     const flights = preview?.rows.flatMap((row) => row.selected && row.leg ? [row.leg] : []) ?? [];
     return { previewFlightCount: flights.length, previewCountryCount: getFlightCountryCount(flights) };
@@ -195,6 +200,29 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
               </span>
             </div>
 
+            {invalidRows.length ? (
+              <div role="alert" className="rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-3.5 text-xs">
+                <p className="font-semibold text-[var(--ink)]">
+                  {invalidRows.length} {invalidRows.length === 1 ? "row" : "rows"} can’t be imported:
+                </p>
+                <ul className="mt-1 list-inside list-disc space-y-0.5 text-[var(--ink-soft)]">
+                  {invalidRows.map((row) => (
+                    <li key={row.rowIndex}>
+                      Row {row.rowIndex + 1}
+                      {row.flight
+                        ? ` (${[row.flight.departureDate,
+                            row.flight.originCode && row.flight.destinationCode
+                              ? `${row.flight.originCode} → ${row.flight.destinationCode}`
+                              : null,
+                            row.flight.serviceNumber].filter(Boolean).join(", ")})`
+                        : ""}
+                      : {row.skippedReason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             <div className="max-h-56 overflow-y-auto rounded-2xl border border-[var(--line)]">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[var(--paper-warm)] font-mono-code uppercase text-[var(--ink-soft)]">
@@ -228,7 +256,9 @@ export function FlightImportPanel({ existingLegs, onConfirm, onClose, onImported
               onClick={handleConfirm}
               className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)] disabled:opacity-50"
             >
-              {unique.length || !updateCount ? `Import ${unique.length} flight(s)` : `Update ${updateCount} saved flight(s)`}
+              {unique.length || !updateCount
+                ? invalidRows.length ? `Import the ${unique.length} valid rows` : `Import ${unique.length} flight(s)`
+                : `Update ${updateCount} saved flight(s)`}
             </button>
           </div>
         ) : null}

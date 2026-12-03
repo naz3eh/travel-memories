@@ -1,22 +1,19 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { cardImagePath, makeCardSnapshot } from "@/lib/share-card";
-import { PRODUCTION_SUPABASE_PROJECT_REF } from "@/lib/supabase/environment";
 
 const mocks = vi.hoisted(() => ({
   publicProfileCard: vi.fn(),
   loadCanonicalShareCard: vi.fn(),
   resolvePublicPassportHandle: vi.fn(),
-  resolveAnonymousPassportHandle: vi.fn(),
 }));
 
 vi.mock("@/lib/public-profile-card", () => ({ publicProfileCard: mocks.publicProfileCard }));
 vi.mock("@/lib/canonical-share-card", () => ({ loadCanonicalShareCard: mocks.loadCanonicalShareCard }));
 vi.mock("@/lib/public-passport-handle", () => ({ resolvePublicPassportHandle: mocks.resolvePublicPassportHandle }));
-vi.mock("@/lib/anonymous-passport-handle", () => ({ resolveAnonymousPassportHandle: mocks.resolveAnonymousPassportHandle }));
 
 import SharedCardPage, { generateMetadata } from "./page";
 
@@ -30,15 +27,10 @@ const props = {
 describe("shared card fallback", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "production");
-    vi.stubEnv("NEXT_PUBLIC_PREVIEW_SUPABASE_PROJECT_REF", PRODUCTION_SUPABASE_PROJECT_REF);
     mocks.publicProfileCard.mockResolvedValue(null);
     mocks.loadCanonicalShareCard.mockResolvedValue({ card, revisionPointer: "old-revision", dataVersion: "version" });
     mocks.resolvePublicPassportHandle.mockImplementation(async (handle: string) => handle);
-    mocks.resolveAnonymousPassportHandle.mockImplementation(async (handle: string) => handle);
   });
-
-  afterEach(() => vi.unstubAllEnvs());
 
   it("keeps an old publication link useful without serving its stale image", async () => {
     const markup = renderToStaticMarkup(await SharedCardPage(props));
@@ -104,20 +96,5 @@ describe("shared card fallback", () => {
       digest: expect.stringContaining("/@current_handle/card?palette=b&theme=night"),
     });
     expect(mocks.resolvePublicPassportHandle).toHaveBeenCalledWith("old_handle");
-  });
-
-  it("uses uncached anonymous alias resolution in the shared preview", async () => {
-    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "preview");
-    mocks.resolveAnonymousPassportHandle.mockResolvedValueOnce("current_handle");
-
-    await expect(generateMetadata({
-      params: Promise.resolve({ username: "old_handle" }),
-      searchParams: Promise.resolve({ palette: "b" }),
-    })).rejects.toMatchObject({
-      digest: expect.stringContaining("/@current_handle/card?palette=b"),
-    });
-
-    expect(mocks.resolveAnonymousPassportHandle).toHaveBeenCalledWith("old_handle");
-    expect(mocks.resolvePublicPassportHandle).not.toHaveBeenCalled();
   });
 });
