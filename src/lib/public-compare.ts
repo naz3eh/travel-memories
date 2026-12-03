@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { getSupabaseConfiguration } from "@/lib/supabase/environment";
 import type { ScoreBreakdown, TravellerPassportData } from "@/lib/types";
+import { googleAvatarUrl } from "./avatar";
 
 export type CompareScore = Pick<
   ScoreBreakdown,
@@ -9,7 +10,7 @@ export type CompareScore = Pick<
 >;
 
 export interface ComparePassport {
-  profile: { username: string; displayName: string; homeCountryCode: string };
+  profile: { username: string; displayName: string; homeCountryCode: string; avatarUrl?: string };
   score: CompareScore;
   visitedCountryCodes: string[];
 }
@@ -78,6 +79,7 @@ export async function loadPublicComparePassport(
       username: passport.profile.username,
       displayName: passport.profile.displayName,
       homeCountryCode: passport.profile.homeCountryCode,
+      avatarUrl: googleAvatarUrl(passport.profile.avatarUrl),
     },
     score: {
       travellerClass: score.travellerClass,

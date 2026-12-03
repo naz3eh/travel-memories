@@ -15,7 +15,6 @@ import {
 const STORAGE_ERROR_TOAST = "passport-storage-error";
 import { savePassportChanges } from "@/lib/supabase/passports";
 import { resetStoredCardSession } from "@/lib/stored-share-cards";
-import { googleProfileDefaults } from "@/lib/onboarding-defaults";
 import type {
   JourneyLeg,
   Memory,
@@ -62,6 +61,7 @@ interface PassportContextValue {
   addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => Promise<boolean>;
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Promise<Stamp | null>;
   addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
+  setAvatarSource: (source: "google" | "mascot") => Promise<boolean>;
   deleteStamp: (username: string, stampId: string) => Promise<boolean>;
   deleteMemory: (username: string, memoryId: string) => Promise<boolean>;
   addFlightLegs: (
@@ -181,8 +181,15 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
             if (!current()) return;
             setLocalPassport(local);
             if (!passport) return;
-            // Owner display only: never add auth metadata to anonymous RPCs.
-            passport.profile.avatarUrl = session ? googleProfileDefaults(session.user).avatarUrl : undefined;
+            // Refresh the stored Google photo from the verified account (null when the owner chose the mascot).
+            const storedAvatar = passport.profile.avatarUrl;
+            const synced = await client.rpc("sync_my_avatar");
+            if (!current()) return;
+            if (!synced.error) passport.profile.avatarUrl = typeof synced.data === "string" ? synced.data : undefined;
+            if (passport.profile.avatarUrl !== storedAvatar) {
+              void import("./stored-share-cards").then(({ revalidatePublicPages }) => revalidatePublicPages())
+                .catch((error) => console.error("Avatar refreshed; public cache refresh failed", error));
+            }
             ownerPassport.current = passport;
             durablePassport.current = passport;
             setUserPassports({ [passport.profile.username]: passport });
@@ -758,6 +765,24 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  /** Account settings: show the Google photo or the traveller mascot. Not part of the passport save. */
+  const setAvatarSource: PassportContextValue["setAvatarSource"] = async (source) => {
+    const client = createClient();
+    const owner = ownerPassport.current;
+    if (!client || !owner) return false;
+    const { data, error } = await client.rpc("set_my_avatar_source", { p_source: source });
+    if (error) return false;
+    const patch = (passport: TravellerPassportData | null) => passport
+      ? { ...passport, profile: { ...passport.profile, avatarSource: source, avatarUrl: typeof data === "string" ? data : undefined } }
+      : passport;
+    ownerPassport.current = patch(ownerPassport.current);
+    durablePassport.current = patch(durablePassport.current);
+    if (ownerPassport.current) setUserPassports({ [ownerPassport.current.profile.username]: ownerPassport.current });
+    void import("./stored-share-cards").then(({ revalidatePublicPages }) => revalidatePublicPages())
+      .catch((cause) => console.error("Avatar choice saved; public cache refresh failed", cause));
+    return true;
+  };
+
   const deleteStamp: PassportContextValue["deleteStamp"] = async (username, stampId) => {
     const key = username.toLowerCase().replace(/^@/, "");
     if (!accountEnabled && key !== activeUsername && key !== "demo") return false;
@@ -1024,6 +1049,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         addVisitedCountries,
         addStamp,
         addMemory,
+        setAvatarSource,
         deleteStamp,
         deleteMemory,
         addFlightLegs,

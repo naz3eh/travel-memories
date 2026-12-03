@@ -13,6 +13,7 @@ import type { ComparePassport } from "@/lib/public-compare";
 import { signInHref } from "@/lib/auth-routing";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SITE_HOST } from "@/lib/site";
+import { PassportAvatar } from "@/components/PassportAvatar";
 
 type CompareLoadState = {
   username: string;
@@ -195,11 +196,9 @@ function Person({
   const first = data.profile.displayName.split(/\s+/)[0] || data.profile.username;
   return (
     <article className="flex min-w-0 flex-col items-center gap-2.5 sm:gap-3">
-      <img
-        src={score.travellerClass.mascotAsset}
-        alt={score.travellerClass.name}
-        className="h-[135px] w-[135px] object-contain sm:h-[230px] sm:w-[230px]"
-      />
+      <PassportAvatar avatarUrl={data.profile.avatarUrl} mascotAsset={score.travellerClass.mascotAsset}
+        mascotAlt={score.travellerClass.name} size={230}
+        className="h-[135px] w-[135px] sm:h-[230px] sm:w-[230px]" photoClassName="rounded-full" />
       <p className="font-mono-code text-[7px] uppercase tracking-[0.14em] text-[var(--coral)] sm:text-xs">
         <CountryFlag code={home?.code} /> {first} ·{" "}
         {hasLocalPassport ? (
@@ -229,6 +228,7 @@ function localComparePassport(data: TravellerPassportData): ComparePassport {
       username: data.profile.username,
       displayName: data.profile.displayName,
       homeCountryCode: data.profile.homeCountryCode,
+      avatarUrl: data.profile.avatarUrl,
     },
     score: {
       travellerClass: score.travellerClass,

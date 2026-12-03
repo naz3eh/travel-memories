@@ -123,6 +123,9 @@ export async function loadOwnedPassport(client: SupabaseClient, userId: string):
   );
   return {
     profile: { ...profiles.read(row), bio: typeof row.bio === "string" ? row.bio : "",
+      // Read-only here: the photo is written only by server RPCs from the verified Google account.
+      avatarUrl: typeof row.avatar_url === "string" ? row.avatar_url : undefined,
+      avatarSource: row.avatar_source === "mascot" ? "mascot" : "google",
       shareCardRevision: typeof row.share_card_revision === "string" ? row.share_card_revision : undefined,
       shareCardDataVersion: typeof row.share_card_data_version === "string" ? row.share_card_data_version : undefined },
     visitedCountries: countryRows.map(countries.read),

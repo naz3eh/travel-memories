@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ProfilePhotoChoice } from "@/components/ProfilePhotoChoice";
 
 type Account = { id: string; email: string; available: boolean; pending: boolean };
 
@@ -86,6 +87,7 @@ export default function AccountPage() {
     <h1 className="mt-3 text-4xl text-[var(--ink)]">Account settings</h1>
     {!ready ? <div className="mt-6"><p role="status" className="sr-only">Loading your account…</p><Skeleton aria-hidden="true" className="h-64 rounded-2xl" /></div> : !signedIn ? <p className="mt-6"><Button asChild><Link prefetch={false} href="/onboarding?next=%2Faccount">Continue with Google</Link></Button></p> : <>
       {activePassport ? <p className="mt-6"><Link prefetch={false} href="/onboarding?edit=1" className="underline underline-offset-4">Edit passport and countries</Link></p> : null}
+      <ProfilePhotoChoice />
       {account ? <Card asChild className="mt-10 rounded-2xl border-[var(--rule)] p-6"><section aria-labelledby="delete-account-title">
         <h2 id="delete-account-title" className="text-2xl">Delete account</h2>
         <p className="mt-3 break-words font-semibold">{account.email}</p>

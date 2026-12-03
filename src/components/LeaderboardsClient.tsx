@@ -13,6 +13,7 @@ import { TRAVELLER_CLASSES } from "@/lib/scoring";
 import { usePassports } from "@/lib/passport-store";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PassportAvatar } from "@/components/PassportAvatar";
 
 type Scope = "Following" | "Country" | "Global";
 
@@ -125,7 +126,8 @@ export default function LeaderboardsClient() {
       <ol className="mb-6 list-none p-0" data-testid="leaderboard-list">
         {visibleEntries.map((entry) => {
           const profile = getPassport(entry.username);
-          const linkable = profile && profile.profile.visibility !== "private";
+          // Ranked passports are public; only a private copy in this browser stays unlinked.
+          const linkable = !profile || profile.profile.visibility !== "private";
           return (
             <li
               key={entry.username}
@@ -136,11 +138,8 @@ export default function LeaderboardsClient() {
               <span className="font-mono-code w-5 text-xs text-[var(--ink-soft)]">
                 {String(entries.indexOf(entry) + 1).padStart(2, "0")}
               </span>
-              <img
-                src={entry.mascotAsset}
-                alt={entry.className}
-                className="h-12 w-12 shrink-0 object-contain sm:h-16 sm:w-16"
-              />
+              <PassportAvatar avatarUrl={entry.avatarUrl} mascotAsset={entry.mascotAsset} mascotAlt={entry.className}
+                size={64} className="h-12 w-12 shrink-0 sm:h-16 sm:w-16" photoClassName="rounded-full" />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <strong className="text-[17px] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">
                   {linkable ? (
