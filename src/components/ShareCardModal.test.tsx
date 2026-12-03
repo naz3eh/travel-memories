@@ -13,6 +13,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/passport-store", () => ({ usePassports: mocks.usePassports }));
 vi.mock("@/components/PaletteProvider", () => ({ usePalette: mocks.usePalette }));
 vi.mock("@/lib/stored-share-cards", () => ({ ensureStoredCard: mocks.ensureStoredCard }));
+// Radix portals render nothing on the server; render dialog parts inline instead.
+vi.mock("@/components/ui/dialog", () => ({
+  Dialog: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DialogContent: ({ children }: { children: React.ReactNode }) => <div role="dialog">{children}</div>,
+  DialogTitle: ({ children, className }: { children: React.ReactNode; className?: string }) => <h2 className={className}>{children}</h2>,
+  DialogDescription: ({ children, className }: { children: React.ReactNode; className?: string }) => <p className={className}>{children}</p>,
+}));
 
 import { NativeShareIntentFallback, ShareCardModal, ShareCardPreparationStatus } from "./ShareCardModal";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
 import Link from "next/link";
 import { Calendar, MapPin, Plus, Share2, Trash2, X } from "lucide-react";
@@ -10,6 +10,7 @@ import type { Memory, Profile } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -29,6 +30,11 @@ export function MemoriesTab({
   onDeleteMemory,
 }: MemoriesTabProps) {
   const [openModal, setOpenModal] = useState(false);
+  const memoryOpener = useRef<HTMLElement | null>(null);
+  const openMemoryModal = () => {
+    memoryOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpenModal(true);
+  };
   const fieldId = useId();
   const [title, setTitle] = useState("");
   const [placeName, setPlaceName] = useState("");
@@ -97,7 +103,7 @@ export function MemoriesTab({
         {visibleMemories.length > 0 && canEdit && onAddMemory ? (
           <Button
             type="button"
-            onClick={() => setOpenModal(true)}
+            onClick={openMemoryModal}
             variant="accent" size="sm"
           >
             <Plus className="h-3.5 w-3.5" /> Add memory
@@ -111,7 +117,7 @@ export function MemoriesTab({
           {canEdit && onAddMemory ? (
             <Button
               type="button"
-              onClick={() => setOpenModal(true)}
+              onClick={openMemoryModal}
               variant="accent" size="sm" className="min-h-11"
             >
               <Plus className="h-3.5 w-3.5" /> Add memory
@@ -196,27 +202,27 @@ export function MemoriesTab({
       )}
 
       {/* Add Memory Modal */}
-      {openModal ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]/65 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
+      <Dialog open={openModal} onOpenChange={setOpenModal}>
+        <DialogContent
+          aria-describedby={undefined}
+          aria-labelledby={undefined}
           aria-label="Add a travel memory"
+          onCloseAutoFocus={(event) => { event.preventDefault(); memoryOpener.current?.focus(); }}
+          onInteractOutside={(event) => event.preventDefault()}
+          className="max-w-lg p-6"
         >
-          <form
-            onSubmit={handleSubmit}
-            className="w-full max-w-lg space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-2xl"
-          >
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
                   MINT A TRAVEL MEMORY
                 </p>
-                <h3 className="font-display text-2xl text-[var(--ink)]">Proof you were there</h3>
+                <DialogTitle className="font-display text-2xl text-[var(--ink)]">Proof you were there</DialogTitle>
               </div>
               <Button
                 type="button"
                 onClick={() => setOpenModal(false)}
+                aria-label="Close memory form"
                 variant="outline" size="icon" className="bg-transparent"
               >
                 <X className="h-4 w-4" />
@@ -320,8 +326,8 @@ export function MemoriesTab({
               Mint memory
             </Button>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

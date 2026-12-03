@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 interface FlightsTabProps {
   profile: Profile;
@@ -53,6 +54,7 @@ export function FlightsTab({
 }: FlightsTabProps) {
   const [importModal, setImportModal] = useState(false);
   const [manualModal, setManualModal] = useState(false);
+  const manualOpener = useRef<HTMLElement | null>(null);
   const [importBanner, setImportBanner] = useState<string | null>(null);
   const [countryReview, setCountryReview] = useState({ open: false, version: 0 });
   const [countryBanner, setCountryBanner] = useState<string | null>(null);
@@ -139,6 +141,7 @@ export function FlightsTab({
   };
 
   const openManualModal = () => {
+    manualOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     keepOpen.current = false;
     resetManualForm();
     setManualModal(true);
@@ -427,21 +430,20 @@ export function FlightsTab({
       ) : null}
 
       {/* Manual Flight Modal */}
-      {manualModal ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]/65 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
+      <Dialog open={manualModal} onOpenChange={(open) => { if (!open) closeManualModal(); }}>
+        <DialogContent
+          aria-describedby={undefined}
+          aria-labelledby={undefined}
           aria-label="Log a flight manually"
+          onCloseAutoFocus={(event) => { event.preventDefault(); manualOpener.current?.focus(); }}
+          onInteractOutside={(event) => event.preventDefault()}
+          className="max-h-[90vh] max-w-xl overflow-y-auto p-6"
         >
-          <form
-            onSubmit={handleManualSubmit}
-            className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-2xl"
-          >
+          <form onSubmit={handleManualSubmit} className="space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-display flex items-center gap-2 text-2xl text-[var(--ink)]">
+              <DialogTitle className="font-display flex items-center gap-2 text-2xl text-[var(--ink)]">
                 <Plane className="h-5 w-5 text-[var(--coral)]" /> Log a flight
-              </h3>
+              </DialogTitle>
               <Button
                 type="button"
                 onClick={closeManualModal}
@@ -597,8 +599,8 @@ export function FlightsTab({
               </Button>
             </div>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
