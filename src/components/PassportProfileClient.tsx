@@ -18,6 +18,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { TravellerPassportData } from "@/lib/types";
 const MemoriesTab = dynamic(() => import("./MemoriesTab").then(module => module.MemoriesTab));
 const FlightsTab = dynamic(() => import("./FlightsTab").then(module => module.FlightsTab));
 const TravellerClassReveal = dynamic(() => import("./TravellerClassReveal").then(module => module.TravellerClassReveal));
@@ -26,7 +27,12 @@ const ShareCardModal = dynamic(() => import("./ShareCardModal").then(module => m
 
 type TabId = "stamps" | "memories" | "flights" | "score";
 
-export function PassportProfileClient({ username, reveal = false }: { username: string; reveal?: boolean }) {
+export function PassportProfileClient({ username, reveal = false, publicPassport }: {
+  username: string;
+  reveal?: boolean;
+  /** Server-loaded read-only passport for visitors; the owner's own live data takes precedence. */
+  publicPassport?: TravellerPassportData;
+}) {
   const [queryReveal, setQueryReveal] = useState(false);
   useEffect(() => {
     setQueryReveal(new URLSearchParams(window.location.search).get("reveal") === "1");
@@ -56,7 +62,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
   const [lastSavedStampId, setLastSavedStampId] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
 
-  const data = getPassport(username);
+  const data = getPassport(username) ?? publicPassport ?? null;
 
   const score = useMemo(() => (data ? calculateTravellerScore(data) : null), [data]);
   const defaultStampCountry = useMemo(() => data
@@ -122,6 +128,14 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
   }
 
   const isOwner = activeUsername === data.profile.username || (!accountEnabled && data.profile.username === "demo");
+  const isDemo = data.profile.id.startsWith("demo-");
+  // Memories stay off real passports until custom photo upload ships (PR #32).
+  const showMemories = isDemo;
+  // Sharing and editing are the owner's; demo passports keep their showcase Share button.
+  const canShare = isOwner || isDemo;
+  const compareHref = !isDemo && activeUsername && activeUsername !== data.profile.username
+    ? `/@${activeUsername}/vs/@${data.profile.username}`
+    : `/compare?left=${encodeURIComponent(data.profile.username)}`;
   const homeCountry = getCountryByCode(data.profile.homeCountryCode);
   const profileStats = [
     ...(score.visitedCount > 0 ? [{ value: score.visitedCount, label: "Countries", sublabel: `${score.worldPercent}% of the world` }] : []),
@@ -232,18 +246,18 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                 <Upload className="h-3.5 w-3.5" /> Upload real stamp
               </Button>
             ) : null}
-            <Button
+            {canShare ? <Button
               type="button"
               onClick={() => setShowShare(true)}
               variant="mono" size="sm" className="bg-[var(--paper-warm)]"
             >
               <Share2 className="h-3.5 w-3.5" /> Share
-            </Button>
+            </Button> : null}
             <Link prefetch={false}
-              href={`/compare?left=${encodeURIComponent(data.profile.username)}`}
+              href={compareHref}
               className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
             >
-              <ArrowLeftRight className="h-3.5 w-3.5" /> Compare with a friend
+              <ArrowLeftRight className="h-3.5 w-3.5" /> {isOwner || isDemo ? "Compare with a friend" : `Compare with @${data.profile.username}`}
             </Link>
           </div>
         </div>
@@ -308,7 +322,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               { id: "flights", label: `Flights (${score.totalFlights})` },
               { id: "score", label: `Score & Class` },
             ] as { id: TabId; label: string }[]
-          ).map((item) => (
+          ).filter((item) => item.id !== "memories" || showMemories).map((item) => (
             <TabsTrigger
               key={item.id}
               value={item.id}
@@ -333,7 +347,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             />
           </TabsContent>
 
-          <TabsContent value="memories">
+          {showMemories ? <TabsContent value="memories">
             <MemoriesTab
               profile={data.profile}
               memories={data.memories}
@@ -341,7 +355,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               onAddMemory={(mem) => addMemory(data.profile.username, mem)}
               onDeleteMemory={(memoryId) => deleteMemory(data.profile.username, memoryId)}
             />
-          </TabsContent>
+          </TabsContent> : null}
 
           <TabsContent value="flights">
             <FlightsTab
@@ -359,7 +373,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             <TravellerClassReveal
               profile={data.profile}
               score={score}
-              onShare={() => setShowShare(true)}
+              onShare={canShare ? () => setShowShare(true) : undefined}
             />
           </TabsContent>
         </section>

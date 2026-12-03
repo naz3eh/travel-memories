@@ -101,11 +101,18 @@ export default async function SharedCardPage(props: SharePageProps) {
           {isPositiveShareCardStat(card.points) ? <span>{card.points} Traveller Score points</span> : null}
         </div>
       </section></Card>}
-      <Link prefetch={false} href="/onboarding"
-        className="mt-6 inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[var(--button-ink)] hover:bg-[var(--coral-hover)]"
-      >
-        Create my passport <ArrowRight className="h-4 w-4" />
-      </Link>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <Link prefetch={false} href="/onboarding"
+          className="inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[var(--button-ink)] hover:bg-[var(--coral-hover)]"
+        >
+          Create my passport <ArrowRight className="h-4 w-4" />
+        </Link>
+        <Link prefetch={false} href={`/@${card.username}`}
+          className="font-mono-code inline-flex min-h-11 items-center rounded-full border border-[var(--rule)] px-5 text-xs uppercase tracking-[0.1em] text-[var(--ink)]"
+        >
+          View @{card.username}’s passport
+        </Link>
+      </div>
       <p className="mt-3 text-sm text-[var(--muted)]">
         A snapshot, not a live passport. Make your own in a few taps.
       </p>

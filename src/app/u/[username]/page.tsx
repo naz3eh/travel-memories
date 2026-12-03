@@ -6,7 +6,8 @@ import { calculateTravellerScore } from "@/lib/scoring";
 import { cardImagePath, makeCardSnapshot } from "@/lib/share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
 import { resolvePublicPassportHandle } from "@/lib/public-passport-handle";
-import { permanentRedirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
+import { loadPublicPassport } from "@/lib/public-passport";
 
 export const revalidate = 600;
 export function generateStaticParams() { return Object.keys(DEMO_PROFILES).map(username => ({ username })); }
@@ -41,5 +42,10 @@ export default async function UserPassportPage({ params }: UserPageProps) {
   const username = (await params).username;
   const canonical = await resolvePublicPassportHandle(username);
   if (canonical !== username.toLowerCase()) permanentRedirect(`/@${canonical}`);
-  return <PassportProfileClient username={canonical} />;
+  if (Object.hasOwn(DEMO_PROFILES, canonical)) return <PassportProfileClient username={canonical} />;
+  // Server-rendered public passport for every visitor; unknown or private handles get the 404 page,
+  // which still shows owners their own passport from their session.
+  const passport = await loadPublicPassport(canonical);
+  if (!passport) notFound();
+  return <PassportProfileClient username={canonical} publicPassport={passport} />;
 }
