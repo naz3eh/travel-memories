@@ -1,17 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, Menu, Moon, Pencil, Settings, Stamp, Sun, X } from "lucide-react";
+import { Menu, Moon, Pencil, Settings, Stamp, Sun, X } from "lucide-react";
 import { usePassports } from "@/lib/passport-store";
 import { createClient } from "@/lib/supabase/client";
 import { signInHref } from "@/lib/auth-routing";
 import type { AccountLink } from "@/components/AccountMenu";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const NAV_LINKS = [
   { href: "/@demo", label: "Explore a passport" },
@@ -21,6 +19,7 @@ const NAV_LINKS = [
 ];
 
 const AccountMenu = dynamic(() => import("./AccountMenu").then((module) => module.AccountMenu));
+const MobileNav = dynamic(() => import("./MobileNav").then((module) => module.MobileNav), { ssr: false });
 
 function accountLinks(username: string): AccountLink[] {
   return [
@@ -46,6 +45,8 @@ export function SiteHeader() {
   const router = useRouter();
   const { activeUsername, activePassport, signedIn } = usePassports();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileNavLoaded, setMobileNavLoaded] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
@@ -132,72 +133,31 @@ export function SiteHeader() {
             </Link>
           </Button> : null}
           <TimeToggle />
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger
-              aria-label={mobileOpen ? "Close menu" : "Open menu"}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
-            >
-              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </SheetTrigger>
-            {/* Drops in under the header, like the old in-flow drawer. */}
-            <SheetContent
-              side="top"
-             
-              aria-describedby={undefined}
-              overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
-              className="gap-0 border-t border-[var(--line)] text-base data-[side=top]:top-20 data-[side=top]:border-b-0 bg-[var(--paper)] px-4 py-5 shadow-none xl:hidden"
-            >
-              <SheetTitle className="sr-only">Menu</SheetTitle>
-              <nav aria-label="Mobile navigation" className="flex flex-col gap-4">
-                {signedIn && activeUsername ? (
-                  <>
-                    {accountLinks(activeUsername).map(({ href, label, icon: ItemIcon }) => (
-                      <Link
-                        prefetch={false}
-                        key={href}
-                        href={href}
-                        onClick={() => setMobileOpen(false)}
-                        className="flex items-center gap-2.5 text-sm font-semibold text-[var(--ink)]"
-                      >
-                        <ItemIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        {label}
-                      </Link>
-                    ))}
-                    <Separator className="bg-[var(--line)]" />
-                    <button
-                      type="button"
-                      disabled={signingOut}
-                      onClick={signOut}
-                      className="flex items-center gap-2.5 text-left text-sm font-semibold text-[var(--ink-soft)]"
-                    >
-                      <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {signingOut ? "Signing out…" : "Sign out"}
-                    </button>
-                    <Separator className="bg-[var(--line)]" />
-                  </>
-                ) : null}
-                {NAV_LINKS.map((item) => (
-                  <Link
-                    prefetch={false}
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className="font-mono-code text-[13px] uppercase tracking-[0.12em] text-[var(--ink)] opacity-85 hover:opacity-100"
-                  >
-                    {item.label}
-                  </Link>
-                ))}
-                <Link
-                  prefetch={false}
-                  href={ctaHref}
-                  onClick={() => setMobileOpen(false)}
-                  className="font-mono-code mt-2 inline-flex justify-center rounded-full bg-[var(--coral)] px-4 py-3 text-[12px] uppercase tracking-[0.1em] text-[#FCF8F2]"
-                >
-                  {ctaLabel}
-                </Link>
-              </nav>
-            </SheetContent>
-          </Sheet>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            aria-haspopup="dialog"
+            aria-expanded={mobileOpen}
+            onClick={() => { setMobileNavLoaded(true); setMobileOpen((open) => !open); }}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
+          >
+            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
+          {/* Loaded on the first tap, so the Sheet isn't in the initial bundle. */}
+          {mobileNavLoaded ? (
+            <MobileNav
+              open={mobileOpen}
+              onOpenChange={setMobileOpen}
+              returnFocusTo={menuButtonRef}
+              navLinks={NAV_LINKS}
+              accountLinks={signedIn && activeUsername ? accountLinks(activeUsername) : null}
+              signingOut={signingOut}
+              onSignOut={signOut}
+              ctaHref={ctaHref}
+              ctaLabel={ctaLabel}
+            />
+          ) : null}
         </div>
       </div>
 
