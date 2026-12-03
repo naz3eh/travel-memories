@@ -1,6 +1,33 @@
 # Travel Memories — design approval studies
 
-## Current: V3 revisions
+## V4 refresh
+
+**Working-preview implementation:** the approved composition is now implemented on the preview branch with a real painted three.js globe, static reduced-motion fallback, local-time theme, site-wide crumple, functional booklet/class showcases, restrained card treatments and day/night share exports. Product Engineer requested the build after sending the revised screenshots. Production is still separately gated on Nazeeh’s preview approval; the mood-frame notes below describe the preceding isolated design stage.
+
+**Direction approved, 1 December 2026:** Nazeeh approved V4’s pastel sky, painted globe, night theme and shorter copy, with craft refinements before building. The separate [V4 mood review](design/reviews/v4/README.md) now has visible grid-free crinkle, three-tone torn clouds, embossed day/moonlit night globe, matching icon-and-label controls, a lower-left theme-matched profile card, and a flat route sheet instead of a repeated globe. Stats match Sam’s seeded demo (26 countries, 18 countries stamped, 5 continents); the postmark is Marrakesh, a visible pin. The handwritten note is hidden below 400px. Send the revised desktop/mobile day/night frames before proceeding to the preview build; production still requires Nazeeh’s later explicit OK. No production code or V1–V3 review page is changed. Free Starter Figma limits remain: do not alter the existing Figma file or request an upgrade.
+
+### Golden Hour visual teardown
+
+Primary references: [App Store screenshots — Golden Hour: Catch the Light, Luke Cassady-Dorion](https://apps.apple.com/us/app/golden-hour-catch-the-light/id6840033536), retrieved through Apple’s lookup/search API, and [the supplied launch post](https://x.com/spaceagente/status/2127566785679601993), read through X’s public syndication endpoint. The first three App Store screenshots were inspected directly. Their assets are research references only and are not copied into this repository or review.
+
+| Element | Observed in the reference | Travel Memories interpretation |
+|---|---|---|
+| Palette | Blue-teal sky through dusty lavender and apricot; deep blue type | Airy paper sky, existing cream/apricot/coral/navy roots; teal confined to atlas ocean |
+| Texture | Irregular paper creases visible across sky and globe | Original seamless 1024px relief tile, about 39KB, visible in day/night without a grid; no full-screen photo |
+| Type | Compact, confident serif statements above product screenshots | Keep Fraunces + Plex Mono + Manrope; one headline and one support sentence per section |
+| Layering | Soft cut-paper horizons and clouds; globe depth; translucent round sheets | New original cloud/hill geometry, a paper atlas, frosted keepsake tag and a tactile open passport |
+| Product staging | A single large product moment, rather than a grid of explanations | Passport spread as hero feature, actual approved ink/photo assets, no invented app-device chrome |
+| Motion | The launch post describes a sunset atmosphere; screenshots cannot establish animation timing | Proposed 24–36s float/drift and restrained scroll parallax; no spring/bounce, disabled for reduced motion |
+
+The emotional transfer is **warm, handmade, calm, travel**. No Golden Hour illustration, layout, globe bitmap, cloud shape, headline or screen is reproduced. The journal composition, material generator and atlas projection are original. Keep the approved wordmark and four navigation labels; keep the compact mobile signup/menu. The night crescent has its own empty sky area so it never sits over annotation or headline text.
+
+### Mood-frame scope and build acceptance
+
+Day is local 07:00–18:59, night 19:00–06:59, with a persisted manual toggle. The globe in this round is a **static SVG material/fallback study**, not the requested production three.js normal-mapped implementation. Three sample dotted routes share their exact projected start/end coordinates with Lisbon, Marrakesh, Istanbul and Mumbai dots. Globe material/route reproducibility is in `build.mjs`; source/licence in `ASSETS.md`.
+
+After approval: hero → three.js atlas → backgrounds/local-time theme → soft cards → shorter landing copy plus FAQ/how-it-works → passport/upload/class/compare showcases → share cards/mascot texture. Preserve passport flip/grid and all class/score rules. Before any production OK, verify both themes and desktop/mobile before/after, all text-over-gradient combinations to WCAG AA, Lighthouse mobile ≥90, bounded texture sizes, endpoint culling, static fallback and reduced-motion behavior. These mood frames make **no production Lighthouse or accessibility-certification claim**. See [V4 decisions](design/reviews/v4/docs/DECISIONS.md).
+
+## Previous: V3 revisions
 
 Nazeeh approved V3 and selected Fraunces italic 500 with SOFT 100 / WONK 0, no mark or trailing full stop, and tracked IBM Plex Mono navigation. The [V3 design specification](design/reviews/v3/docs/DESIGN.md) records the exact type tokens, three explored pairings, five hero taglines, the memories-first landing, original NASA-textured earth, updated cards, class rarity treatments and passport recommendation. V1/V2 source and previews remain unchanged. Native editable Auto Layout frames still need restored Figma access; an SVG fallback does not satisfy that request. Phase 2 is a separate build session.
 

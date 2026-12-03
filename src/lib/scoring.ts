@@ -21,7 +21,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "centurion",
     name: "The Centurion",
     oneLiner: "Triple digits. The club notices you.",
-    rule: "≥ 100 countries (nod to TCC's 100)",
+    rule: "Visit at least 100 countries.",
     mascotAsset: "/assets/mascots/centurion.svg",
     mascotDescription: "Albatross wearing a tiny laurel wreath",
     demoPercent: 1,
@@ -30,7 +30,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "ink-collector",
     name: "The Ink Collector",
     oneLiner: "Your passport is a gallery.",
-    rule: "≥ 10 countries with real stamps and ≥ 40% of visited countries stamped",
+    rule: "Have real stamps from at least 10 countries, covering 40% or more of the countries you’ve visited.",
     mascotAsset: "/assets/mascots/ink-collector.svg",
     mascotDescription: "Smiling rubber stamp with ink-pad blush",
     demoPercent: 12,
@@ -39,7 +39,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "off-map-explorer",
     name: "The Off-Map Explorer",
     oneLiner: "You go where the guidebooks run out.",
-    rule: "Avg rarity of non-home countries ≥ 0.55, with ≥ 6 countries",
+    rule: "Visit at least 6 countries beyond home, with an average destination rarity score of 0.55 or higher.",
     mascotAsset: "/assets/mascots/off-map-explorer.svg",
     mascotDescription: "Mountain goat with a compass on a string",
     demoPercent: 4,
@@ -48,7 +48,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "full-set",
     name: "The Full Set",
     oneLiner: "Every continent, ticked.",
-    rule: "≥ 6 continents (Antarctica optional)",
+    rule: "Visit at least 6 continents.",
     mascotAsset: "/assets/mascots/full-set.svg",
     mascotDescription: "Tortoise whose shell is a little globe",
     demoPercent: 2,
@@ -57,7 +57,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "border-hopper",
     name: "The Border Hopper",
     oneLiner: "Who needs airports?",
-    rule: "≥ 8 unique land borders and borders ≥ flights in the last 3 years",
+    rule: "Cross at least 8 different land borders, and at least as many as your flights in the last 3 years.",
     mascotAsset: "/assets/mascots/border-hopper.svg",
     mascotDescription: "Frog with a backpack mid-leap over a dotted line",
     demoPercent: 7,
@@ -66,7 +66,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "long-hauler",
     name: "The Long Hauler",
     oneLiner: "Ten hours? That's a nap.",
-    rule: "≥ 5 flights, average flight ≥ 5,000 km",
+    rule: "Take at least 5 flights averaging 5,000 km or more.",
     mascotAsset: "/assets/mascots/long-hauler.svg",
     mascotDescription: "Sleepy owl with neck pillow and eye mask",
     demoPercent: 8,
@@ -75,7 +75,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "window-seat",
     name: "The Window Seat",
     oneLiner: "Your second home is 35,000 ft.",
-    rule: "≥ 40 flights in the last 12 months (or ≥ 5 Earth laps lifetime with flights ≥ 3 × countries)",
+    rule: "Fly 40 times in the last year, or complete 5 Earth-laps with at least 3 flights per visited country (3 flights minimum).",
     mascotAsset: "/assets/mascots/window-seat.svg",
     mascotDescription: "Paper plane in sunglasses",
     demoPercent: 11,
@@ -84,7 +84,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "weekend-escapist",
     name: "The Weekend Escapist",
     oneLiner: "Friday flight, Monday desk.",
-    rule: "≥ 8 short-haul (< 1,500 km) round trips in the last 12 months",
+    rule: "Complete 8 short-haul round trips in 12 months; each flight is under 1,500 km and returns within 14 days.",
     mascotAsset: "/assets/mascots/weekend-escapist.svg",
     mascotDescription: "Tote bag with a sun hat and a 48h tag",
     demoPercent: 10,
@@ -93,7 +93,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "memory-keeper",
     name: "The Memory Keeper",
     oneLiner: "You don't just go. You remember.",
-    rule: "≥ 20 memories and memories ≥ 3 × countries",
+    rule: "Save at least 20 memories and at least 3 times as many memories as countries visited.",
     mascotAsset: "/assets/mascots/memory-keeper.svg",
     mascotDescription: "Polaroid camera with big eyes",
     demoPercent: 14,
@@ -102,7 +102,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "globetrotter",
     name: "The Globetrotter",
     oneLiner: "Passport always within reach.",
-    rule: "Fallback: ≥ 25 countries and ≥ 4 continents",
+    rule: "Visit at least 25 countries across 4 or more continents, when no specialist class qualifies.",
     mascotAsset: "/assets/mascots/globetrotter.svg",
     mascotDescription: "Hot-air balloon with a striped envelope",
     demoPercent: 9,
@@ -111,7 +111,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "wanderer",
     name: "The Wanderer",
     oneLiner: "Curious, unhurried, always planning the next one.",
-    rule: "Fallback: ≥ 3 non-home countries when no specialist or Globetrotter rule qualifies",
+    rule: "Visit at least 3 countries beyond home, when no other class qualifies.",
     mascotAsset: "/assets/mascots/wanderer.svg",
     mascotDescription: "Fox with a rolled map",
     demoPercent: 16,
@@ -120,7 +120,7 @@ export const TRAVELLER_CLASSES: TravellerClassMeta[] = [
     id: "fledgling",
     name: "The Fledgling",
     oneLiner: "First stamps. Big plans.",
-    rule: "Fallback: < 3 non-home countries",
+    rule: "Fewer than 3 countries outside your home country, when no other class qualifies.",
     mascotAsset: "/assets/mascots/fledgling.svg",
     mascotDescription: "Chick peeking out of a half-zipped suitcase",
     demoPercent: 6,
@@ -261,7 +261,9 @@ export function calculateTravellerScore(
     const dayKey = `${mem.countryCode.toUpperCase()}:${mem.visitedDate || mem.id}`;
     memoryDayKeys.add(dayKey);
   }
-  const countedMemoriesCount = memoryDayKeys.size;
+  const publicMemoryCount = data.scoreContext?.countedMemories;
+  const countedMemoriesCount = typeof publicMemoryCount === "number" && Number.isInteger(publicMemoryCount) &&
+    publicMemoryCount >= 0 && publicMemoryCount <= memories.length ? publicMemoryCount : memoryDayKeys.size;
   const memoriesPoints = Math.min(100, countedMemoriesCount * 2);
 
   // Round once at the end per DESIGN.md

@@ -57,7 +57,7 @@ describe("local passport import", () => {
     expect(local.stamps[0].id).toBe("local-stamp");
   });
 
-  it.each(["x", "bad-handle", "Uppercase", "handle with spaces", "name\n", "a".repeat(31), "demo"])(
+  it.each([".name", "name.", "bad-handle", "Uppercase", "handle with spaces", "name\n", "a".repeat(31), "demo"])(
     "rejects an unusable handle (%j) and accepts a replacement without changing the local passport",
     (handle) => {
       const legacy = { ...local, profile: { ...local.profile, username: handle } };

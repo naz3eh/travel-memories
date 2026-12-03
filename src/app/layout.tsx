@@ -3,6 +3,8 @@ import "./globals.css";
 import { PassportProvider } from "@/lib/passport-store";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+import { THEME_BOOTSTRAP } from "@/lib/time-theme";
+import { PALETTE_STYLES } from "@/lib/palettes";
 
 export const metadata: Metadata = {
   title: "Travel Memories — Create memories. Collect stamps.",
@@ -19,7 +21,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+        <style dangerouslySetInnerHTML={{ __html: PALETTE_STYLES }} />
+        <link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/wordmark.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      </head>
       <body className="min-h-screen antialiased flex flex-col">
         <PassportProvider>
           <SiteHeader />

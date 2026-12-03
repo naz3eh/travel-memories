@@ -1,4 +1,14 @@
 @import "tailwindcss";
+@import "./journal.css";
+@import "./onboarding.css";
+
+@font-face {
+  font-family: "Travel Memories Wordmark";
+  src: url("/fonts/wordmark.woff2") format("woff2");
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+}
 
 @font-face {
   font-family: "Fraunces";
@@ -10,15 +20,15 @@
 
 @font-face {
   font-family: "Fraunces";
-  src: url("/fonts/fraunces-italic.woff2") format("woff2");
-  font-weight: 100 900;
+  src: url("/fonts/fraunces-italic-ui.woff2") format("woff2");
+  font-weight: 400 500;
   font-style: italic;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Manrope";
-  src: url("/fonts/manrope.woff2") format("woff2");
+  src: url("/fonts/manrope-latin.woff2") format("woff2");
   font-weight: 400 800;
   font-style: normal;
   font-display: swap;
@@ -26,46 +36,41 @@
 
 @font-face {
   font-family: "IBM Plex Mono";
-  src: url("/fonts/mono.woff2") format("woff2");
+  src: url("/fonts/mono-latin.woff2") format("woff2");
   font-weight: 400 600;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
-  --paper: #fcf8f2;
-  --paper-elevated: #ffffff;
-  --paper-warm: #f5e9dc;
-  --paper-stage: #eee2d4;
-  --ink: #202d48;
-  --muted: #6e7180;
-  --rule: #e8e3dd;
-  --coral: #bd503e;
-  --coral-hover: #a64333;
-  --apricot: #f3c9ad;
-  --sky: #dceaf2;
+  color-scheme:light;
+  --ink-soft: var(--muted);
+  --line: var(--rule);
+  --coral-deep: var(--coral-hover);
+  --hero-button: var(--coral);
+  --hero-button-ink: var(--button-ink);
+  --apricot: var(--paper-warm);
+  --sky: var(--sky-top);
+  --shadow: #281b16;
+  --scrim: #241917;
   --font-display: "Fraunces", Georgia, serif;
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 [data-theme="night"] {
-  --paper: #111a2e;
-  --paper-elevated: #18243e;
-  --paper-warm: #162138;
-  --paper-stage: #0d1424;
-  --ink: #f6efe4;
-  --muted: #a1aec5;
-  --rule: #283655;
-  --coral: #e0715e;
-  --coral-hover: #ec8270;
-  --apricot: #352925;
-  --sky: #1d324d;
+  color-scheme:dark;
+  --hero-button: var(--accent-text);
+  --hero-button-ink: var(--paper-stage);
 }
 
 * {
   box-sizing: border-box;
 }
+
+/* Legacy accent labels share a fill token with white-on-coral buttons. Keep
+   their night foreground separate so both uses retain readable contrast. */
+[data-theme="night"] .text-\[var\(--coral\)\] { color:var(--accent-text); }
 
 html {
   scroll-behavior: smooth;
@@ -80,6 +85,63 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+body::after { content:""; pointer-events:none; position:fixed; inset:0; z-index:60; background:url('/assets/v4/cache-v1/crinkle.webp') repeat; background-size:900px; mix-blend-mode:soft-light; opacity:.52; }
+[data-theme="night"] body::after { opacity:.37; }
+.site-header { background:color-mix(in srgb,var(--paper) 92%,transparent); }
+.site-header .wordmark { white-space:nowrap; flex-shrink:0; }
+.site-header .site-header-signup { display:inline-flex; background:var(--coral); color:var(--button-ink); }
+@media(max-width:639px) {
+  .site-header-row { padding-inline:12px; gap:8px; }
+  .site-header-row .wordmark { font-size:19px; }
+  .site-header-actions { gap:4px; flex-shrink:0; }
+  .site-header .site-header-signup { min-width:0; max-width:76px; padding-inline:12px; }
+  .site-header .time-pill { width:44px; min-width:44px; padding:0; flex-shrink:0; }
+  .site-header .time-pill > span { display:none; }
+}
+@media(max-width:359px) {
+  .site-header-row { padding-inline:8px; gap:6px; }
+  .site-header-row .wordmark { font-size:17px; }
+  .site-header .site-header-signup { max-width:62px; padding-inline:10px; font-size:11px; }
+}
+.landing-header { background:color-mix(in srgb,var(--sky-top) 94%,transparent); }
+.time-pill { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; min-width:82px; padding:8px 12px; border:1px solid var(--rule); border-radius:40px; color:var(--ink); font-size:12px; background:color-mix(in srgb,var(--paper) 35%,transparent); }
+:focus-visible { outline:2px solid var(--ink); outline-offset:5px; }
+button, a, input, select { -webkit-tap-highlight-color:transparent; }
+.rounded-3xl.border { box-shadow:0 14px 38px color-mix(in srgb,var(--shadow) 5%,transparent); }
+.paper-cutout { filter:drop-shadow(2px 5px 3px color-mix(in srgb,var(--shadow) 12%,transparent)); }
+.paper-cover { background-image:url('/assets/v4/cache-v1/crinkle.webp'); background-blend-mode:soft-light; background-size:500px; }
+/* Warm the illustrated mascot ink without changing real stamps or flags. */
+img[src^="/assets/mascots/"] { filter:sepia(1); }
+
+/* A physical leaf of paper in either light, not a grid of photo cards. */
+.passport-visa-page {
+  --paper:var(--visa-paper); --ink:var(--visa-ink); --muted:var(--visa-muted);
+  --ink-soft:var(--muted); --rule:var(--visa-rule); --line:var(--rule);
+  color:var(--ink);
+  isolation:isolate;
+}
+.passport-ink-layout { position:relative; flex:1; min-height:520px; margin:12px 0; }
+/* Blend the rotated group: image-only blending is isolated by its transform,
+   allowing opaque scan paper to erase a neighbouring ink impression. */
+.passport-ink-position { position:absolute; width:64%; max-width:210px; mix-blend-mode:multiply; }
+.passport-ink-position-0 { left:3%; top:1%; transform:rotate(-8deg); }
+.passport-ink-position-1 { right:2%; top:14%; transform:rotate(6deg); }
+.passport-ink-position-2 { left:0; top:42%; transform:rotate(4deg); }
+.passport-ink-position-3 { right:0; top:56%; transform:rotate(-6deg); }
+.passport-ink-layout-0 .passport-ink-position-0 { left:1%; transform:rotate(5deg); }
+.passport-ink-layout-0 .passport-ink-position-1 { right:4%; top:12%; transform:rotate(-7deg); }
+.passport-ink-layout-0 .passport-ink-position-2 { left:5%; top:43%; transform:rotate(-4deg); }
+.passport-ink-layout-0 .passport-ink-position-3 { right:1%; transform:rotate(8deg); }
+.passport-inked-stamp { position:relative; }
+.passport-inked-image { width:100%; aspect-ratio:1; object-fit:contain; }
+.passport-ink-mark { position:absolute; bottom:9%; right:7%; color:var(--ink-soft); }
+.passport-ink-caption { display:block; margin-top:2px; text-align:center; font:8px var(--font-mono); letter-spacing:.08em; color:var(--ink-soft); }
+.leaderboard-current { --ink-soft:var(--muted); }
+.country-flag { display:inline-block; width:1.25em; height:.94em; object-fit:cover; vertical-align:-.1em; border-radius:2px; flex-shrink:0; }
+.theme-night { display:none; }
+[data-theme="night"] .theme-day { display:none; }
+[data-theme="night"] .theme-night { display:block; }
+
 .font-display {
   font-family: var(--font-display);
 }
@@ -93,7 +155,7 @@ body {
 }
 
 .wordmark {
-  font-family: var(--font-display);
+  font-family: "Travel Memories Wordmark", var(--font-display);
   font-style: italic;
   font-weight: 500;
   font-variation-settings: "SOFT" 100, "WONK" 0, "opsz" 24;

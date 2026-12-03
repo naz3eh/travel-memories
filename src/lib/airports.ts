@@ -1,8 +1,10 @@
 import catalog from "./airports.generated.json";
+import type { JourneyLeg } from "./types";
 
 export interface AirportInfo {
   iata: string;
   icao: string;
+  name?: string;
   city: string;
   countryCode: string;
   lat: number;
@@ -178,8 +180,8 @@ type CatalogAirport = [iata: string, icao: string, city: string, countryCode: st
 const fromRow = ([iata, icao, city, countryCode, lat, lng]: CatalogAirport): AirportInfo =>
   ({ iata, icao, city, countryCode, lat, lng });
 const airports = new Map((catalog as CatalogAirport[]).map((row) => [row[0], fromRow(row)]));
-for (const [iata, icao, , city, countryCode, lat, lng] of AIRPORT_OVERRIDES) {
-  airports.set(iata, fromRow([iata, icao, city, countryCode, lat, lng]));
+for (const [iata, icao, name, city, countryCode, lat, lng] of AIRPORT_OVERRIDES) {
+  airports.set(iata, { ...fromRow([iata, icao, city, countryCode, lat, lng]), name });
 }
 
 export const AIRPORTS = [...airports.values()];
@@ -195,6 +197,21 @@ export function findAirport(code?: string | null): AirportInfo | undefined {
   if (!code) return undefined;
   const clean = code.trim().toUpperCase();
   return airports.get(clean) ?? BY_ICAO.get(clean);
+}
+
+export function recentAirportCodes(legs: readonly JourneyLeg[]): string[] {
+  const recentAirports = new Set<string>();
+  const recentLegs = [...legs]
+    .filter((leg) => !leg.isHidden && leg.mode === "flight")
+    .sort((a, b) => b.departureDate.localeCompare(a.departureDate));
+
+  for (const leg of recentLegs) {
+    for (const code of [leg.originCode, leg.destinationCode, leg.divertedToCode]) {
+      const iata = findAirport(code)?.iata;
+      if (iata) recentAirports.add(iata);
+    }
+  }
+  return [...recentAirports];
 }
 
 export function haversineKm(

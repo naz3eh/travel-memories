@@ -2,6 +2,8 @@ import React from "react";
 import Link from "next/link";
 import { TRAVELLER_CLASSES } from "@/lib/scoring";
 
+export const dynamic = "force-static";
+
 const CABIN_TIERS = [
   { name: "Economy", range: "0 – 149 pts", note: "First stamps on the board." },
   { name: "Premium Economy", range: "150 – 499 pts", note: "Extra legroom and a few borders." },

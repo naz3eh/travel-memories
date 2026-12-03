@@ -51,7 +51,11 @@ export type LegSource = "manual" | "flighty" | "openflights" | "myfr24";
 export interface Profile {
   id: string;
   username: string;
+  /** Legacy names stay unchanged without explicit generated provenance. */
+  usernameSource?: "email_alias" | "chosen" | "auto_v1" | "legacy_unknown";
   displayName: string;
+  /** Owner-only Google display photo; not persisted or returned publicly. */
+  avatarUrl?: string;
   homeCountryCode: string;
   bio: string;
   coverColor: CoverColor;
@@ -59,9 +63,12 @@ export interface Profile {
   countTerritories: boolean;
   hideExactDates: boolean;
   leaderboardOptIn: boolean;
+  leaderboardConsentVersion?: number;
   preferredAlbumView: AlbumViewMode;
   themeMode: ThemeMode;
   isDemo?: boolean;
+  shareCardRevision?: string;
+  shareCardDataVersion?: string;
 }
 
 export interface VisitedCountry {
@@ -147,6 +154,13 @@ export interface LandBorder {
 }
 
 export interface TravellerPassportData {
+  /** Read-only public ranking inputs: date groups and years, never exact dates. */
+  scoreContext?: {
+    countedMemories: number;
+    memoryYears: Record<string, number>;
+    memoryDaysByYear: Record<string, number>;
+    borderYears: Record<string, number>;
+  };
   profile: Profile;
   visitedCountries: VisitedCountry[];
   stamps: Stamp[];

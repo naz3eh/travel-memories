@@ -1,23 +1,31 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeftRight, Lock, Settings2, Share2, Upload } from "lucide-react";
+import { ArrowLeftRight, Lock, Plus, Share2, Upload } from "lucide-react";
 import { ALL_CONTINENTS, getCountryByCode } from "@/lib/countries";
+import { getMostRecentVisitedCountryCode } from "@/lib/most-recent-visited-country";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { usePassports } from "@/lib/passport-store";
-import { TravelGlobe } from "@/components/TravelGlobe";
-import { SplitFlapCounter } from "@/components/SplitFlapCounter";
+import { ProfileGlobe } from "@/components/ProfileGlobe";
+import { ProfileStat } from "@/components/ProfileStat";
 import { PassportBooklet } from "@/components/PassportBooklet";
-import { MemoriesTab } from "@/components/MemoriesTab";
-import { FlightsTab } from "@/components/FlightsTab";
-import { TravellerClassReveal } from "@/components/TravellerClassReveal";
-import { StampUploadStudio } from "@/components/StampUploadStudio";
-import { ShareCardModal } from "@/components/ShareCardModal";
+import { OwnerShareCardRepair } from "@/components/OwnerShareCardRepair";
+const MemoriesTab = dynamic(() => import("./MemoriesTab").then(module => module.MemoriesTab));
+const FlightsTab = dynamic(() => import("./FlightsTab").then(module => module.FlightsTab));
+const TravellerClassReveal = dynamic(() => import("./TravellerClassReveal").then(module => module.TravellerClassReveal));
+const StampUploadStudio = dynamic(() => import("./StampUploadStudio").then(module => module.StampUploadStudio));
+const ShareCardModal = dynamic(() => import("./ShareCardModal").then(module => module.ShareCardModal));
 
 type TabId = "stamps" | "memories" | "flights" | "score";
 
 export function PassportProfileClient({ username, reveal = false }: { username: string; reveal?: boolean }) {
+  const [queryReveal, setQueryReveal] = useState(false);
+  useEffect(() => {
+    setQueryReveal(new URLSearchParams(window.location.search).get("reveal") === "1");
+  }, [username]);
   const {
     ready,
     accountEnabled,
@@ -26,20 +34,29 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
     activeUsername,
     addStamp,
     addMemory,
+    deleteStamp,
+    deleteMemory,
     addFlightLegs,
+    deleteFlightLeg,
     addVisitedCountries,
-    updateProfileSettings,
   } = usePassports();
 
   const [tab, setTab] = useState<TabId>("stamps");
   const [showUpload, setShowUpload] = useState(false);
+  const uploadTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const openUpload = (trigger: HTMLButtonElement) => {
+    uploadTriggerRef.current = trigger;
+    setShowUpload(true);
+  };
   const [lastSavedStampId, setLastSavedStampId] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
 
   const data = getPassport(username);
 
   const score = useMemo(() => (data ? calculateTravellerScore(data) : null), [data]);
+  const defaultStampCountry = useMemo(() => data
+    ? getMostRecentVisitedCountryCode(data.visitedCountries, data.stamps, data.legs)
+    : "", [data]);
 
   const continentCounts = useMemo(() => {
     if (!data) return [];
@@ -77,14 +94,12 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               : "This passport isn’t on this device. You can still create your own or explore an example."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
-            href="/onboarding"
+          <Link prefetch={false} href="/onboarding"
             className="rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[#FCF8F2]"
           >
             Create my passport
           </Link>
-          <Link
-            href="/@demo"
+          <Link prefetch={false} href="/@demo"
             className="font-mono-code rounded-full border border-[var(--line)] px-5 py-3 text-xs uppercase tracking-[0.12em] text-[var(--ink)]"
           >
             Explore @demo
@@ -96,7 +111,13 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
   const isOwner = activeUsername === data.profile.username || (!accountEnabled && data.profile.username === "demo");
   const homeCountry = getCountryByCode(data.profile.homeCountryCode);
-  const compareTarget = data.profile.username === "maya" ? "demo" : "maya";
+  const profileStats = [
+    ...(score.visitedCount > 0 ? [{ value: score.visitedCount, label: "Countries", sublabel: `${score.worldPercent}% of the world` }] : []),
+    ...(score.stampedCountriesCount > 0 ? [{ value: score.stampedCountriesCount, label: "Real Stamps", sublabel: `${data.stamps.length} total stamps` }] : []),
+    ...(score.totalFlights > 0 ? [{ value: score.totalFlights, label: "Flights", sublabel: score.totalFlightKm > 0 ? `${(score.totalFlightKm / 40075).toFixed(1)}× Earth laps` : undefined }] : []),
+    ...(score.total > 0 ? [{ value: score.total, label: "Traveller Score", sublabel: score.tier }] : []),
+  ];
+  const visitedContinentCounts = continentCounts.filter(({ count }) => count > 0);
 
   if (data.profile.visibility === "private" && !isOwner) {
     return (
@@ -119,11 +140,13 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
       onClose={() => setShowShare(false)}
     />
   ) : null;
+  const shareCardRepair = isOwner ? <OwnerShareCardRepair key={data.profile.username} profile={data.profile} isOwner={isOwner} /> : null;
 
-  if (reveal && isOwner) {
+  if ((reveal || queryReveal) && isOwner) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
-        <Link href={`/@${data.profile.username}`} className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--ink)] underline underline-offset-4">
+        {shareCardRepair}
+        <Link prefetch={false} href={`/@${data.profile.username}`} onClick={() => setQueryReveal(false)} className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--ink)] underline underline-offset-4">
           View my passport
         </Link>
         <TravellerClassReveal
@@ -138,10 +161,11 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
   return (
     <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
+      {shareCardRepair}
       {/* Boarding-Pass Header */}
       <section className="rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-6">
-          <div className="flex items-start gap-4">
+          <div className="flex min-w-0 max-w-full items-start gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-2">
               <img
                 src={score.travellerClass.mascotAsset}
@@ -149,9 +173,9 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                 className="h-full w-full object-contain"
               />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-3xl leading-none text-[var(--ink)] sm:text-4xl">
+                <h1 className="font-display min-w-0 max-w-full text-3xl leading-none text-[var(--ink)] [overflow-wrap:anywhere] sm:text-4xl">
                   {data.profile.displayName}
                 </h1>
                 <span className="font-mono-code rounded-full bg-[var(--ink)] px-2.5 py-1 text-[10.5px] uppercase tracking-[0.1em] text-[var(--paper)]">
@@ -159,25 +183,39 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                 </span>
               </div>
               <p className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                @{data.profile.username} · {homeCountry ? `${homeCountry.flag} Based in ${homeCountry.name}` : data.profile.homeCountryCode} · {score.travellerClass.name}
+                @{data.profile.username} · {homeCountry ? <><CountryFlag code={homeCountry.code} /> Based in {homeCountry.name}</> : data.profile.homeCountryCode} · {score.travellerClass.name}
               </p>
               {data.profile.bio ? (
                 <p className="max-w-xl pt-1 text-sm text-[var(--ink-soft)]">{data.profile.bio}</p>
+              ) : isOwner ? (
+                <Link prefetch={false} href="/onboarding?edit=1"
+                  className="inline-block pt-1 text-sm italic text-[var(--ink-soft)] underline decoration-dotted underline-offset-4 hover:text-[var(--ink)]">
+                  Add a line about you
+                </Link>
               ) : null}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {!activeUsername ? (
-              <Link href="/onboarding" className="inline-flex min-h-11 items-center rounded-full bg-[var(--coral)] px-4 text-sm font-semibold text-[#FCF8F2]">
+              <Link prefetch={false} href="/onboarding" className="inline-flex min-h-11 items-center rounded-full bg-[var(--coral)] px-4 text-sm font-semibold text-[#FCF8F2]">
                 Create my passport
+              </Link>
+            ) : null}
+            {isOwner ? (
+              <Link
+                prefetch={false}
+                href="/onboarding?edit=1"
+                className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--rule)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add countries
               </Link>
             ) : null}
             {isOwner ? (
               <button
                 type="button"
-                onClick={() => setShowUpload(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+                onClick={(event) => openUpload(event.currentTarget)}
+                className="inline-flex scroll-my-24 items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
               >
                 <Upload className="h-3.5 w-3.5" /> Upload real stamp
               </button>
@@ -189,91 +227,29 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             >
               <Share2 className="h-3.5 w-3.5" /> Share
             </button>
-            <Link
-              href={`/@${data.profile.username}/vs/@${compareTarget}`}
+            <Link prefetch={false}
+              href={`/compare?left=${encodeURIComponent(data.profile.username)}`}
               className="font-mono-code inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
             >
-              <ArrowLeftRight className="h-3.5 w-3.5" /> vs @{compareTarget}
+              <ArrowLeftRight className="h-3.5 w-3.5" /> Compare with a friend
             </Link>
-            {isOwner ? (
-              <button
-                type="button"
-                onClick={() => setShowSettings((s) => !s)}
-                aria-label="Passport privacy settings"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
-              >
-                <Settings2 className="h-4 w-4" />
-              </button>
-            ) : null}
           </div>
         </div>
 
-        {/* Inline Privacy & Preferences Drawer */}
-        {showSettings && isOwner ? (
-          <div className="mt-5 grid gap-4 rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-4 sm:grid-cols-3">
-            <div>
-              <label className="font-mono-code block text-[10.5px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                Profile visibility
-              </label>
-              <select
-                value={data.profile.visibility}
-                onChange={(e) =>
-                  updateProfileSettings(data.profile.username, {
-                    visibility: e.target.value as "public" | "unlisted" | "private",
-                  })
-                }
-                className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-xs text-[var(--ink)]"
-              >
-                <option value="public">Public (discoverable)</option>
-                <option value="unlisted">Unlisted (link only)</option>
-                <option value="private">Private (only me)</option>
-              </select>
-            </div>
-            <label className="flex items-center gap-2 text-xs text-[var(--ink)]">
-              <input
-                type="checkbox"
-                checked={data.profile.hideExactDates}
-                onChange={(e) =>
-                  updateProfileSettings(data.profile.username, {
-                    hideExactDates: e.target.checked,
-                  })
-                }
-                className="accent-[var(--coral)]"
-              />
-              Hide exact dates (show year only)
-            </label>
-            <label className="flex items-center gap-2 text-xs text-[var(--ink)]">
-              <input
-                type="checkbox"
-                checked={data.profile.countTerritories}
-                onChange={(e) =>
-                  updateProfileSettings(data.profile.username, {
-                    countTerritories: e.target.checked,
-                  })
-                }
-                className="accent-[var(--coral)]"
-              />
-              Count territories (HK, PR, etc.)
-            </label>
+        {/* Lining serif numerals, matching the landing journal strip. */}
+        {profileStats.length > 0 ? (
+          <div className="mt-6 grid grid-cols-2 gap-5 border-t border-dashed border-[var(--rule)] pt-6 sm:grid-cols-4">
+            {profileStats.map((stat) => <ProfileStat key={stat.label} {...stat} />)}
           </div>
         ) : null}
-
-        {/* Solari Split-Flap Stats Strip */}
-        <div className="mt-6 grid grid-cols-2 gap-5 border-t border-dashed border-[var(--line)] pt-6 sm:grid-cols-4">
-          <SplitFlapCounter value={score.visitedCount} label="Countries" sublabel={`${score.worldPercent}% of the world`} />
-          <SplitFlapCounter value={score.stampedCountriesCount} label="Real Stamps" sublabel={`${data.stamps.length} total stamps`} />
-          <SplitFlapCounter value={score.totalFlights} label="Flights" sublabel={`${(score.totalFlightKm / 40075).toFixed(1)}× Earth laps`} />
-          <SplitFlapCounter value={score.total} label="Traveller Score" sublabel={score.tier} />
-        </div>
       </section>
 
       {/* Interactive 3D Globe + Continent Breakdown */}
       <section className="mt-8 grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8">
-          <TravelGlobe
+          <ProfileGlobe
             visitedCountries={data.visitedCountries}
             legs={data.legs}
-            height={380}
           />
         </div>
         <div className="flex flex-col justify-between rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-6 lg:col-span-4">
@@ -282,10 +258,10 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               CONTINENT BREAKDOWN
             </p>
             <h2 className="font-display mt-1 text-2xl text-[var(--ink)]">
-              {score.continentsCount} of 7 continents
+              {score.continentsCount > 0 ? `${score.continentsCount} of 7 continents` : "A map ready to be filled"}
             </h2>
-            <div className="mt-4 space-y-3">
-              {continentCounts.map(({ continent, count }) => (
+            {visitedContinentCounts.length > 0 ? <div className="mt-4 space-y-3">
+              {visitedContinentCounts.map(({ continent, count }) => (
                 <div key={continent} className="space-y-1">
                   <div className="flex justify-between text-xs">
                     <span className="font-medium text-[var(--ink)]">{continent}</span>
@@ -299,7 +275,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
                   </div>
                 </div>
               ))}
-            </div>
+            </div> : <p className="mt-3 text-sm text-[var(--ink-soft)]">Add countries to light up your map.</p>}
           </div>
 
           <p className="mt-4 text-xs italic text-[var(--ink-soft)]">
@@ -344,7 +320,8 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             focusStampId={lastSavedStampId}
             onStampFocused={() => setLastSavedStampId(null)}
             canEdit={isOwner}
-            onOpenUpload={() => setShowUpload(true)}
+            onOpenUpload={openUpload}
+            onDeleteStamp={(stampId) => deleteStamp(data.profile.username, stampId)}
           />
         ) : null}
 
@@ -354,6 +331,7 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             memories={data.memories}
             canEdit={isOwner}
             onAddMemory={(mem) => addMemory(data.profile.username, mem)}
+            onDeleteMemory={(memoryId) => deleteMemory(data.profile.username, memoryId)}
           />
         ) : null}
 
@@ -363,7 +341,8 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
             legs={data.legs}
             visitedCountries={data.visitedCountries}
             canEdit={isOwner}
-            onAddLegs={(newLegs, updates) => addFlightLegs(data.profile.username, newLegs, updates)}
+            onAddLegs={(newLegs, updates, options) => addFlightLegs(data.profile.username, newLegs, updates, options)}
+            onDeleteLeg={isOwner ? (legId) => deleteFlightLeg(data.profile.username, legId) : undefined}
             onAddVisitedCountries={(countries) => addVisitedCountries(data.profile.username, countries)}
           />
         ) : null}
@@ -379,12 +358,15 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
 
       {showUpload ? (
         <StampUploadStudio
-          onSave={async (stamp) => {
-            const saved = await addStamp(data.profile.username, stamp);
-            if (!saved) return false;
-            setLastSavedStampId(saved.id);
+          returnFocusTo={uploadTriggerRef.current}
+          defaultCountryCode={defaultStampCountry}
+          onSave={(stamp) => {
+            const saving = addStamp(data.profile.username, stamp);
             setTab("stamps");
-            return true;
+            void saving.then((saved) => {
+              if (saved) setLastSavedStampId(saved.id);
+            });
+            return Promise.resolve(true);
           }}
           accountEnabled={accountEnabled}
           onClose={() => setShowUpload(false)}

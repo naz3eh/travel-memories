@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, Check, Crop, Eraser, RotateCcw, RotateCw, ScanLine, ShieldAlert, Upload, X } from "lucide-react";
+import { SearchableCombobox, type ComboboxOption } from "@/components/SearchableCombobox";
 import { COUNTRIES } from "@/lib/countries";
 import { decodeStampPhoto, readStampPhoto, STAMP_PHOTO_ACCEPT, STAMP_PHOTO_READ_ERROR, validateStampPhoto } from "@/lib/stamp-intake";
 import {
@@ -16,6 +17,7 @@ import {
 import type { Stamp } from "@/lib/types";
 
 interface StampUploadStudioProps {
+  returnFocusTo?: HTMLElement | null;
   defaultCountryCode?: string;
   accountEnabled?: boolean;
   onSave: (stamp: Omit<Stamp, "id">) => boolean | Promise<boolean>;
@@ -28,6 +30,13 @@ type Gesture = { pointerId: number; start: Point } & (
   | { kind: "move-crop"; crop: StampRect }
 );
 type ProcessedStamp = Awaited<ReturnType<typeof processStampImageInBrowser>>;
+
+const countryOptions: ComboboxOption[] = COUNTRIES.map((country) => ({
+  value: country.code,
+  label: country.name,
+  countryCode: country.code,
+  keywords: [country.code],
+}));
 
 function rectFromGesture(gesture: Gesture, point: Point): StampRect {
   const { start } = gesture;
@@ -55,7 +64,8 @@ const rectStyle = ({ x, y, width, height }: StampRect) => ({
 });
 
 export function StampUploadStudio({
-  defaultCountryCode = "JP",
+  returnFocusTo,
+  defaultCountryCode = "",
   accountEnabled = false,
   onSave,
   onClose,
@@ -72,10 +82,14 @@ export function StampUploadStudio({
   const [draft, setDraft] = useState<{ tool: "crop" | "redact"; rect: StampRect } | null>(null);
 
   const [countryCode, setCountryCode] = useState(defaultCountryCode);
-  const [direction, setDirection] = useState<"entry" | "exit" | "both">("entry");
-  const [portOfEntry, setPortOfEntry] = useState("NRT");
+  const [direction, setDirection] = useState<"" | "entry" | "exit" | "both">("");
+  const [portOfEntry, setPortOfEntry] = useState("");
   const [stampedDate, setStampedDate] = useState("");
   const stampDateId = useId();
+  const directionId = useId();
+  const portId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const [privacyConfirmed, setPrivacyConfirmed] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [preparingReview, setPreparingReview] = useState(false);
@@ -245,15 +259,28 @@ export function StampUploadStudio({
   };
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) onClose();
+    const dialog = dialogRef.current;
+    const opener = returnFocusTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    dialog?.showModal();
+    closeRef.current?.focus();
+    return () => {
+      dialog?.close();
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+        opener.scrollIntoView({ block: "nearest", behavior: "instant" });
+        // Saving also changes the booklet page. Reveal the restored opener
+        // after that layout settles, but never move someone who already tabbed on.
+        requestAnimationFrame(() => {
+          if (opener.isConnected && document.activeElement === opener) {
+            opener.scrollIntoView({ block: "nearest", behavior: "instant" });
+          }
+        });
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving]);
+  }, []);
 
   const handleReview = async () => {
-    if (!stampedDate || loadingPhoto || !sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
+    if (!countryCode || !direction || !stampedDate || loadingPhoto || !sourceImage || !editorPreview || gestureRef.current || preparingReview) return;
     invalidateReview();
     setPreparingReview(true);
     try {
@@ -273,7 +300,7 @@ export function StampUploadStudio({
   };
 
   const handleSave = async () => {
-    if (!stampedDate || !review || !privacyConfirmed || saving) return;
+    if (!countryCode || !direction || !stampedDate || !review || !privacyConfirmed || saving) return;
     setSaveError(null);
     setSaving(true);
     try {
@@ -281,7 +308,7 @@ export function StampUploadStudio({
         countryCode,
         kind: "real",
         direction,
-        portOfEntry: portOfEntry.trim().toUpperCase() || countryCode,
+        portOfEntry: portOfEntry.trim().toUpperCase(),
         stampedDate,
         yearOnly: Number(stampedDate.split("-")[0]),
         redactedImageUrl: review.dataUrl,
@@ -301,6 +328,15 @@ export function StampUploadStudio({
   };
 
   const visibleCrop = draft?.tool === "crop" ? draft.rect : crop;
+  const focusBoundary = (edge: "first" | "last") => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const controls = [...dialog.querySelectorAll<HTMLElement>(
+      'button, input, select, textarea, a[href], [tabindex]',
+    )].filter((node) => !node.hasAttribute("data-focus-guard") && node.tabIndex >= 0 &&
+      !node.matches(":disabled") && node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
+    (edge === "first" ? controls[0] : controls.at(-1))?.focus();
+  };
   const photoPicker = (
     <label className="cursor-pointer rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] focus-within:ring-2 focus-within:ring-[var(--ink)]">
       {sourceImage || intakeError || loadingPhoto ? "Replace photo" : "Choose photo"}
@@ -314,13 +350,16 @@ export function StampUploadStudio({
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#202D48]/65 p-4 backdrop-blur-sm"
-      role="dialog"
+    <dialog
+      ref={dialogRef}
+      className="fixed inset-0 m-auto max-h-[92vh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto overscroll-contain rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 text-[var(--ink)] shadow-2xl backdrop:bg-[var(--scrim)]/65 backdrop:backdrop-blur-sm sm:p-7"
       aria-modal="true"
       aria-label="Upload real immigration stamp"
+      onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
     >
-      <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-5 shadow-2xl sm:p-7">
+        {/* Wrap only after native controls finish their own Tab sequence,
+            including the month/day/year segments of a date input. */}
+        <span tabIndex={0} data-focus-guard className="sr-only" onFocus={() => focusBoundary("last")} />
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
@@ -331,6 +370,7 @@ export function StampUploadStudio({
             </h2>
           </div>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             disabled={saving}
@@ -411,7 +451,7 @@ export function StampUploadStudio({
               </div>
             ) : (
               <>
-                <div className="flex min-h-[290px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)] bg-[#202D48]/5 p-2">
+                <div className="flex min-h-[290px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--scrim)]/5 p-2">
                   {editorPreview ? (
                     <div
                       onPointerDown={onPointerDown}
@@ -433,7 +473,7 @@ export function StampUploadStudio({
                       {visibleCrop ? (
                         <div
                           aria-hidden="true"
-                          className="pointer-events-none absolute border-2 border-dashed border-[var(--paper)] shadow-[0_0_0_100vmax_#202D4866]"
+                          className="pointer-events-none absolute border-2 border-dashed border-[var(--paper)] shadow-[0_0_0_100vmax_#24191766]"
                           style={rectStyle(visibleCrop)}
                         />
                       ) : null}
@@ -563,46 +603,41 @@ export function StampUploadStudio({
           {/* Right: Metadata & Privacy Attestation */}
           <div className="space-y-4 lg:col-span-5">
             <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
-                Country
-              </label>
-              <select
+              <SearchableCombobox
+                options={countryOptions}
                 value={countryCode}
-                onChange={(e) => setCountryCode(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
-              >
-                {COUNTRIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.flag} {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setCountryCode}
+                label="Country"
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <label htmlFor={directionId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
                   Direction
                 </label>
                 <select
+                  id={directionId}
                   value={direction}
-                  onChange={(e) => setDirection(e.target.value as "entry" | "exit" | "both")}
+                  onChange={(e) => setDirection(e.target.value as "" | "entry" | "exit" | "both")}
                   className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
                 >
+                  <option value="">Choose direction</option>
                   <option value="entry">Entry</option>
                   <option value="exit">Exit</option>
                   <option value="both">Entry &amp; Exit</option>
                 </select>
               </div>
               <div>
-                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <label htmlFor={portId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
                   Port / Airport
                 </label>
                 <input
+                  id={portId}
                   type="text"
                   value={portOfEntry}
                   onChange={(e) => setPortOfEntry(e.target.value)}
-                  placeholder="NRT / KEF"
+                  placeholder="Airport or border code"
                   maxLength={12}
                   className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm uppercase text-[var(--ink)]"
                 />
@@ -654,16 +689,16 @@ export function StampUploadStudio({
 
             <button
               type="button"
-              disabled={saving || !stampedDate || loadingPhoto || (review ? !privacyConfirmed : Boolean(!editorPreview || preparingReview || draft))}
+              disabled={saving || !countryCode || !direction || !stampedDate || loadingPhoto || (review ? !privacyConfirmed : Boolean(!editorPreview || preparingReview || draft))}
               onClick={review ? handleSave : handleReview}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] transition hover:bg-[var(--coral-deep)] disabled:opacity-45"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--coral)] px-5 py-3 text-sm font-semibold text-[#FCF8F2] transition-colors hover:bg-[var(--coral-deep)] disabled:opacity-45"
             >
               {review ? <Check className="h-4 w-4" /> : <ShieldAlert className="h-4 w-4" />}
               {saving ? "Saving stamp…" : review ? "Slam real stamp into passport" : preparingReview ? "Preparing safe copy..." : "Review safe copy"}
             </button>
           </div>
         </div>
-      </div>
-    </div>
+        <span tabIndex={0} data-focus-guard className="sr-only" onFocus={() => focusBoundary("first")} />
+    </dialog>
   );
 }

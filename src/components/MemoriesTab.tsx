@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
 import Link from "next/link";
-import { Calendar, MapPin, Plus, Share2, X } from "lucide-react";
+import { Calendar, MapPin, Plus, Share2, Trash2, X } from "lucide-react";
 import { COUNTRIES, getCountryByCode } from "@/lib/countries";
+import { isMemoryIdVersion7 } from "@/lib/memory-identity";
 import type { Memory, Profile } from "@/lib/types";
 
 interface MemoriesTabProps {
@@ -11,6 +13,7 @@ interface MemoriesTabProps {
   memories: Memory[];
   canEdit?: boolean;
   onAddMemory?: (memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
+  onDeleteMemory?: (memoryId: string) => Promise<boolean>;
 }
 
 export function MemoriesTab({
@@ -18,6 +21,7 @@ export function MemoriesTab({
   memories,
   canEdit = false,
   onAddMemory,
+  onDeleteMemory,
 }: MemoriesTabProps) {
   const [openModal, setOpenModal] = useState(false);
   const [title, setTitle] = useState("");
@@ -79,12 +83,12 @@ export function MemoriesTab({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        {visibleMemories.length > 0 ? <div>
           <p className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--ink-soft)]">
             {visibleMemories.length} COLLECTIBLE MEMORIES · PROOF YOU WERE THERE
           </p>
-        </div>
-        {canEdit && onAddMemory ? (
+        </div> : null}
+        {visibleMemories.length > 0 && canEdit && onAddMemory ? (
           <button
             type="button"
             onClick={() => setOpenModal(true)}
@@ -96,11 +100,17 @@ export function MemoriesTab({
       </div>
 
       {visibleMemories.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-[var(--line)] bg-[var(--paper-warm)] p-10 text-center">
-          <p className="font-display text-xl text-[var(--ink)]">No memories minted yet</p>
-          <p className="mt-1 text-sm text-[var(--ink-soft)]">
-            Add a favorite moment with a photo, place, and note — each gets its own serial number.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-dashed border-[var(--rule)] bg-[var(--paper-warm)] p-6">
+          <p className="font-display text-lg text-[var(--ink)]">No memories yet. Save a favorite moment from your travels.</p>
+          {canEdit && onAddMemory ? (
+            <button
+              type="button"
+              onClick={() => setOpenModal(true)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add memory
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -118,9 +128,24 @@ export function MemoriesTab({
                     alt={mem.title}
                     className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                   />
-                  <span className="font-mono-code absolute left-3 top-3 rounded-full bg-[#202D48]/88 px-2.5 py-1 text-[10.5px] uppercase tracking-[0.12em] text-[#FCF8F2]">
+                  <span className="font-mono-code absolute left-3 top-3 rounded-full bg-[var(--scrim)]/90 px-2.5 py-1 text-[10.5px] uppercase tracking-[0.12em] text-[#FCF8F2]">
                     Memory #{serialPadded}
                   </span>
+                  {canEdit && onDeleteMemory ? (
+                    <button
+                      type="button"
+                      aria-label={`Delete memory ${mem.title}`}
+                      title="Delete memory"
+                      onClick={() => {
+                        if (window.confirm(`Delete “${mem.title}” from your memories? This cannot be undone.`)) {
+                          void onDeleteMemory(mem.id);
+                        }
+                      }}
+                      className="absolute right-3 top-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--rule)] bg-[var(--paper)] text-[var(--ink)] shadow-sm hover:text-[var(--coral)]"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-1 flex-col justify-between gap-3 p-5">
@@ -131,7 +156,7 @@ export function MemoriesTab({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ink-soft)]">
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="h-3.5 w-3.5 text-[var(--coral)]" />
-                        {country?.flag} {mem.placeName}
+                        <CountryFlag code={country?.code} /> {mem.placeName}
                       </span>
                       <span className="font-mono-code inline-flex items-center gap-1 text-[11px]">
                         <Calendar className="h-3 w-3" />
@@ -151,8 +176,7 @@ export function MemoriesTab({
                     <span className="font-mono-code text-[10.5px] uppercase tracking-[0.1em] text-[var(--ink-soft)]">
                       @{profile.username}
                     </span>
-                    <Link
-                      href={`/@${profile.username}/memory/${mem.serialNumber}`}
+                    <Link prefetch={false} href={`/@${profile.username}/memory/${isMemoryIdVersion7(mem.id) ? mem.id : mem.serialNumber}`}
                       className="font-mono-code inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.1em] text-[var(--coral)] hover:underline"
                     >
                       <Share2 className="h-3 w-3" /> Open card
@@ -168,7 +192,7 @@ export function MemoriesTab({
       {/* Add Memory Modal */}
       {openModal ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#202D48]/65 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]/65 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-label="Add a travel memory"
@@ -219,7 +243,7 @@ export function MemoriesTab({
                 >
                   {COUNTRIES.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.flag} {c.name}
+                      {c.name}
                     </option>
                   ))}
                 </select>

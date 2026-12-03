@@ -1,106 +1,13 @@
-"use client";
+import MemoryDetailClient from "@/components/MemoryDetailClient";
+import { resolvePublicPassportHandle } from "@/lib/public-passport-handle";
+import { permanentRedirect } from "next/navigation";
 
-import React from "react";
-import Link from "next/link";
-import { useParams } from "next/navigation";
-import { ArrowLeft, Calendar, MapPin } from "lucide-react";
-import { usePassports } from "@/lib/passport-store";
-import { getCountryByCode } from "@/lib/countries";
-
-export default function MemoryDetailPage() {
-  const params = useParams<{ username: string; serial: string }>();
-  const { getPassport, activeUsername } = usePassports();
-  const username = decodeURIComponent(params.username || "demo");
-  const serialNum = Number(params.serial);
-  const passport = getPassport(username);
-  const isOwner = Boolean(passport && activeUsername === passport.profile.username);
-  const isPrivateBlocked = Boolean(passport && passport.profile.visibility === "private" && !isOwner);
-  const memory = isPrivateBlocked
-    ? undefined
-    : passport?.memories.find((m) => m.serialNumber === serialNum && (isOwner || !m.isHidden));
-
-  if (!passport || isPrivateBlocked || !memory) {
-    return (
-      <main className="mx-auto max-w-2xl px-4 py-20 text-center">
-        <p className="font-mono-code text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
-          {isPrivateBlocked ? "PRIVATE PASSPORT" : "MEMORY NOT FOUND"}
-        </p>
-        <h1 className="font-display mt-2 text-3xl text-[var(--ink)]">
-          {isPrivateBlocked
-            ? `@${passport?.profile.username}'s passport is private`
-            : `Memory #${String(serialNum || 0).padStart(4, "0")} isn't in this passport`}
-        </h1>
-        <Link
-          href={`/@${username}`}
-          className="font-mono-code mt-6 inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-5 py-2.5 text-xs uppercase tracking-[0.1em] text-[var(--ink)]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to @{username}
-        </Link>
-      </main>
-    );
-  }
-
-  const country = getCountryByCode(memory.countryCode);
-  const serialPadded = String(memory.serialNumber).padStart(4, "0");
-
-  return (
-    <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-      <Link
-        href={`/@${passport.profile.username}`}
-        className="font-mono-code inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.12em] text-[var(--ink-soft)] hover:text-[var(--ink)]"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to @{passport.profile.username}&apos;s passport
-      </Link>
-
-      <article className="mt-6 overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--paper)] shadow-xl">
-        <div className="relative aspect-[16/10] w-full bg-[var(--paper-warm)]">
-          <img
-            src={memory.photoUrl || "/assets/samples/kyoto.jpg"}
-            alt={memory.title}
-            className="h-full w-full object-cover"
-          />
-          <span className="font-mono-code absolute left-4 top-4 rounded-full bg-[#202D48]/90 px-3 py-1 text-xs uppercase tracking-[0.14em] text-[#FCF8F2]">
-            Memory #{serialPadded}
-          </span>
-        </div>
-
-        <div className="space-y-4 p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="wordmark text-lg text-[var(--ink)]">Travel Memories</span>
-            <span className="font-mono-code text-xs uppercase tracking-[0.12em] text-[var(--coral)]">
-              Proof I was there
-            </span>
-          </div>
-
-          <h1 className="font-display text-3xl text-[var(--ink)] sm:text-4xl">{memory.title}</h1>
-
-          <div className="flex flex-wrap gap-4 text-sm text-[var(--ink-soft)]">
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 text-[var(--coral)]" />
-              {country?.flag} {memory.placeName}
-            </span>
-            <span className="font-mono-code inline-flex items-center gap-1.5 text-xs">
-              <Calendar className="h-4 w-4" />
-              {passport.profile.hideExactDates
-                ? (memory.visitedDate || "").slice(0, 4) || "—"
-                : memory.visitedDate || "—"}
-            </span>
-          </div>
-
-          {memory.note ? (
-            <p className="border-t border-dashed border-[var(--line)] pt-4 text-base leading-relaxed text-[var(--ink)]">
-              {memory.note}
-            </p>
-          ) : null}
-
-          <div className="flex items-center justify-between border-t border-[var(--line)] pt-4 text-xs text-[var(--ink-soft)]">
-            <span className="font-mono-code uppercase tracking-[0.1em]">
-              Collected by {passport.profile.displayName} (@{passport.profile.username})
-            </span>
-            <span className="font-mono-code uppercase">#{serialPadded}</span>
-          </div>
-        </div>
-      </article>
-    </main>
-  );
+// Only the public shell is cached. Owner/private records stay in the browser.
+export const dynamic = "force-static";
+export const revalidate = 600;
+export default async function Page({ params }: { params: Promise<{ username: string; serial: string }> }) {
+  const { username, serial } = await params;
+  const canonical = await resolvePublicPassportHandle(username);
+  if (canonical !== username.toLowerCase()) permanentRedirect(`/@${canonical}/memory/${encodeURIComponent(serial)}`);
+  return <MemoryDetailClient />;
 }

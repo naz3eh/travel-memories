@@ -21,11 +21,11 @@ export const CURATED_STAMP_ASSETS: Record<string, string> = {
 
 const INK_PALETTE = [
   "#A93B32", // stamp crimson
-  "#264B7A", // ink navy
-  "#5D3A6A", // visa plum
+  "#71363F", // oxblood ink
+  "#6A3A43", // warm visa plum
   "#2E6650", // customs pine
   "#8C4A2F", // terracotta
-  "#385978", // slate ink
+  "#70503E", // cocoa ink
 ];
 
 type StampShape = "circle" | "rectangle" | "rounded" | "oval" | "hexagon" | "triangle";
