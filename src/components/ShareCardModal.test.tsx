@@ -20,7 +20,7 @@ describe("ShareCardModal fallback states", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.usePassports.mockReturnValue({ themeMode: "day" });
-    mocks.usePalette.mockReturnValue("a");
+    mocks.usePalette.mockReturnValue("c");
   });
 
   it("renders safely before a versionless profile has a prepared card", () => {

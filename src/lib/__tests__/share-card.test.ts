@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore, TRAVELLER_CLASSES } from "@/lib/scoring";
 import { COUNTRIES } from "@/lib/countries";
-import { PALETTES } from "@/lib/palettes";
+import { PALETTES, type PaletteId } from "@/lib/palettes";
 import { CARD_ART_VERSION, cardImagePath, cardSharePath, cardRevision, getCardClass, hasCurrentShareCardManifest, makeCardSnapshot, xShareIntent } from "@/lib/share-card";
 import { shareCardArtwork } from "@/lib/share-card-artwork";
 import { isPositiveShareCardStat, shareCardHighlights, shareCardStats } from "@/lib/share-card-highlights";
@@ -49,8 +49,8 @@ describe("shareable Traveller Class cards", () => {
 
   it("uses the canonical card path and only palette/theme query options", () => {
     expect(url.pathname).toBe("/@alex_a/card");
-    expect([...url.searchParams.entries()]).toEqual([["palette", "a"]]);
-    expect(cardSharePath({ ...card, theme: "night" })).toBe("/@alex_a/card?palette=a&theme=night");
+    expect([...url.searchParams.entries()]).toEqual([["palette", "c"]]);
+    expect(cardSharePath({ ...card, theme: "night" })).toBe("/@alex_a/card?palette=c&theme=night");
     expect(getCardClass(card).name).toBe(score.travellerClass.name);
   });
 
@@ -77,10 +77,8 @@ describe("shareable Traveller Class cards", () => {
     expect(cardRevision({ ...real, homeCountryCode: "BH" })).not.toBe(cardRevision(real));
     expect(cardRevision({ ...real, points: real.points + 1 })).not.toBe(cardRevision(real));
     expect(cardRevision({ ...real, theme: "night" })).toBe(cardRevision(real));
-    expect(cardRevision({ ...real, paletteId: "b" })).not.toBe(cardRevision(real));
-    expect(cardImagePath({ ...real, paletteId: "b" })).not.toBe(cardImagePath(real));
     const shareUrl = new URL(cardSharePath(real), "https://example.com");
-    expect(shareUrl.searchParams.get("palette")).toBe("a");
+    expect(shareUrl.searchParams.get("palette")).toBe("c");
     expect(shareUrl.searchParams.has("countries")).toBe(false);
     expect(() => cardImagePath(real, "large" as never)).toThrow();
   });
@@ -174,7 +172,7 @@ describe("shareable Traveller Class cards", () => {
       mascots: { [card.classId]: source },
     };
 
-    for (const paletteId of ["a", "b", "c"] as const) {
+    for (const paletteId of Object.keys(PALETTES) as PaletteId[]) {
       for (const theme of ["day", "night"] as const) {
         for (const format of ["og", "square", "story"] as const) {
           const artwork = shareCardArtwork({ ...card, paletteId, theme }, format, assets);

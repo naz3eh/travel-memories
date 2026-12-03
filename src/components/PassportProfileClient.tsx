@@ -187,6 +187,11 @@ export function PassportProfileClient({ username, reveal = false }: { username: 
               </p>
               {data.profile.bio ? (
                 <p className="max-w-xl pt-1 text-sm text-[var(--ink-soft)]">{data.profile.bio}</p>
+              ) : isOwner ? (
+                <Link prefetch={false} href="/onboarding?edit=1"
+                  className="inline-block pt-1 text-sm italic text-[var(--ink-soft)] underline decoration-dotted underline-offset-4 hover:text-[var(--ink)]">
+                  Add a line about you
+                </Link>
               ) : null}
             </div>
           </div>

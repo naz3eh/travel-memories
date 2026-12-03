@@ -29,40 +29,39 @@ describe("public share-card manifest", () => {
   });
 
   it("restores palette identity from the current stored manifest", async () => {
-    const paletteCard = { ...card, paletteId: "b" as const };
+    const paletteCard = { ...card, paletteId: "c" as const };
     const revision = cardRevision(paletteCard);
     mocks.loadCanonicalShareCard.mockResolvedValue({ card, revisionPointer: revision });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(manifest("b")));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(manifest("c")));
 
     const published = await publicProfileCard(profile.username);
 
-    expect(published).toMatchObject({ paletteId: "b", publishedRevision: revision });
+    expect(published).toMatchObject({ paletteId: "c", publishedRevision: revision });
   });
 
-  it("finds a requested current palette after another palette became the pointer", async () => {
-    const latest = { ...card, paletteId: "b" as const };
-    const requested = { ...card, paletteId: "a" as const };
+  it("resolves a requested palette against its own revision", async () => {
+    const requested = { ...card, paletteId: "c" as const };
     const revision = cardRevision(requested);
-    mocks.loadCanonicalShareCard.mockResolvedValue({ card, revisionPointer: cardRevision(latest) });
-    const fetcher = vi.fn().mockResolvedValue(manifest("a"));
+    mocks.loadCanonicalShareCard.mockResolvedValue({ card, revisionPointer: revision });
+    const fetcher = vi.fn().mockResolvedValue(manifest("c"));
     vi.stubGlobal("fetch", fetcher);
 
-    const published = await publicProfileCard(profile.username, "a");
+    const published = await publicProfileCard(profile.username, "c");
 
     expect(fetcher).toHaveBeenCalledWith(expect.stringContaining(`/${revision}/snapshot.json`), { cache: "no-store" });
-    expect(published).toMatchObject({ paletteId: "a", publishedRevision: revision });
+    expect(published).toMatchObject({ paletteId: "c", publishedRevision: revision });
   });
 
-  it("falls back rather than serving another palette when the requested manifest is absent", async () => {
-    const latest = { ...card, paletteId: "b" as const };
+  it("falls back rather than serving a stale copy when the requested manifest is absent", async () => {
+    const latest = { ...card, paletteId: "c" as const };
     mocks.loadCanonicalShareCard.mockResolvedValue({ card, revisionPointer: cardRevision(latest) });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
 
-    expect(await publicProfileCard(profile.username, "a")).toBeNull();
+    expect(await publicProfileCard(profile.username, "c")).toBeNull();
   });
 
   it("does not serve a manifest from an older artwork version", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(manifest("a", "v4")));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(manifest("c", "v4")));
 
     expect(await publicProfileCard(profile.username)).toBeNull();
   });

@@ -59,7 +59,10 @@ for (const id of Object.keys(PALETTES) as PaletteId[]) {
     const recolor = (svg: string) => svg.replace(/#[0-9a-f]{6}\b/gi, value => substitutions[value.toLowerCase()] ?? value);
     let globe = recolor(await fs.readFile(new URL(`assets/globe-${theme}.svg`, review), "utf8"));
     // Pre-render the same luminous, feathered atmosphere for low-end devices.
-    globe = globe.replace("<defs>", `<defs><radialGradient id="palette-halo"><stop offset=".77" stop-color="${t.globeGlow}" stop-opacity="0"/><stop offset=".83" stop-color="${t.globeGlow}" stop-opacity="${night ? ".4" : ".28"}"/><stop offset=".9" stop-color="${t.globeGlow}" stop-opacity=".12"/><stop offset="1" stop-color="${t.globeGlow}" stop-opacity="0"/></radialGradient>`)
+    const haloStops = night
+      ? `<stop offset=".77" stop-color="${t.globeGlow}" stop-opacity="0"/><stop offset=".83" stop-color="${t.globeGlow}" stop-opacity=".4"/><stop offset=".9" stop-color="${t.globeGlow}" stop-opacity=".12"/><stop offset="1" stop-color="${t.globeGlow}" stop-opacity="0"/>`
+      : `<stop offset=".55" stop-color="${t.globeGlow}" stop-opacity="0"/><stop offset=".82" stop-color="${t.globeGlow}" stop-opacity=".14"/><stop offset="1" stop-color="${t.globeGlow}" stop-opacity="0"/>`;
+    globe = globe.replace("<defs>", `<defs><radialGradient id="palette-halo">${haloStops}</radialGradient>`)
       .replace('<g clip-path="url(#sphere)">', '<circle cx="340" cy="327" r="327" fill="url(#palette-halo)"/><g clip-path="url(#sphere)">');
     const base = globe.replace(/<g id="atlas-routes">[\s\S]*?<\/g>/, "");
     for (const [kind, svg] of [["globe", globe], ["globe-base", base]] as const) {
@@ -74,6 +77,6 @@ for (const id of Object.keys(PALETTES) as PaletteId[]) {
       .toFile(new URL(`${id}-${theme}-world.webp`, output).pathname);
   }
 }
-console.log("Compressed A/B/C day/night materials built; preserved design studies untouched.");
+console.log("Compressed palette day/night materials built; preserved design studies untouched.");
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

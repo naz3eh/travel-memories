@@ -7,6 +7,7 @@ import { CARD_DIMENSIONS, cardStorageDirectory, getCardClass, makeCardSnapshot, 
 import { loadCardAssets } from "../src/lib/share-card-assets";
 import { shareCardArtwork } from "../src/lib/share-card-artwork";
 import { COUNTRIES } from "../src/lib/countries";
+import { PALETTES, type PaletteId } from "../src/lib/palettes";
 import type { TravellerPassportData } from "../src/lib/types";
 
 // Local/build-time only. Demo cards are regular immutable public files.
@@ -20,7 +21,7 @@ for (const country of COUNTRIES) {
     path.join(flagsDir, `${flag}.svg`));
 }
 for (const data of Object.values(demos) as unknown as TravellerPassportData[]) {
-  for (const paletteId of ["a", "b", "c"] as const) {
+  for (const paletteId of Object.keys(PALETTES) as PaletteId[]) {
     const card = makeCardSnapshot(data.profile, calculateTravellerScore(data), undefined, paletteId);
     const folder = path.join(publicDir, "assets/share-cards", cardStorageDirectory(card));
     await fs.mkdir(folder, { recursive: true });

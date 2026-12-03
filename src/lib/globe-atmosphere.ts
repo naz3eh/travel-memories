@@ -7,6 +7,8 @@ export function createGlobeAtmosphere(color: string, night: boolean) {
     uniforms: {
       glowColor: { value: new THREE.Color(color) },
       strength: { value: night ? .76 : .44 },
+      // Daylight keeps the wide haze only: the tight limb band reads as an outline.
+      rimWeight: { value: night ? 1 : 0 },
     },
     vertexShader: `
       varying vec3 viewPosition;
@@ -20,6 +22,7 @@ export function createGlobeAtmosphere(color: string, night: boolean) {
     fragmentShader: `
       uniform vec3 glowColor;
       uniform float strength;
+      uniform float rimWeight;
       varying vec3 viewPosition;
       varying vec3 centerPosition;
       void main() {
@@ -27,7 +30,7 @@ export function createGlobeAtmosphere(color: string, night: boolean) {
         float impact = length(cross(ray, centerPosition));
         float altitude = max(0.0, impact - 1.0);
         // Two densities: thin luminous air at the limb, diffuse outer haze.
-        float rim = exp(-altitude * 80.0) * 0.6;
+        float rim = exp(-altitude * 80.0) * 0.6 * rimWeight;
         float haze = exp(-altitude * 21.0) * 0.4;
         float edgeFade = 1.0 - smoothstep(0.09, 0.17, altitude);
         vec3 towardSun = normalize(vec3(-0.6, 0.7, 0.5));
@@ -45,10 +48,10 @@ export function createGlobeAtmosphere(color: string, night: boolean) {
   });
 }
 
-/** Gentle light on the earth's facing limb, distinct from the outer haze. */
+/** Gentle light on the earth's facing limb, night only: it outlines the sphere. */
 export function createGlobeRim(color: string, night: boolean) {
   return new THREE.ShaderMaterial({
-    uniforms: { rimColor: { value: new THREE.Color(color) }, strength: { value: night ? .35 : .2 } },
+    uniforms: { rimColor: { value: new THREE.Color(color) }, strength: { value: night ? .35 : 0 } },
     vertexShader: `varying vec3 n; varying vec3 v;
       void main(){vec4 p=modelViewMatrix*vec4(position,1.0);n=normalize(normalMatrix*normal);v=-p.xyz;gl_Position=projectionMatrix*p;}`,
     fragmentShader: `varying vec3 n; varying vec3 v; uniform vec3 rimColor; uniform float strength;

@@ -55,7 +55,7 @@ export const DEMO_SAM_DATA: TravellerPassportData = {
     username: "demo",
     displayName: "Sam Rivers",
     homeCountryCode: "IN",
-    bio: "Collecting ink before the e-gates take over. Mumbai home base, window seat always.",
+    bio: "",
     coverColor: "navy",
     visibility: "public",
     countTerritories: false,

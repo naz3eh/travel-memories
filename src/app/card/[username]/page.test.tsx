@@ -80,20 +80,20 @@ describe("shared card fallback", () => {
     mocks.publicProfileCard.mockResolvedValue(demoCard);
     const metadata = await generateMetadata({
       params: Promise.resolve({ username: "maya" }),
-      searchParams: Promise.resolve({ palette: "b", theme: "night" }),
+      searchParams: Promise.resolve({ palette: "c", theme: "night" }),
     });
 
     const image = (metadata.openGraph as { images: Array<{ url: URL }> }).images[0].url;
-    expect(image.pathname).toContain(cardImagePath({ ...demoCard, paletteId: "b", theme: "night" }));
+    expect(image.pathname).toContain(cardImagePath({ ...demoCard, paletteId: "c", theme: "night" }));
   });
 
   it("permanently redirects public historical handles while preserving palette and theme", async () => {
     mocks.resolvePublicPassportHandle.mockResolvedValueOnce("current_handle");
     await expect(generateMetadata({
       params: Promise.resolve({ username: "old_handle" }),
-      searchParams: Promise.resolve({ palette: "b", theme: "night" }),
+      searchParams: Promise.resolve({ palette: "c", theme: "night" }),
     })).rejects.toMatchObject({
-      digest: expect.stringContaining("/@current_handle/card?palette=b&theme=night"),
+      digest: expect.stringContaining("/@current_handle/card?palette=c&theme=night"),
     });
     expect(mocks.resolvePublicPassportHandle).toHaveBeenCalledWith("old_handle");
   });
