@@ -20,7 +20,9 @@ export default function MemoryDetailClient() {
   const isOwner = Boolean(passport && activeUsername === passport.profile.username);
   const isPrivateBlocked = Boolean(passport && passport.profile.visibility === "private" && !isOwner);
   const visibleMemories = passport?.memories.filter((item) => isOwner || !item.isHidden) ?? [];
-  const memory = isPrivateBlocked ? undefined : findMemoryByRoute(visibleMemories, params.serial);
+  // Memory pages stay off real passports until custom photo upload ships (PR #32).
+  const memoriesShown = Boolean(passport?.profile.id.startsWith("demo-"));
+  const memory = isPrivateBlocked || !memoriesShown ? undefined : findMemoryByRoute(visibleMemories, params.serial);
   const memoryNotFoundMessage = /^\d+$/.test(params.serial)
     ? `Memory #${String(serialNum || 0).padStart(4, "0")} isn't in this passport`
     : "This memory isn't in this passport";
