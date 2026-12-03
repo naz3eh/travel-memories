@@ -38,7 +38,7 @@ export type CardSnapshot = {
 };
 
 export const SHARE_CARD_BUCKET = "share-cards";
-export const CARD_ART_VERSION = "v5";
+export const CARD_ART_VERSION = "v6";
 export function hasCurrentShareCardManifest(value: unknown): boolean {
   return value !== null && typeof value === "object" && !Array.isArray(value) &&
     "renderVersion" in value && value.renderVersion === CARD_ART_VERSION;

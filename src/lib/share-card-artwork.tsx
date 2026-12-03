@@ -3,6 +3,7 @@ import { getCabinTier } from "@/lib/scoring";
 import { getPalette, type PaletteTokens } from "@/lib/palettes";
 import { CARD_DIMENSIONS, getCardClass, type CardFormat, type CardSnapshot, type ShareCardPercentiles } from "@/lib/share-card";
 import { isPositiveShareCardStat, shareCardHighlights, shareCardStats } from "@/lib/share-card-highlights";
+import { SITE_HOST } from "@/lib/site";
 
 export type CardArtworkAssets = {
   stampWatermarks: string[];
@@ -282,11 +283,11 @@ export function shareCardArtwork(
 
   const url = (
     <div style={{ display: "flex", fontFamily: "Manrope", fontWeight: 600, fontSize: sz.url, color: ink }}>
-      {`@${card.username}`}
+      {`${SITE_HOST}/@${card.username}`}
     </div>
   );
   const footerTag = (
-    <div style={{ ...mono, color: ink, fontSize: sz.small, fontWeight: 700 }}>
+    <div style={{ ...mono, color: ink, fontSize: sz.small, fontWeight: 700, flexShrink: 0 }}>
       {!card.storageOwner ? "DEMO RESULT" : "TRAVEL PASSPORT"}
     </div>
   );

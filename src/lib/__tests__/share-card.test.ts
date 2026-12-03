@@ -216,4 +216,17 @@ describe("shareable Traveller Class cards", () => {
     expect(fallbackText.match(/\b4 real stamps\b/g) ?? []).toHaveLength(1);
     expect(fallbackText).not.toContain("Top 25%");
   });
+
+  it("prints the site address with the handle on every format", () => {
+    const source = `data:image/svg+xml;base64,${btoa("<svg/>")}`;
+    const assets = { stampWatermarks: [source], realStamps: [source], paperGrain: "data:image/png;base64,", mascots: { [card.classId]: source } };
+    for (const format of ["og", "square", "story"] as const) {
+      expect(collectText(shareCardArtwork(card, format, assets))).toContain(`travel.naz3eh.com/@${card.username}`);
+    }
+  });
+
+  it("links the X intent to the public domain", () => {
+    const intent = new URL(xShareIntent(card, `https://travel.naz3eh.com${cardSharePath(card)}`));
+    expect(new URL(intent.searchParams.get("url")!).host).toBe("travel.naz3eh.com");
+  });
 });

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CARD_DIMENSIONS } from "@/lib/share-card";
+import { siteUrl } from "@/lib/site";
 
 export async function shareCardMetadata(
   title: string,
@@ -7,10 +8,9 @@ export async function shareCardMetadata(
   pagePath: string,
   imagePath?: string,
 ): Promise<Metadata> {
-  const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://travel-memories-green.vercel.app");
-  const url = new URL(pagePath, origin);
+  const url = siteUrl(pagePath);
   const image = imagePath ? {
-    url: new URL(imagePath, origin),
+    url: siteUrl(imagePath),
     ...CARD_DIMENSIONS.og,
     alt: title,
   } : undefined;
