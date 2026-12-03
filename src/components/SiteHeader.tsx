@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, LogOut, Menu, Moon, Pencil, Settings, Stamp, Sun, X } from "lucide-react";
@@ -8,6 +8,10 @@ import { usePassports } from "@/lib/passport-store";
 import { createClient } from "@/lib/supabase/client";
 import { signInHref } from "@/lib/auth-routing";
 import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Separator } from "@/components/ui/separator";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const NAV_LINKS = [
   { href: "/@demo", label: "Explore a passport" },
@@ -17,7 +21,7 @@ const NAV_LINKS = [
 ];
 
 const menuItemClass =
-  "flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[var(--ink)] hover:bg-[var(--paper-warm)] focus-visible:bg-[var(--paper-warm)] focus-visible:outline-2 focus-visible:outline-[var(--coral)]";
+  "cursor-pointer gap-2.5 rounded-lg px-3 py-2.5 font-medium text-[var(--ink)] focus:bg-[var(--paper-warm)] focus:text-[var(--ink)]";
 
 function accountLinks(username: string) {
   return [
@@ -46,114 +50,43 @@ function AccountMenu({ username, displayName, avatarUrl, signingOut, onSignOut }
   onSignOut: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const close = (focusTrigger = false) => {
-    setOpen(false);
-    if (focusTrigger) triggerRef.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const onPointerDown = (event: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close(true);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  const onMenuKeyDown = (event: React.KeyboardEvent) => {
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []);
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const next = event.key === "ArrowDown" ? index + 1 : index - 1;
-      items[(next + items.length) % items.length]?.focus();
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      items[0]?.focus();
-    } else if (event.key === "End") {
-      event.preventDefault();
-      items[items.length - 1]?.focus();
-    } else if (event.key === "Tab") {
-      close();
-    }
-  };
-
   return (
-    <div ref={rootRef} className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls="account-menu"
-        onClick={() => setOpen((value) => !value)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown") {
-            event.preventDefault();
-            setOpen(true);
-          }
-        }}
-        className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper)] py-1.5 pl-1.5 pr-3 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper-warm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--coral)]"
+    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+      <DropdownMenuTrigger
+        className="group inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper)] py-1.5 pl-1.5 pr-3 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper-warm)]"
       >
-        {avatarUrl ? (
-          <img src={avatarUrl} alt="" width={28} height={28} referrerPolicy="no-referrer"
-            className="h-7 w-7 rounded-full object-cover" />
-        ) : (
-          <span aria-hidden="true"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--coral)] text-xs font-bold text-[#FCF8F2]">
+        <Avatar className="h-7 w-7 after:hidden">
+          {avatarUrl ? <AvatarImage src={avatarUrl} alt="" width={28} height={28} referrerPolicy="no-referrer" /> : null}
+          <AvatarFallback aria-hidden="true" className="bg-[var(--coral)] text-xs font-bold text-[#FCF8F2]">
             {(displayName || username).charAt(0).toUpperCase()}
-          </span>
-        )}
+          </AvatarFallback>
+        </Avatar>
         <span className="max-w-[180px] truncate">@{username}</span>
-        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
-      </button>
-      {open ? (
-        <div
-          ref={menuRef}
-          id="account-menu"
-          role="menu"
-          aria-label="Account"
-          onKeyDown={onMenuKeyDown}
-          className="absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border border-[var(--line)] bg-[var(--paper-elevated)] p-1.5 shadow-lg"
-        >
-          {accountLinks(username).map(({ href, label, icon: ItemIcon }) => (
-            <Link
-              prefetch={false}
-              key={href}
-              href={href}
-              role="menuitem"
-              onClick={() => close()}
-              className={menuItemClass}
-            >
+        <ChevronDown className="h-3.5 w-3.5 transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        aria-label="Account"
+        // Tab leaves the menu, as it did before; Radix otherwise traps it.
+        onKeyDown={(event) => { if (event.key === "Tab") setOpen(false); }}
+        className="w-56 overflow-visible rounded-2xl border border-[var(--line)] bg-[var(--paper-elevated)] p-1.5 shadow-lg ring-0"
+      >
+        {accountLinks(username).map(({ href, label, icon: ItemIcon }) => (
+          <DropdownMenuItem key={href} asChild className={menuItemClass}>
+            <Link prefetch={false} href={href}>
               <ItemIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
               {label}
             </Link>
-          ))}
-          <div role="separator" className="mx-2 my-1 border-t border-[var(--line)]" />
-          <button
-            type="button"
-            role="menuitem"
-            disabled={signingOut}
-            onClick={() => { close(); onSignOut(); }}
-            className={`${menuItemClass} text-[var(--ink-soft)]`}
-          >
-            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {signingOut ? "Signing out…" : "Sign out"}
-          </button>
-        </div>
-      ) : null}
-    </div>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator className="mx-2 bg-[var(--line)]" />
+        <DropdownMenuItem disabled={signingOut} onSelect={onSignOut} className={`${menuItemClass} text-[var(--ink-soft)]`}>
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {signingOut ? "Signing out…" : "Sign out"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -247,72 +180,75 @@ export function SiteHeader() {
             </Link>
           </Button> : null}
           <TimeToggle />
-          <button
-            type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileOpen}
-            aria-controls="mobile-navigation"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
-          >
-            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </button>
+          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+            <SheetTrigger
+              aria-label={mobileOpen ? "Close menu" : "Open menu"}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink)]"
+            >
+              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </SheetTrigger>
+            {/* Drops in under the header, like the old in-flow drawer. */}
+            <SheetContent
+              side="top"
+              showCloseButton={false}
+              aria-describedby={undefined}
+              overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
+              className="gap-0 border-t border-[var(--line)] text-base data-[side=top]:top-20 data-[side=top]:border-b-0 bg-[var(--paper)] px-4 py-5 shadow-none xl:hidden"
+            >
+              <SheetTitle className="sr-only">Menu</SheetTitle>
+              <nav aria-label="Mobile navigation" className="flex flex-col gap-4">
+                {signedIn && activeUsername ? (
+                  <>
+                    {accountLinks(activeUsername).map(({ href, label, icon: ItemIcon }) => (
+                      <Link
+                        prefetch={false}
+                        key={href}
+                        href={href}
+                        onClick={() => setMobileOpen(false)}
+                        className="flex items-center gap-2.5 text-sm font-semibold text-[var(--ink)]"
+                      >
+                        <ItemIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {label}
+                      </Link>
+                    ))}
+                    <Separator className="bg-[var(--line)]" />
+                    <button
+                      type="button"
+                      disabled={signingOut}
+                      onClick={signOut}
+                      className="flex items-center gap-2.5 text-left text-sm font-semibold text-[var(--ink-soft)]"
+                    >
+                      <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {signingOut ? "Signing out…" : "Sign out"}
+                    </button>
+                    <Separator className="bg-[var(--line)]" />
+                  </>
+                ) : null}
+                {NAV_LINKS.map((item) => (
+                  <Link
+                    prefetch={false}
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className="font-mono-code text-[13px] uppercase tracking-[0.12em] text-[var(--ink)] opacity-85 hover:opacity-100"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+                <Link
+                  prefetch={false}
+                  href={ctaHref}
+                  onClick={() => setMobileOpen(false)}
+                  className="font-mono-code mt-2 inline-flex justify-center rounded-full bg-[var(--coral)] px-4 py-3 text-[12px] uppercase tracking-[0.1em] text-[#FCF8F2]"
+                >
+                  {ctaLabel}
+                </Link>
+              </nav>
+            </SheetContent>
+          </Sheet>
         </div>
       </div>
 
-      {/* Mobile Drawer: same wordmark + Plex Mono uppercase nav treatment */}
-      {mobileOpen ? (
-        <div id="mobile-navigation" className="border-t border-[var(--line)] bg-[var(--paper)] px-4 py-5 xl:hidden">
-          <nav aria-label="Mobile navigation" className="flex flex-col gap-4">
-            {signedIn && activeUsername ? (
-              <>
-                {accountLinks(activeUsername).map(({ href, label, icon: ItemIcon }) => (
-                  <Link
-                    prefetch={false}
-                    key={href}
-                    href={href}
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-2.5 text-sm font-semibold text-[var(--ink)]"
-                  >
-                    <ItemIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {label}
-                  </Link>
-                ))}
-                <div className="border-t border-[var(--line)]" />
-                <button
-                  type="button"
-                  disabled={signingOut}
-                  onClick={signOut}
-                  className="flex items-center gap-2.5 text-left text-sm font-semibold text-[var(--ink-soft)]"
-                >
-                  <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {signingOut ? "Signing out…" : "Sign out"}
-                </button>
-                <div className="border-t border-[var(--line)]" />
-              </>
-            ) : null}
-            {NAV_LINKS.map((item) => (
-              <Link
-                prefetch={false}
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="font-mono-code text-[13px] uppercase tracking-[0.12em] text-[var(--ink)] opacity-85 hover:opacity-100"
-              >
-                {item.label}
-              </Link>
-            ))}
-            <Link
-              prefetch={false}
-              href={ctaHref}
-              onClick={() => setMobileOpen(false)}
-              className="font-mono-code mt-2 inline-flex justify-center rounded-full bg-[var(--coral)] px-4 py-3 text-[12px] uppercase tracking-[0.1em] text-[#FCF8F2]"
-            >
-              {ctaLabel}
-            </Link>
-          </nav>
-        </div>
-      ) : null}
       {signOutFailed && signedIn ? <p role="alert" className="px-4 pb-2 text-center text-sm text-[var(--coral-deep)]">Couldn’t sign out. Please try again.</p> : null}
     </header>
   );
