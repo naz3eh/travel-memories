@@ -6,8 +6,10 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { Toaster } from "@/components/ui/sonner";
 import { THEME_BOOTSTRAP } from "@/lib/time-theme";
 import { PALETTE_STYLES } from "@/lib/palettes";
+import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Travel Memories — Create memories. Collect stamps.",
   description:
     "Your public travel passport: real immigration stamps, interactive 3D globe, memories, flights, and Traveller Class.",

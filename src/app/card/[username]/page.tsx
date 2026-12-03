@@ -9,6 +9,7 @@ import { publicProfileCard } from "@/lib/public-profile-card";
 import { shareCardMetadata } from "@/lib/share-card-metadata";
 import { isPositiveShareCardStat, shareCardStats } from "@/lib/share-card-highlights";
 import { Card } from "@/components/ui/card";
+import { siteUrl } from "@/lib/site";
 
 type SharePageProps = {
   params: Promise<{ username: string }>;
@@ -55,7 +56,7 @@ export async function generateMetadata(props: SharePageProps) {
   const title = `${card.name} · ${getCardClass(card).name} | Travel Memories`;
   const description = cardDescription(card);
   if (!hasCurrentImage) {
-    const canonical = new URL(`/@${card.username}`, process.env.NEXT_PUBLIC_SITE_URL ?? "https://travel-memories-green.vercel.app");
+    const canonical = siteUrl(`/@${card.username}`);
     return {
       title,
       description,

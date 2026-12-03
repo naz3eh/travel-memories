@@ -197,7 +197,7 @@ These replace the brief's examples: Frequent Flyer → _Window Seat_, Digital No
 - **Percentile:** "You're in the **top 4%** of travellers from **India**." Cohort = home country if ≥ 200 public scored users, else region, else global. Show only when flattering (top 50% or better); otherwise the card leads with class and best stat ("Your rarest country: Bhutan — Rare").
 - **Friend vs friend card** (`/@you/vs/@friend`): shared countries count and mini globe with both colours, "only you" and "only them" lists, then five head-to-head rows (score, countries, rarest country, real stamps, km flown) with a tick per row winner, and the class pair ("Ink Collector vs Long Hauler"). Footer CTA: "Can you beat us both?"
 - **Leaderboards:** Following (default tab), Home country, Global; filters for All-time and This year. Rows are boarding-pass strips with mascot, class, tier and score; your row is pinned.
-- **Share cards:** X 16:9 and Stories 9:16; score, tier, class, mascot, top 3 stats, mini globe, `travelmemories.com/@username`, and **"Can you beat me?"**. Never a low percentile on the default card.
+- **Share cards:** X 16:9 and Stories 9:16; score, tier, class, mascot, top 3 stats, mini globe, `passport.naz3eh.com/@username`, and **"Can you beat me?"**. Never a low percentile on the default card.
 
 ### Reveal story (for V2 Figma)
 Tap-to-advance, 6 cards, ≤ 30 s, skip always visible: 1) "Your passport has been busy" → 2) countries + continents with globe spin-to-rest → 3) rarest country with rarity label → 4) real stamps / flights / borders highlight (whichever is strongest) → 5) score and tier, split-flap count-up → 6) class reveal: mascot stamp slams in, one-liner, "because…" line, runner-up, then Share / Compare with a friend.
