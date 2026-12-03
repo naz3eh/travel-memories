@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { siteUrl } from "@/lib/site";
 
 interface ShareCardModalProps {
   profile: Profile;
@@ -114,7 +115,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
   const fallbackQuery = new URLSearchParams({ palette: paletteId });
   if (themeMode === "night") fallbackQuery.set("theme", "night");
   const sharePath = card ? cardSharePath(card) : `/@${encodeURIComponent(profile.username)}/card?${fallbackQuery.toString()}`;
-  const shareUrl = typeof window === "undefined" ? sharePath : new URL(sharePath, window.location.origin).href;
+  const shareUrl = siteUrl(sharePath).href;
   const imagePath = card ? cardImagePath(card, format) : "";
   const intentUrl = card ? xShareIntent(card, shareUrl) : textOnlyXIntent(shareUrl);
   const tweetText = card ? xShareText(card, shareUrl) : "What kind of traveller are you? Find yours 👇";

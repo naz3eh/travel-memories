@@ -12,6 +12,7 @@ import type { TravellerPassportData } from "@/lib/types";
 import type { ComparePassport } from "@/lib/public-compare";
 import { signInHref } from "@/lib/auth-routing";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SITE_HOST } from "@/lib/site";
 
 type CompareLoadState = {
   username: string;
@@ -103,7 +104,7 @@ export default function ComparePassportsClient() {
     <main className="mx-auto max-w-5xl px-4 pb-16 pt-10 sm:px-6">
       <div className="mb-10 flex max-w-[880px] flex-col gap-5">
         <p className="font-mono-code break-all text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
-          TRAVELMEMORIES.COM/@{leftData.profile.username}/VS/@{rightData.profile.username}
+          {SITE_HOST}/@{leftData.profile.username}/VS/@{rightData.profile.username}
         </p>
         <h1 className="font-display text-4xl leading-tight text-[var(--ink)] sm:text-5xl">
           Different paths. Same curiosity.
