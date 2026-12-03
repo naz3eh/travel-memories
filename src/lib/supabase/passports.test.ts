@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { JourneyLeg, Memory, Stamp, TravellerPassportData } from "@/lib/types";
-import { loadOwnedPassport, savePassportChanges, STAMP_BUCKET } from "./passports";
+import { loadOwnedPassport, MemoryPhotoUploadError, savePassportChanges, STAMP_BUCKET } from "./passports";
+import { memoryPhotoSrc } from "@/lib/memory-photo";
 
 const userId = "0aaa0000-0000-4000-8000-000000000001";
 const stampId = "0aaa0000-0000-4000-8000-000000000002";
@@ -540,5 +541,72 @@ describe("Supabase passports", () => {
       expect(mock.range).toHaveBeenCalledWith(table, 2, 1001);
       expect(mock.filter).toHaveBeenCalledWith(table, "profile_id", userId);
     }
+  });
+});
+
+describe("memory photos", () => {
+  const memoryId = "0aaa0000-0000-4000-8000-0000000000aa";
+  const picked = "data:image/webp;base64,UklGRg==";
+  const goldenGate = (photoUrl?: string): Memory => ({
+    id: memoryId, serialNumber: 1, title: "Golden Gate bridge", placeName: "San Francisco", countryCode: "US", note: "", photoUrl,
+  });
+  const upsertedMemories = (mock: ReturnType<typeof mockSupabase>) =>
+    ((mock.rpc.mock.calls.at(-1)?.[1].p_upserts as Record<string, Record<string, unknown>[]>).memories);
+
+  it("keeps a picked photo through save and reload, stored as a path rather than base64", async () => {
+    const rows: Record<string, unknown[]> = {
+      profiles: [{ id: userId, username: "traveller", display_name: "Traveller", home_country_code: "US" }],
+    };
+    const mock = mockSupabase(rows);
+    const previous = passport();
+    const result = await savePassportChanges(mock.client, userId, previous, { ...previous, memories: [goldenGate(picked)] });
+
+    const [path, blob, options] = mock.upload.mock.calls[0];
+    expect(mock.bucket).toHaveBeenCalledWith("memories-photos");
+    expect(path).toMatch(new RegExp(`^${userId}/memories/${memoryId}-[0-9a-f]{12}\\.webp$`));
+    expect(blob.type).toBe("image/webp");
+    expect(options).toEqual({ contentType: "image/webp", upsert: true });
+    const [row] = upsertedMemories(mock);
+    expect(row.photo_url).toBe(path);
+    expect(String(row.photo_url)).not.toContain("base64");
+    expect(result.uploadedMemoryPhotos).toEqual([{ id: memoryId, from: picked, path }]);
+
+    // Reload from the row the save wrote.
+    rows.memories = [{ ...row, profile_id: userId }];
+    const reloaded = await loadOwnedPassport(mock.client, userId);
+    expect(reloaded?.memories[0]).toMatchObject({ title: "Golden Gate bridge", photoUrl: path });
+    expect(memoryPhotoSrc(reloaded?.memories[0].photoUrl))
+      .toBe(`https://supabase.test/storage/v1/object/public/memories-photos/${path}`);
+  });
+
+  it("moves an untouched legacy base64 photo to storage on the next save", async () => {
+    const legacy = goldenGate("data:image/jpeg;base64,/9j/4AAQ");
+    const previous = { ...passport(), memories: [legacy] };
+    const mock = mockSupabase();
+    await savePassportChanges(mock.client, userId, previous, { ...previous, profile: { ...previous.profile, bio: "Hello" } });
+    const [row] = upsertedMemories(mock);
+    expect(row.id).toBe(memoryId);
+    expect(row.photo_url).toMatch(new RegExp(`^${userId}/memories/${memoryId}-[0-9a-f]{12}\\.jpg$`));
+  });
+
+  it("deletes the old file when a photo is replaced or removed", async () => {
+    const oldPath = `${userId}/memories/${memoryId}-000000000000.webp`;
+    for (const nextPhoto of [picked, undefined]) {
+      const previous = { ...passport(), memories: [goldenGate(oldPath)] };
+      const mock = mockSupabase({ memories: [{ id: memoryId, profile_id: userId, photo_url: "something-else" }] });
+      const result = await savePassportChanges(mock.client, userId, previous, { ...previous, memories: [goldenGate(nextPhoto)] });
+      await result.mediaCleanup;
+      expect(mock.requests.some(({ url, body }) =>
+        url.endsWith("/storage/v1/object/memories-photos") && body?.includes(oldPath))).toBe(true);
+    }
+  });
+
+  it("does not save the memory when its photo upload fails", async () => {
+    const mock = mockSupabase();
+    mock.upload.mockResolvedValueOnce({ data: null, error: new Error("Storage unavailable") });
+    const previous = passport();
+    await expect(savePassportChanges(mock.client, userId, previous, { ...previous, memories: [goldenGate(picked)] }))
+      .rejects.toBeInstanceOf(MemoryPhotoUploadError);
+    expect(mock.rpc).not.toHaveBeenCalled();
   });
 });

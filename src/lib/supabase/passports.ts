@@ -2,9 +2,12 @@ import { createClient as createSupabaseClient, type SupabaseClient, type Supabas
 import { retireAllStoredCards, retireStoredCard } from "@/lib/retire-share-card";
 import type { JourneyLeg, Memory, Profile, Stamp, TravellerPassportData, VisitedCountry } from "@/lib/types";
 import { getSupabaseConfiguration } from "./environment";
+import {
+  isImageDataUrl, MEMORY_PHOTO_BUCKET, memoryPhotoPath, parseImageDataUrl, type UploadedMemoryPhoto,
+} from "@/lib/memory-photo";
 
 export const STAMP_BUCKET = "stamps-redacted";
-const MEMORY_BUCKET = "memories-photos";
+const MEMORY_BUCKET = MEMORY_PHOTO_BUCKET;
 const SIGNED_URL_SECONDS = 3600;
 const PAGE_SIZE = 1000;
 
@@ -151,6 +154,25 @@ async function uploadReviewedStamp(client: SupabaseClient, userId: string, stamp
   return path;
 }
 
+export class MemoryPhotoUploadError extends Error {
+  constructor(cause: unknown) {
+    super("A memory photo couldn't be uploaded.", { cause });
+    this.name = "MemoryPhotoUploadError";
+  }
+}
+
+/** Upload a memory's processed (or legacy) data-URL photo; returns its storage path. */
+async function uploadMemoryPhoto(client: SupabaseClient, userId: string, memory: Memory): Promise<UploadedMemoryPhoto> {
+  const from = memory.photoUrl!;
+  const image = parseImageDataUrl(from);
+  // Never store base64: an unreadable legacy value is dropped rather than persisted.
+  if (!image) return { id: memory.id, from, path: undefined };
+  const path = memoryPhotoPath(userId, memory.id, image.bytes, image.extension);
+  check(await client.storage.from(MEMORY_BUCKET)
+    .upload(path, new Blob([image.bytes], { type: image.mime }), { contentType: image.mime, upsert: true }));
+  return { id: memory.id, from, path };
+}
+
 function changedRows<T>(
   before: T[],
   after: T[],
@@ -222,6 +244,8 @@ async function removeUnreferencedPhotos(
 
 export interface PassportSaveResult {
   shareCardDataVersion?: string;
+  /** Data-URL memory photos now stored in the bucket (path undefined when an unreadable legacy value was dropped). */
+  uploadedMemoryPhotos: UploadedMemoryPhoto[];
   mediaCleanup: Promise<boolean>;
   retryMediaCleanup: () => Promise<boolean>;
   privacyPurge?: (accessToken?: string) => Promise<void>;
@@ -258,6 +282,7 @@ export async function savePassportChanges(
   const knownStampIds = new Set(previousStamps.map((stamp) => stamp.id));
   const newReviewedStamps = next.stamps.filter((stamp) => stamp.kind === "real" && !knownStampIds.has(stamp.id));
   const uploadedPaths: string[] = [];
+  const uploadedMemoryPhotos: UploadedMemoryPhoto[] = [];
   let committed = false;
   let cleanupClient = client;
   let ownerAccessToken: string | undefined;
@@ -274,6 +299,13 @@ export async function savePassportChanges(
     uploadedPaths.push(...uploads.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
     if (uploadFailure?.status === "rejected") throw uploadFailure.reason;
 
+    // New photos and legacy base64 rows both arrive as data URLs; store them as files.
+    const memoryUploads = await Promise.allSettled(next.memories.filter((memory) => isImageDataUrl(memory.photoUrl))
+      .map((memory) => uploadMemoryPhoto(client, userId, memory)));
+    uploadedMemoryPhotos.push(...memoryUploads.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
+    const memoryUploadFailure = memoryUploads.find((result) => result.status === "rejected");
+    if (memoryUploadFailure?.status === "rejected") throw new MemoryPhotoUploadError(memoryUploadFailure.reason);
+
     const uploadedByStampId = new Map(newReviewedStamps.map((stamp, index) => [stamp.id, uploadedPaths[index]]));
     const legsChanged = changedRows(previous?.legs ?? [], next.legs, (item) => item.id,
       (item) => ({ ...legs.write(item), is_hidden: item.isHidden ?? false }));
@@ -283,8 +315,21 @@ export async function savePassportChanges(
       ...stamps.write(item), is_hidden: item.isHidden ?? false,
       ...(uploadedByStampId.has(item.id) ? { redacted_image_url: uploadedByStampId.get(item.id) } : {}),
     }));
-    const memoriesChanged = changedRows(previous?.memories ?? [], next.memories, (item) => item.id,
-      (item) => ({ ...memories.write(item), is_hidden: item.isHidden ?? false }));
+    const uploadedByMemoryId = new Map(uploadedMemoryPhotos.map((upload) => [upload.id, upload.path]));
+    const memoryRow = (item: Memory) => ({
+      ...memories.write(item), is_hidden: item.isHidden ?? false,
+      ...(uploadedByMemoryId.has(item.id) ? { photo_url: uploadedByMemoryId.get(item.id) ?? null } : {}),
+    });
+    const previousMemories = new Map((previous?.memories ?? []).map((item) => [item.id, item]));
+    const memoriesChanged = changedRows(previous?.memories ?? [], next.memories, (item) => item.id, memoryRow);
+    // An unchanged legacy row still gets its base64 replaced by the uploaded path.
+    memoriesChanged.upserts.push(...next.memories
+      .filter((item) => uploadedByMemoryId.has(item.id) && previousMemories.get(item.id) === item).map(memoryRow));
+    const replacedMemoryPhotos = next.memories.flatMap((item) => {
+      const before = previousMemories.get(item.id)?.photoUrl;
+      const after = uploadedByMemoryId.has(item.id) ? uploadedByMemoryId.get(item.id) : item.photoUrl;
+      return before && before !== after && isOwnedStoragePath(before, userId) ? [before] : [];
+    });
     const bordersChanged = changedRows(previous?.landBorders ?? [], next.landBorders, (item) => item.id,
       (item) => ({ ...borders.write(item), is_hidden: item.isHidden ?? false }));
 
@@ -309,8 +354,11 @@ export async function savePassportChanges(
     committed = true;
     const deletedStampPhotos = Array.isArray(response.deleted_stamp_photos)
       ? response.deleted_stamp_photos.filter((path): path is string => isOwnedStoragePath(path, userId)) : [];
-    const deletedMemoryPhotos = Array.isArray(response.deleted_memory_photos)
-      ? response.deleted_memory_photos.filter((path): path is string => isOwnedStoragePath(path, userId)) : [];
+    const deletedMemoryPhotos = [
+      ...(Array.isArray(response.deleted_memory_photos)
+        ? response.deleted_memory_photos.filter((path): path is string => isOwnedStoragePath(path, userId)) : []),
+      ...replacedMemoryPhotos,
+    ];
     const retryMediaCleanup = () => Promise.all([
       removeUnreferencedPhotos(cleanupClient, userId, STAMP_BUCKET, "stamps", "redacted_image_url", deletedStampPhotos),
       removeUnreferencedPhotos(cleanupClient, userId, MEMORY_BUCKET, "memories", "photo_url", deletedMemoryPhotos),
@@ -326,6 +374,7 @@ export async function savePassportChanges(
     });
     return {
       shareCardDataVersion: typeof response.share_card_data_version === "string" ? response.share_card_data_version : undefined,
+      uploadedMemoryPhotos,
       mediaCleanup: retryMediaCleanup(),
       retryMediaCleanup,
       privacyPurge: privacyPurgeRequired
@@ -335,6 +384,12 @@ export async function savePassportChanges(
   } catch (error) {
     if (!committed && uploadedPaths.length) {
       await cleanupClient.storage.from(STAMP_BUCKET).remove(uploadedPaths).catch(() => undefined);
+    }
+    const uploadedMemoryPaths = uploadedMemoryPhotos.flatMap((upload) => upload.path ? [upload.path] : []);
+    if (!committed && uploadedMemoryPaths.length) {
+      // Only files no saved memory points at (identical bytes reuse the same path).
+      await removeUnreferencedPhotos(cleanupClient, userId, MEMORY_BUCKET, "memories", "photo_url", uploadedMemoryPaths)
+        .catch(() => undefined);
     }
     throw error;
   }
