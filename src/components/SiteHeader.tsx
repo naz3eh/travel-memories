@@ -7,6 +7,7 @@ import { ChevronDown, LogOut, Menu, Moon, Pencil, Settings, Stamp, Sun, X } from
 import { usePassports } from "@/lib/passport-store";
 import { createClient } from "@/lib/supabase/client";
 import { signInHref } from "@/lib/auth-routing";
+import { Button } from "@/components/ui/button";
 
 const NAV_LINKS = [
   { href: "/@demo", label: "Explore a passport" },
@@ -229,26 +230,22 @@ export function SiteHeader() {
               onSignOut={signOut}
             />
           ) : showCta ? (
-            <Link
-              prefetch={false}
-              href={ctaHref}
-              className="journal-button compact"
-            >
-              {ctaLabel}
-            </Link>
+            <Button asChild size="compact">
+              <Link prefetch={false} href={ctaHref}>
+                {ctaLabel}
+              </Link>
+            </Button>
           ) : null}
           <TimeToggle />
         </div>
 
         {/* Mobile actions: compact single-line Sign up pill + accessible menu toggle */}
         <div className="site-header-actions flex items-center gap-2 xl:hidden">
-          {showCta ? <Link
-            prefetch={false}
-            href={ctaHref}
-            className="site-header-signup journal-button compact"
-          >
-            <span className="max-w-[27vw] truncate">{activeUsername ? `@${activeUsername}` : "Sign up"}</span>
-          </Link> : null}
+          {showCta ? <Button asChild size="compact" className="site-header-signup">
+            <Link prefetch={false} href={ctaHref}>
+              <span className="max-w-[27vw] truncate">{activeUsername ? `@${activeUsername}` : "Sign up"}</span>
+            </Link>
+          </Button> : null}
           <TimeToggle />
           <button
             type="button"

@@ -7,6 +7,10 @@ import { createClient } from "@/lib/supabase/client";
 import { ACTIVE_USER_KEY, STORAGE_KEY } from "@/lib/supabase/local-passport";
 import { resetStoredCardSession } from "@/lib/stored-share-cards";
 import type { TravellerPassportData } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
 
 type Account = { id: string; email: string; available: boolean; pending: boolean };
 
@@ -79,23 +83,23 @@ export default function AccountPage() {
   return <main className="mx-auto max-w-2xl px-5 py-12 sm:py-20">
     <p className="eyebrow">Your account</p>
     <h1 className="mt-3 text-4xl text-[var(--ink)]">Account settings</h1>
-    {!ready ? <p className="mt-6" role="status">Loading your account…</p> : !signedIn ? <p className="mt-6"><Link prefetch={false} href="/onboarding?next=%2Faccount" className="journal-button">Continue with Google</Link></p> : <>
+    {!ready ? <p className="mt-6" role="status">Loading your account…</p> : !signedIn ? <p className="mt-6"><Button asChild><Link prefetch={false} href="/onboarding?next=%2Faccount">Continue with Google</Link></Button></p> : <>
       {activePassport ? <p className="mt-6"><Link prefetch={false} href="/onboarding?edit=1" className="underline underline-offset-4">Edit passport and countries</Link></p> : null}
-      {account ? <section className="mt-10 rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-6" aria-labelledby="delete-account-title">
+      {account ? <Card asChild className="mt-10 rounded-2xl border-[var(--rule)] p-6"><section aria-labelledby="delete-account-title">
         <h2 id="delete-account-title" className="text-2xl">Delete account</h2>
         <p className="mt-3 break-words font-semibold">{account.email}</p>
         <p className="mt-3 text-sm leading-relaxed">Permanently delete your Travel Memories account, passport, stamps, memories, flights and stored share cards. This cannot be undone. Your Google account is not deleted.</p>
         {!account.available ? <p role="status" className="mt-5 text-sm">Account deletion isn’t available right now.</p> : <>
           {account.pending ? <p role="status" className="mt-5 text-sm">Deletion has started. Your passport is private and uploads are paused. Retry below to finish.</p> : null}
-          <label htmlFor="delete-confirmation" className="mt-5 block text-sm font-semibold">Type DELETE to confirm</label>
-          <input id="delete-confirmation" value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="off" spellCheck={false} disabled={deleting}
-            className="mt-2 block min-h-12 w-full rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-4 text-[var(--ink)]" />
-          <button type="button" className="journal-button mt-5" disabled={deleting || confirmation !== "DELETE"} onClick={deleteAccount}>
+          <Label htmlFor="delete-confirmation" className="mt-5 block text-sm font-semibold">Type DELETE to confirm</Label>
+          <Input id="delete-confirmation" value={confirmation} onChange={event => setConfirmation(event.target.value)} autoComplete="off" spellCheck={false} disabled={deleting}
+            className="mt-2 block min-h-12 border-[var(--rule)] bg-[var(--paper)] px-4 py-0 text-base" />
+          <Button type="button" variant="journal" className="mt-5" disabled={deleting || confirmation !== "DELETE"} onClick={deleteAccount}>
             {deleting ? "Deleting your account…" : "Permanently delete my account"}
-          </button>
+          </Button>
           <p className="mt-3 text-xs leading-relaxed text-[var(--ink-soft)]">Once deletion starts, leave this page open. If it is interrupted, sign in and return here to finish.</p>
         </>}
-      </section> : !error ? <p className="mt-6" role="status">Loading account settings…</p> : null}
+      </section></Card> : !error ? <p className="mt-6" role="status">Loading account settings…</p> : null}
     </>}
     {error ? <p role="alert" className="mt-5 text-sm text-[var(--coral-deep)]">{error}</p> : null}
   </main>;

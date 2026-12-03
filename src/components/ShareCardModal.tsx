@@ -8,6 +8,9 @@ import { isPositiveShareCardStat, shareCardHighlights, shareCardStats } from "@/
 import type { Profile, ScoreBreakdown } from "@/lib/types";
 import { usePassports } from "@/lib/passport-store";
 import { usePalette } from "@/components/PaletteProvider";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 interface ShareCardModalProps {
   profile: Profile;
@@ -77,7 +80,7 @@ export function ShareCardPreparationStatus({ status, onRetry }: {
 }) {
   return status === "error" ? (
     <p role="status" className="mt-5 text-sm text-[var(--muted)]">
-      Your card couldn’t be saved. <button type="button" onClick={onRetry} className="min-h-11 underline">Try again</button>
+      Your card couldn’t be saved. <Button type="button" onClick={onRetry} variant="link" size="touch" className="underline-offset-auto">Try again</Button>
     </p>
   ) : <p role="status" className="mt-5 text-sm text-[var(--muted)]">Preparing your share card…</p>;
 }
@@ -267,14 +270,14 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
               {imageCopyStatus === "copied" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               <span aria-live="polite">{imageCopyStatus === "copied" ? "Image copied" : "Copy image"}</span>
             </button>
-            <button
+            <Button
               type="button"
               onClick={copyLink}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--rule)] px-4 text-xs font-semibold"
+              variant="outline" size="touch" className="border-[var(--rule)] bg-transparent px-4 text-xs font-semibold text-inherit"
             >
               {copyStatus === "copied" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               <span aria-live="polite">{copyStatus === "copied" ? "Link copied" : "Copy card link"}</span>
-            </button>
+            </Button>
         <a
           href={imagePath}
           onClick={async event => {
@@ -295,16 +298,16 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
         </a>
       </div></> : null}
       {copyStatus === "manual" ? (
-        <label className="mt-4 block text-sm">
+        <Label className="mt-4 block text-sm">
           Copy this link
-          <input
+          <Input
             readOnly
             type="url"
             value={shareUrl}
             onFocus={(event) => event.currentTarget.select()}
-            className="mt-1 w-full rounded-xl border border-[var(--rule)] p-2"
+            className="mt-1 border-[var(--rule)] bg-transparent p-2"
           />
-        </label>
+        </Label>
       ) : null}
       {imageCopyStatus === "failed" ? <p role="status" className="mt-3 text-sm text-[var(--muted)]">Image copy isn’t available in this browser.</p> : null}
       </> : null}

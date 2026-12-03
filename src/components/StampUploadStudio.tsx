@@ -15,6 +15,9 @@ import {
   type StampRect,
 } from "@/lib/stamp-privacy";
 import type { Stamp } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 interface StampUploadStudioProps {
   returnFocusTo?: HTMLElement | null;
@@ -411,13 +414,13 @@ export function StampUploadStudio({
                     className="block h-auto max-h-[400px] w-auto max-w-full object-contain"
                   />
                 </div>
-                <button
+                <Button
                   type="button"
                   onClick={invalidateReview}
-                  className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
+                  variant="mono" className="bg-transparent px-3 py-1.5 tracking-normal"
                 >
                   Back to editing
-                </button>
+                </Button>
               </div>
             ) : !sourceImage ? (
               <div
@@ -440,13 +443,13 @@ export function StampUploadStudio({
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
                   {photoPicker}
-                  <button
+                  <Button
                     type="button"
                     onClick={loadSample}
-                    className="font-mono-code rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-2 text-[11px] uppercase tracking-[0.1em] text-[var(--ink)]"
+                    variant="mono" size="sm"
                   >
                     Try sample stamp
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (
@@ -517,17 +520,17 @@ export function StampUploadStudio({
                     Redact
                   </button>
                   {crop ? (
-                    <button
+                    <Button
                       type="button"
                       onClick={() => {
                         if (gestureRef.current) return;
                         setCrop(undefined);
                         invalidateReview();
                       }}
-                      className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
+                      variant="mono" className="bg-transparent px-3 py-1.5 tracking-normal"
                     >
                       Reset crop
-                    </button>
+                    </Button>
                   ) : null}
                   <button
                     type="button"
@@ -553,16 +556,16 @@ export function StampUploadStudio({
                   >
                     <ScanLine className="h-3.5 w-3.5" /> Suggest MRZ
                   </button>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => {
                       setRedactionMode((m) => (m === "mosaic" ? "solid" : "mosaic"));
                       invalidateReview();
                     }}
-                    className="font-mono-code rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] uppercase text-[var(--ink)]"
+                    variant="mono" className="bg-transparent px-3 py-1.5 tracking-normal"
                   >
                     Style: {redactionMode}
-                  </button>
+                  </Button>
                   <button
                     type="button"
                     onClick={() => {
@@ -613,9 +616,9 @@ export function StampUploadStudio({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor={directionId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <Label htmlFor={directionId} variant="field">
                   Direction
-                </label>
+                </Label>
                 <select
                   id={directionId}
                   value={direction}
@@ -629,33 +632,33 @@ export function StampUploadStudio({
                 </select>
               </div>
               <div>
-                <label htmlFor={portId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <Label htmlFor={portId} variant="field">
                   Port / Airport
-                </label>
-                <input
+                </Label>
+                <Input
                   id={portId}
                   type="text"
                   value={portOfEntry}
                   onChange={(e) => setPortOfEntry(e.target.value)}
                   placeholder="Airport or border code"
                   maxLength={12}
-                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm uppercase text-[var(--ink)]"
+                  className="font-mono-code mt-1 uppercase"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor={stampDateId} className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+              <Label htmlFor={stampDateId} variant="field">
                 Stamp Date (required)
-              </label>
-              <input
+              </Label>
+              <Input
                 id={stampDateId}
                 type="date"
                 required
                 aria-describedby={!stampedDate ? `${stampDateId}-hint` : undefined}
                 value={stampedDate}
                 onChange={(e) => setStampedDate(e.target.value)}
-                className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
+                className="font-mono-code mt-1"
               />
               {!stampedDate ? (
                 <p id={`${stampDateId}-hint`} className="mt-1 text-xs text-[var(--ink-soft)]">

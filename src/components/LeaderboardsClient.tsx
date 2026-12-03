@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { rankLeaderboard, type LeaderboardTimeframe } from "@/lib/leaderboard";
 import { TRAVELLER_CLASSES } from "@/lib/scoring";
 import { usePassports } from "@/lib/passport-store";
+import { Badge } from "@/components/ui/badge";
 
 type Scope = "Following" | "Country" | "Global";
 
@@ -149,7 +150,7 @@ export default function LeaderboardsClient() {
                     entry.displayName
                   )}
                   {entry.isCurrentUser && (
-                    <span className="ml-1.5 rounded-full bg-[var(--paper)] px-2 py-0.5 text-[10px] text-[var(--ink)]">you</span>
+                    <Badge variant="count" className="ml-1.5">you</Badge>
                   )}
                 </strong>
                 <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-[var(--ink-soft)]">

@@ -1,12 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
 import Link from "next/link";
 import { Calendar, MapPin, Plus, Share2, Trash2, X } from "lucide-react";
 import { COUNTRIES, getCountryByCode } from "@/lib/countries";
 import { isMemoryIdVersion7 } from "@/lib/memory-identity";
 import type { Memory, Profile } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 interface MemoriesTabProps {
   profile: Profile;
@@ -24,6 +29,7 @@ export function MemoriesTab({
   onDeleteMemory,
 }: MemoriesTabProps) {
   const [openModal, setOpenModal] = useState(false);
+  const fieldId = useId();
   const [title, setTitle] = useState("");
   const [placeName, setPlaceName] = useState("");
   const [countryCode, setCountryCode] = useState("JP");
@@ -89,29 +95,29 @@ export function MemoriesTab({
           </p>
         </div> : null}
         {visibleMemories.length > 0 && canEdit && onAddMemory ? (
-          <button
+          <Button
             type="button"
             onClick={() => setOpenModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+            variant="accent" size="sm"
           >
             <Plus className="h-3.5 w-3.5" /> Add memory
-          </button>
+          </Button>
         ) : null}
       </div>
 
       {visibleMemories.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-dashed border-[var(--rule)] bg-[var(--paper-warm)] p-6">
+        <Card className="flex flex-wrap items-center justify-between gap-4 border-dashed border-[var(--rule)] bg-[var(--paper-warm)] p-6">
           <p className="font-display text-lg text-[var(--ink)]">No memories yet. Save a favorite moment from your travels.</p>
           {canEdit && onAddMemory ? (
-            <button
+            <Button
               type="button"
               onClick={() => setOpenModal(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--coral)] px-4 py-2 text-xs font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+              variant="accent" size="sm" className="min-h-11"
             >
               <Plus className="h-3.5 w-3.5" /> Add memory
-            </button>
+            </Button>
           ) : null}
-        </div>
+        </Card>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visibleMemories.map((mem) => {
@@ -128,9 +134,9 @@ export function MemoriesTab({
                     alt={mem.title}
                     className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                   />
-                  <span className="font-mono-code absolute left-3 top-3 rounded-full bg-[var(--scrim)]/90 px-2.5 py-1 text-[10.5px] uppercase tracking-[0.12em] text-[#FCF8F2]">
+                  <Badge variant="overlay" className="absolute left-3 top-3">
                     Memory #{serialPadded}
-                  </span>
+                  </Badge>
                   {canEdit && onDeleteMemory ? (
                     <button
                       type="button"
@@ -208,35 +214,37 @@ export function MemoriesTab({
                 </p>
                 <h3 className="font-display text-2xl text-[var(--ink)]">Proof you were there</h3>
               </div>
-              <button
+              <Button
                 type="button"
                 onClick={() => setOpenModal(false)}
-                className="rounded-full border border-[var(--line)] p-2 text-[var(--ink)]"
+                variant="outline" size="icon" className="bg-transparent"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
 
             <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+              <Label variant="field" htmlFor={`${fieldId}-title`}>
                 Title
-              </label>
-              <input
+              </Label>
+              <Input
+                id={`${fieldId}-title`}
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Dawn ramen in Shinjuku"
-                className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2.5 text-sm text-[var(--ink)]"
+                className="mt-1 px-3.5"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <Label variant="field" htmlFor={`${fieldId}-country`}>
                   Country
-                </label>
+                </Label>
                 <select
+                  id={`${fieldId}-country`}
                   value={countryCode}
                   onChange={(e) => setCountryCode(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
@@ -249,37 +257,40 @@ export function MemoriesTab({
                 </select>
               </div>
               <div>
-                <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+                <Label variant="field" htmlFor={`${fieldId}-date`}>
                   Date
-                </label>
-                <input
+                </Label>
+                <Input
+                  id={`${fieldId}-date`}
                   type="date"
                   required
                   value={visitedDate}
                   onChange={(e) => setVisitedDate(e.target.value)}
-                  className="font-mono-code mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3 py-2.5 text-sm text-[var(--ink)]"
+                  className="font-mono-code mt-1"
                 />
               </div>
             </div>
 
             <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+              <Label variant="field" htmlFor={`${fieldId}-place`}>
                 Place
-              </label>
-              <input
+              </Label>
+              <Input
+                id={`${fieldId}-place`}
                 type="text"
                 value={placeName}
                 onChange={(e) => setPlaceName(e.target.value)}
                 placeholder="Kyoto, Japan"
-                className="mt-1 w-full rounded-xl border border-[var(--line)] bg-[var(--paper-warm)] px-3.5 py-2.5 text-sm text-[var(--ink)]"
+                className="mt-1 px-3.5"
               />
             </div>
 
             <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+              <Label variant="field" htmlFor={`${fieldId}-note`}>
                 Note
-              </label>
+              </Label>
               <textarea
+                id={`${fieldId}-note`}
                 rows={3}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -289,10 +300,11 @@ export function MemoriesTab({
             </div>
 
             <div>
-              <label className="font-mono-code block text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+              <Label variant="field" htmlFor={`${fieldId}-photo`}>
                 Photo (optional — defaults to sample Kyoto scene)
-              </label>
+              </Label>
               <input
+                id={`${fieldId}-photo`}
                 type="file"
                 accept="image/*"
                 onChange={handlePhotoUpload}
@@ -300,13 +312,13 @@ export function MemoriesTab({
               />
             </div>
 
-            <button
+            <Button
               type="submit"
               disabled={saving}
-              className="w-full rounded-full bg-[var(--coral)] py-3 text-sm font-semibold text-[#FCF8F2] hover:bg-[var(--coral-deep)]"
+              variant="accent" size="lg"
             >
               Mint memory
-            </button>
+            </Button>
           </form>
         </div>
       ) : null}

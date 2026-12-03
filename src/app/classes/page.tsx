@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { TRAVELLER_CLASSES } from "@/lib/scoring";
+import { Card } from "@/components/ui/card";
 
 export const dynamic = "force-static";
 
@@ -51,7 +52,7 @@ export default function TravellerClassesPage() {
       </section>
 
       {/* Cabin Tiers */}
-      <section className="mt-14 rounded-3xl border border-[var(--line)] bg-[var(--paper-warm)] p-6 sm:p-8">
+      <Card asChild className="mt-14 bg-[var(--paper-warm)] p-6 sm:p-8"><section>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="font-mono-code text-xs uppercase tracking-[0.14em] text-[var(--coral)]">
@@ -79,7 +80,7 @@ export default function TravellerClassesPage() {
             </div>
           ))}
         </div>
-      </section>
+      </section></Card>
     </main>
   );
 }

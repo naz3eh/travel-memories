@@ -8,6 +8,8 @@ import { ArrowLeft, Calendar, MapPin } from "lucide-react";
 import { findMemoryByRoute } from "@/lib/memory-identity";
 import { usePassports } from "@/lib/passport-store";
 import { getCountryByCode } from "@/lib/countries";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 export default function MemoryDetailClient() {
   const params = useParams<{ username: string; serial: string }>();
@@ -54,16 +56,16 @@ export default function MemoryDetailClient() {
         <ArrowLeft className="h-3.5 w-3.5" /> Back to @{passport.profile.username}&apos;s passport
       </Link>
 
-      <article className="mt-6 overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--paper)] shadow-xl">
+      <Card asChild className="mt-6 overflow-hidden shadow-xl"><article>
         <div className="relative aspect-[16/10] w-full bg-[var(--paper-warm)]">
           <img
             src={memory.photoUrl || "/assets/samples/kyoto.jpg"}
             alt={memory.title}
             className="h-full w-full object-cover"
           />
-          <span className="font-mono-code absolute left-4 top-4 rounded-full bg-[var(--scrim)]/90 px-3 py-1 text-xs uppercase tracking-[0.14em] text-[#FCF8F2]">
+          <Badge variant="overlay" className="absolute left-4 top-4 px-3 text-xs tracking-[0.14em]">
             Memory #{serialPadded}
-          </span>
+          </Badge>
         </div>
 
         <div className="space-y-4 p-6 sm:p-8">
@@ -102,7 +104,7 @@ export default function MemoryDetailClient() {
             <span className="font-mono-code uppercase">#{serialPadded}</span>
           </div>
         </div>
-      </article>
+      </article></Card>
     </main>
   );
 }

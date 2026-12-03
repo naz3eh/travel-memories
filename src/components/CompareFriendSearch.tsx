@@ -7,6 +7,9 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { usePassports } from "@/lib/passport-store";
 import type { CompareCandidate } from "@/lib/public-compare";
 import { isPassportHandle } from "@/lib/passport-handle";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
 
 export function CompareFriendSearch({ initialLeftUsername }: { initialLeftUsername?: string | null }) {
   const { allProfiles, activeUsername, accountEnabled } = usePassports();
@@ -64,20 +67,20 @@ export function CompareFriendSearch({ initialLeftUsername }: { initialLeftUserna
   const searchFailed = remoteSearch?.query === searchQuery && remoteSearch.status === "error";
 
   return (
-    <section className="mt-8 rounded-3xl border border-[var(--rule)] bg-[var(--paper)] p-5 shadow-sm sm:p-7">
-      <label htmlFor="compare-friend-search" className="font-mono-code text-[11px] uppercase tracking-[0.12em] text-[var(--ink-soft)]">
+    <Card asChild className="mt-8 border-[var(--rule)] p-5 shadow-sm sm:p-7"><section>
+      <Label htmlFor="compare-friend-search" variant="field" className="inline">
         Search public passports by username
-      </label>
+      </Label>
       <div className="mt-2 flex items-center gap-2 rounded-2xl border border-[var(--rule)] bg-[var(--paper-warm)] px-4">
         <Search className="h-4 w-4 shrink-0 text-[var(--ink-soft)]" aria-hidden="true" />
-        <input
+        <Input
           id="compare-friend-search"
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Try @username"
           autoComplete="off"
-          className="min-h-12 w-full bg-transparent text-sm text-[var(--ink)] outline-none placeholder:text-[var(--ink-soft)]"
+          className="min-h-12 rounded-none border-0 bg-transparent p-0 placeholder:text-[var(--ink-soft)]"
         />
       </div>
       <p className="mt-2 text-xs text-[var(--ink-soft)]">Private and unlisted passports are not shown in search.</p>
@@ -109,6 +112,6 @@ export function CompareFriendSearch({ initialLeftUsername }: { initialLeftUserna
       ) : searchQuery.length < 2 ? (
         <p role="status" className="mt-5 text-sm text-[var(--ink-soft)]">Enter at least two characters to find a passport.</p>
       ) : null}
-    </section>
+    </section></Card>
   );
 }

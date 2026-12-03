@@ -16,8 +16,8 @@ it("associates visible metadata labels with their controls", () => {
   expect(markup).toContain("Country");
   expect(markup).toContain('role="combobox"');
   for (const [label, tag] of [["Direction", "select"], ["Port / Airport", "input"]]) {
-    const id = markup.match(new RegExp('<label for="([^"]+)"[^>]*>' + label + '</label>'))?.[1];
+    const id = markup.match(new RegExp('<label[^>]*\\sfor="([^"]+)"[^>]*>' + label + '</label>'))?.[1];
     expect(id).toBeTruthy();
-    expect(markup).toContain('<' + tag + ' id="' + id + '"');
+    expect(markup).toMatch(new RegExp('<' + tag + '[^>]*\\sid="' + id + '"'));
   }
 });

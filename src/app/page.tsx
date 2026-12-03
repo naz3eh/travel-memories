@@ -6,6 +6,7 @@ import { LandingClassReveal } from "@/components/LandingClassReveal";
 import { DEMO_SAM_DATA, DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { LandingAuthGate } from "@/components/LandingAuthGate";
+import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-static";
 
@@ -20,7 +21,7 @@ export default function HomePage() {
           <p className="journal-eyebrow">A little world of your own</p>
           <h1 id="hero-title"><span>Create memories.</span><br /><em>Collect stamps.</em></h1>
           <p className="journal-support">The places you go, the ink you keep. A passport that’s yours forever.</p>
-          <div className="journal-actions"><Link prefetch={false} className="journal-button" href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link><Link prefetch={false} className="journal-text-link" href="/@demo">Take a little look <span aria-hidden="true">↓</span></Link></div>
+          <div className="journal-actions"><Button asChild><Link prefetch={false} href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link></Button><Link prefetch={false} className="journal-text-link" href="/@demo">Take a little look <span aria-hidden="true">↓</span></Link></div>
           <p className="journal-aside">No queues. Not even the fun airport kind.</p>
         </div>
         <div className="journal-hero-art">
@@ -52,9 +53,9 @@ export default function HomePage() {
       </section>
       <section className="journal-class" aria-labelledby="class-title"><p className="journal-eyebrow">A passport with personality</p><h2 id="class-title">Your kind<br /><em>of going places.</em></h2><p className="journal-support">Meet your traveller type, then share a little of your world.</p><div className="journal-reveal"><LandingClassReveal profile={DEMO_SAM_DATA.profile} score={sam} /></div><Link prefetch={false} className="journal-text-link" href="/classes">Meet all 12 traveller types <ArrowUpRight size={16} /></Link></section>
     </div>
-    <section className="journal-compare" aria-labelledby="compare-title"><div><p className="journal-eyebrow">Better with a travel friend</p><h2 id="compare-title">Different journeys.<br /><em>Same wide world.</em></h2><p className="journal-support">Find the places you share, and the ones still on your list.</p><Link prefetch={false} className="journal-button" href="/compare">Compare with a friend <ArrowUpRight size={17} /></Link></div>
+    <section className="journal-compare" aria-labelledby="compare-title"><div><p className="journal-eyebrow">Better with a travel friend</p><h2 id="compare-title">Different journeys.<br /><em>Same wide world.</em></h2><p className="journal-support">Find the places you share, and the ones still on your list.</p><Button asChild className="mt-7"><Link prefetch={false} href="/compare">Compare with a friend <ArrowUpRight size={17} /></Link></Button></div>
       <div className="journal-compare-cards">{[{ data: DEMO_SAM_DATA, score: sam }, { data: DEMO_MAYA_DATA, score: maya }].map(({ data, score }) => <Link prefetch={false} href={`/@${data.profile.username}`} key={data.profile.username} className="journal-friend-card"><img className="paper-cutout" src={score.travellerClass.mascotAsset} alt="" width="105" height="105" loading="lazy" /><h3>{data.profile.displayName.split(" ")[0]}</h3><p>{score.travellerClass.name}</p><b className="lining-tabular">{score.visitedCount}<small> countries</small></b><span className="font-mono-code">{score.total.toLocaleString("en-US")} PTS</span></Link>)}</div>
     </section>
-    <section className="journal-finale" aria-labelledby="finale-title"><p className="journal-eyebrow">Your next chapter</p><h2 id="finale-title">The world leaves a mark.<br /><em>Keep yours.</em></h2><p className="journal-support">Start with one stamp. See where it takes you.</p><Link prefetch={false} className="journal-button" href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link></section>
+    <section className="journal-finale" aria-labelledby="finale-title"><p className="journal-eyebrow">Your next chapter</p><h2 id="finale-title">The world leaves a mark.<br /><em>Keep yours.</em></h2><p className="journal-support">Start with one stamp. See where it takes you.</p><Button asChild><Link prefetch={false} href="/onboarding">Create my passport <ArrowUpRight size={17} /></Link></Button></section>
   </main></LandingAuthGate>;
 }

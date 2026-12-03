@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-static";
 
@@ -12,5 +13,5 @@ const topics = [
   ["Why does the sky change?", "Day runs from 7am to 7pm in your local time; night runs through the evening. Your manual choice takes priority and is saved on this device. Reduced motion, data-saving and low-powered devices keep a lightweight painted globe instead of automatic 3D rotation."],
 ];
 export default function HowItWorks() {
-  return <main className="mx-auto max-w-3xl px-5 py-16"><p className="font-mono-code text-xs uppercase tracking-widest">The small print, simply put</p><h1 className="font-display mt-4 text-5xl">A little care for your keepsakes.</h1><div className="mt-10 space-y-3">{topics.map(([title, body]) => <details key={title} className="rounded-2xl border border-[var(--line)] bg-[var(--paper-elevated)] p-5"><summary className="cursor-pointer font-semibold">{title}</summary><p className="mt-4 text-sm leading-7 text-[var(--ink-soft)]">{body}</p></details>)}</div><Link className="journal-button mt-8" href="/onboarding">Create my passport ↗</Link></main>;
+  return <main className="mx-auto max-w-3xl px-5 py-16"><p className="font-mono-code text-xs uppercase tracking-widest">The small print, simply put</p><h1 className="font-display mt-4 text-5xl">A little care for your keepsakes.</h1><div className="mt-10 space-y-3">{topics.map(([title, body]) => <details key={title} className="rounded-2xl border border-[var(--line)] bg-[var(--paper-elevated)] p-5"><summary className="cursor-pointer font-semibold">{title}</summary><p className="mt-4 text-sm leading-7 text-[var(--ink-soft)]">{body}</p></details>)}</div><Button asChild className="mt-8"><Link href="/onboarding">Create my passport ↗</Link></Button></main>;
 }
