@@ -74,6 +74,6 @@ describe("public profile metadata", () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ username: "alex_a" }) });
     expect(metadata.title).toMatch(/^Alex · .+ \| Travel Memories$/);
     expect((metadata.twitter as { card: string }).card).toBe("summary");
-    expect((metadata.alternates?.canonical as URL).pathname).toBe("/@alex_a");
+    expect(metadata.alternates?.canonical).toBe("https://passport.naz3eh.com/@alex_a");
   });
 });

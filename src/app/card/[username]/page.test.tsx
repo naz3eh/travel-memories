@@ -53,8 +53,7 @@ describe("shared card fallback", () => {
 
     const metadata = await generateMetadata(props);
     expect((metadata.openGraph as { images?: unknown }).images).toBeUndefined();
-    expect(metadata.alternates?.canonical).toBeInstanceOf(URL);
-    expect((metadata.alternates?.canonical as URL).host).toBe("passport.naz3eh.com");
+    expect(metadata.alternates?.canonical).toBe("https://passport.naz3eh.com/@alex_a");
   });
 
   it("shows a current account summary without treating its manifest-less snapshot as an image", async () => {
@@ -84,8 +83,7 @@ describe("shared card fallback", () => {
     expect((metadata.twitter as { card: string }).card).toBe("summary_large_image");
     expect(image).toBeInstanceOf(URL);
     expect(image.pathname).toContain(`/share-cards/${card.storageOwner}/${published.publishedRevision}/night-og.png`);
-    expect((metadata.alternates?.canonical as URL).host).toBe("passport.naz3eh.com");
-    expect((metadata.alternates?.canonical as URL).href).toBe("https://passport.naz3eh.com/@alex_a");
+    expect(metadata.alternates?.canonical).toBe("https://passport.naz3eh.com/@alex_a");
     expect((metadata.openGraph as { url: URL }).url.href).toBe("https://passport.naz3eh.com/@alex_a");
   });
 
