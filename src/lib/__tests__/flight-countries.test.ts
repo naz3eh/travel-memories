@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   getEligibleLandedCountriesForImport, getFlightArrivalCountry, getFlightCountryCount, getLandedCountries,
+  getMissingFlightCountries,
 } from "../flight-countries";
+import { flightDistanceKm, summarizeFlights } from "../flight-stats";
 import { parseFlightCsv, prepareFlightImport } from "../importers";
 import type { JourneyLeg } from "../types";
 
@@ -200,5 +202,40 @@ describe("landed countries", () => {
     const candidates = getLandedCountries([...second.unique, ...first.unique], "IN", []);
     expect(candidates).toContainEqual(expect.objectContaining({ country: expect.objectContaining({ code: "US" }) }));
     expect(candidates.some(({ country }) => country.code === "IN")).toBe(false);
+  });
+
+  describe("a UAE resident's US-heavy Flighty CSV", () => {
+    const legs = prepareFlightImport(parseFlightCsv(
+      readFileSync(new URL("./fixtures/flighty-frequent-flyer.csv", import.meta.url), "utf8")), []).unique;
+    const asVisited = (countries: { code: string; year: number }[]) =>
+      countries.map(({ code, year }) => ({ countryCode: code, status: "visited" as const, visitYear: year }));
+
+    it("imported with home guessed as US, then home changed to AE: US is added, AE isn't added again", () => {
+      const imported = getEligibleLandedCountriesForImport(legs, legs, "US", []);
+      expect(imported.map(({ code }) => code)).not.toContain("US");
+      expect(imported.map(({ code }) => code)).toContain("AE");
+
+      const added = getMissingFlightCountries(legs, "AE", asVisited(imported));
+      expect(added.map(({ code }) => code)).toEqual(["US"]);
+      const codes = [...imported, ...added].map(({ code }) => code);
+      expect(codes.filter(code => code === "AE")).toHaveLength(1);
+      expect(codes).toHaveLength(13);
+    });
+
+    it.each(["US", "AE", "IN", "GB", "JP"])("never adds the home country (%s) from flights", home => {
+      expect(getEligibleLandedCountriesForImport(legs, legs, home, []).map(({ code }) => code)).not.toContain(home);
+      expect(getMissingFlightCountries(legs, home, []).map(({ code }) => code)).not.toContain(home);
+    });
+
+    it("keeps home-country flights in the log and every flight stat", () => {
+      const homeFlights = legs.filter(leg => [leg.originCode, leg.destinationCode].includes("DXB"));
+      expect(homeFlights.length).toBeGreaterThan(0);
+      const stats = summarizeFlights(legs);
+      expect(stats.totalFlights).toBe(legs.length);
+      expect(stats.totalKm).toBe(Math.round(legs.reduce((sum, leg) => sum + flightDistanceKm(leg), 0)));
+      expect(stats.totalKm).toBeGreaterThan(summarizeFlights(legs.filter(leg => !homeFlights.includes(leg))).totalKm);
+      expect(stats.airportsCount).toBe(summarizeFlights(legs.filter(leg => !homeFlights.includes(leg))).airportsCount + 1);
+      expect(getFlightCountryCount(legs)).toBeGreaterThan(getFlightCountryCount(legs.filter(leg => !homeFlights.includes(leg))));
+    });
   });
 });

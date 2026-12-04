@@ -165,6 +165,20 @@ export function getLandedCountries(
   return summarizeLandedArrivals(getLandedArrivals(legs, homeCountryCode, visitedCountries, now));
 }
 
+/**
+ * Countries flown to (not layover-only or uncertain connections) that aren't in
+ * visitedCountries yet. Home is never one: flights there stay in the log and
+ * flight stats, but never add a visited country or stamp.
+ */
+export function getMissingFlightCountries(
+  legs: readonly JourneyLeg[], homeCountryCode: string, visitedCountries: readonly VisitedCountry[],
+  now: Date = new Date(),
+): { code: string; year: number }[] {
+  return getLandedCountries(legs, homeCountryCode, visitedCountries, now)
+    .filter(({ layoverOnly, connectionUncertain }) => !layoverOnly && !connectionUncertain)
+    .map(({ country, visitYear }) => ({ code: country.code, year: visitYear }));
+}
+
 export function getEligibleLandedCountriesForImport(
   importedLegs: readonly JourneyLeg[], resultingLegs: readonly JourneyLeg[],
   homeCountryCode: string, visitedCountries: readonly VisitedCountry[], now: Date = new Date(),
