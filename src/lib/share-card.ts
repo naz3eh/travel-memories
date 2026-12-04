@@ -95,11 +95,9 @@ export function makeCardSnapshot(
   };
 }
 
-export function cardSharePath(card: CardSnapshot): string {
-  const path = `/@${encodeURIComponent(card.username)}/card`;
-  const query = new URLSearchParams({ palette: card.paletteId });
-  if (card.theme === "night") query.set("theme", "night");
-  return `${path}?${query.toString()}`;
+/** Shared links open the live passport; its page unfurls as the stored card. */
+export function profileSharePath(username: string): string {
+  return `/@${encodeURIComponent(username)}`;
 }
 
 export function getCardClass(card: CardSnapshot) {

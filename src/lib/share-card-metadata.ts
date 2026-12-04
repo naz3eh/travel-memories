@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { CARD_DIMENSIONS } from "@/lib/share-card";
+import { CARD_DIMENSIONS, getCardClass, profileSharePath, type CardSnapshot } from "@/lib/share-card";
+import { isPositiveShareCardStat, shareCardStats } from "@/lib/share-card-highlights";
 import { siteUrl } from "@/lib/site";
 
 export async function shareCardMetadata(
@@ -27,4 +28,16 @@ export async function shareCardMetadata(
       ...(image ? { images: [image] } : {}),
     },
   };
+}
+
+export function cardShareDescription(card: CardSnapshot): string {
+  const stats = shareCardStats(card).map(({ value, label }) => `${value} ${label}`);
+  if (isPositiveShareCardStat(card.points)) stats.push(`${card.points} Traveller Score points`);
+  return stats.length ? stats.join(" · ") : "Explore this travel passport, then create your own.";
+}
+
+/** Tags for a passport link, the same on /@username and /@username/card; canonical is the profile. */
+export function passportShareMetadata(card: CardSnapshot, imagePath?: string): Promise<Metadata> {
+  return shareCardMetadata(`${card.name} · ${getCardClass(card).name} | Travel Memories`,
+    cardShareDescription(card), profileSharePath(card.username), imagePath);
 }

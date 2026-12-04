@@ -1,7 +1,7 @@
 import React from "react";
 import { PassportProfileClient } from "@/components/PassportProfileClient";
 import { DEMO_PROFILES } from "@/lib/demo-data";
-import { shareCardMetadata } from "@/lib/share-card-metadata";
+import { passportShareMetadata } from "@/lib/share-card-metadata";
 import { calculateTravellerScore } from "@/lib/scoring";
 import { cardImagePath, makeCardSnapshot } from "@/lib/share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
@@ -26,27 +26,13 @@ export async function generateMetadata({ params }: UserPageProps) {
       // still describe the passport so links preview with a title and summary.
       const passport = await loadPublicPassport(username).catch(() => null);
       if (!passport) return {};
-      const travellerClass = calculateTravellerScore(passport).travellerClass.name;
-      return shareCardMetadata(
-        `${passport.profile.displayName} · ${travellerClass} | Travel Memories`,
-        `Explore ${passport.profile.displayName}’s travel passport, then create your own.`,
-        `/@${passport.profile.username}`,
-      );
+      return passportShareMetadata(makeCardSnapshot(passport.profile, calculateTravellerScore(passport)));
     }
-    const imagePath = cardImagePath(card);
-    return shareCardMetadata(
-      `${card.name} | Travel Memories`, "Explore this travel passport, then create your own.",
-      `/@${card.username}`, imagePath,
-    );
+    return passportShareMetadata(card, cardImagePath(card));
   }
   const data = DEMO_PROFILES[username];
-  const score = calculateTravellerScore(data);
-  return shareCardMetadata(
-    `${data.profile.displayName} · ${score.travellerClass.name} | Travel Memories`,
-    `Explore ${data.profile.displayName}’s travel passport, then create your own.`,
-    `/@${username}`,
-    cardImagePath(makeCardSnapshot(data.profile, score)),
-  );
+  const card = makeCardSnapshot(data.profile, calculateTravellerScore(data));
+  return passportShareMetadata(card, cardImagePath(card));
 }
 
 export default async function UserPassportPage({ params }: UserPageProps) {

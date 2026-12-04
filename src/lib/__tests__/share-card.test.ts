@@ -4,7 +4,7 @@ import { DEMO_MAYA_DATA } from "@/lib/demo-data";
 import { calculateTravellerScore, TRAVELLER_CLASSES } from "@/lib/scoring";
 import { COUNTRIES } from "@/lib/countries";
 import { PALETTES, type PaletteId } from "@/lib/palettes";
-import { CARD_ART_VERSION, cardImagePath, cardSharePath, cardRevision, getCardClass, hasCurrentShareCardManifest, makeCardSnapshot, xShareIntent } from "@/lib/share-card";
+import { CARD_ART_VERSION, cardImagePath, cardRevision, getCardClass, hasCurrentShareCardManifest, makeCardSnapshot, profileSharePath, xShareIntent } from "@/lib/share-card";
 import { shareCardArtwork } from "@/lib/share-card-artwork";
 import { isPositiveShareCardStat, shareCardHighlights, shareCardStats } from "@/lib/share-card-highlights";
 
@@ -45,12 +45,11 @@ describe("shareable Traveller Class cards", () => {
   const profile = { ...DEMO_MAYA_DATA.profile, username: "alex_a", displayName: "Alex & Jo" };
   const score = calculateTravellerScore(DEMO_MAYA_DATA);
   const card = makeCardSnapshot(profile, score);
-  const url = new URL(cardSharePath(card), "https://example.com");
+  const url = new URL(profileSharePath(card.username), "https://example.com");
 
-  it("uses the canonical card path and only palette/theme query options", () => {
-    expect(url.pathname).toBe("/@alex_a/card");
-    expect([...url.searchParams.entries()]).toEqual([["palette", "c"]]);
-    expect(cardSharePath({ ...card, theme: "night" })).toBe("/@alex_a/card?palette=c&theme=night");
+  it("shares the clean profile link, with no query options", () => {
+    expect(profileSharePath(card.username)).toBe("/@alex_a");
+    expect(url.search).toBe("");
     expect(getCardClass(card).name).toBe(score.travellerClass.name);
   });
 
@@ -64,9 +63,8 @@ describe("shareable Traveller Class cards", () => {
 
   it.each(COUNTRIES)("revisions change with $code, without leaking home countries in links", country => {
     const snapshot = makeCardSnapshot({ ...profile, homeCountryCode: country.code }, score);
-    const shared = new URL(cardSharePath(snapshot), "https://example.com");
-    expect([...shared.searchParams.keys()]).toEqual(["palette"]);
-    expect(shared.searchParams.has("homeCountryCode")).toBe(false);
+    const shared = new URL(profileSharePath(snapshot.username), "https://example.com");
+    expect(shared.search).toBe("");
     expect(cardRevision(snapshot)).not.toBe(cardRevision({ ...snapshot, homeCountryCode: "ZZ" }));
   });
 
@@ -77,9 +75,6 @@ describe("shareable Traveller Class cards", () => {
     expect(cardRevision({ ...real, homeCountryCode: "BH" })).not.toBe(cardRevision(real));
     expect(cardRevision({ ...real, points: real.points + 1 })).not.toBe(cardRevision(real));
     expect(cardRevision({ ...real, theme: "night" })).toBe(cardRevision(real));
-    const shareUrl = new URL(cardSharePath(real), "https://example.com");
-    expect(shareUrl.searchParams.get("palette")).toBe("c");
-    expect(shareUrl.searchParams.has("countries")).toBe(false);
     expect(() => cardImagePath(real, "large" as never)).toThrow();
   });
 
@@ -226,7 +221,7 @@ describe("shareable Traveller Class cards", () => {
   });
 
   it("links the X intent to the public domain", () => {
-    const intent = new URL(xShareIntent(card, `https://passport.naz3eh.com${cardSharePath(card)}`));
-    expect(new URL(intent.searchParams.get("url")!).host).toBe("passport.naz3eh.com");
+    const intent = new URL(xShareIntent(card, `https://passport.naz3eh.com${profileSharePath(card.username)}`));
+    expect(intent.searchParams.get("url")).toBe("https://passport.naz3eh.com/@alex_a");
   });
 });
