@@ -13,7 +13,7 @@ const snake = (value: unknown): unknown => {
 };
 const row = (username: string) => ({
   ...DEMO_PROFILES.demo,
-  profile: { ...DEMO_PROFILES.demo.profile, username, isDemo: false, leaderboardConsentVersion: 1 },
+  profile: { ...DEMO_PROFILES.demo.profile, username, isDemo: false, leaderboardOptIn: false },
 });
 // RPC container names are camelCase while its database rows use snake_case.
 const payload = (data: ReturnType<typeof row>) => Object.fromEntries(Object.entries(data).map(([key, value]) => [key, snake(value)]));
@@ -51,12 +51,10 @@ describe("anonymous leaderboard source (reloaded when ISR is invalidated)", () =
     expect(rpc).toHaveBeenCalledTimes(2);
   });
 
-  it("also excludes private, unlisted and opted-out data at the serialization boundary", async () => {
+  it("also excludes private and unlisted data at the serialization boundary", async () => {
     const privateRow = row("private_person"); privateRow.profile.visibility = "private";
     const unlistedRow = row("unlisted_person"); unlistedRow.profile.visibility = "unlisted";
-    const optedOutRow = row("opted_out"); optedOutRow.profile.leaderboardOptIn = false;
-    const legacyRow = row("legacy"); legacyRow.profile.leaderboardConsentVersion = 0;
-    rpc.mockResolvedValue({ data: [row("public_person"), privateRow, unlistedRow, optedOutRow, legacyRow].map(payload), error: null });
+    rpc.mockResolvedValue({ data: [row("public_person"), privateRow, unlistedRow].map(payload), error: null });
     const { loadPublicLeaderboardEntries: publicLeaderboardEntries } = await import("../public-leaderboard");
     expect((await publicLeaderboardEntries()).map(entry => entry.username)).toEqual(["public_person"]);
   });

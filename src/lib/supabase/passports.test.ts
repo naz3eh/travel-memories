@@ -215,7 +215,6 @@ describe("Supabase passports", () => {
     const before = { ...passport(), profile: { ...passport().profile, visibility: "public" as const }, stamps: [stamp] };
     const changes = [
       { ...before, profile: { ...before.profile, visibility: "unlisted" as const } },
-      { ...before, profile: { ...before.profile, leaderboardOptIn: false } },
       { ...before, profile: { ...before.profile, hideExactDates: true } },
       { ...before, stamps: [{ ...stamp, isHidden: true }] },
       { ...before, stamps: [] },

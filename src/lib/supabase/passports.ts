@@ -184,7 +184,6 @@ function requiresStoredCardPurge(previous: TravellerPassportData | undefined, ne
   if (!previous) return false;
   const nextProfile = next.profile;
   return nextProfile.visibility !== "public"
-    || nextProfile.leaderboardOptIn === false
     || nextProfile.hideExactDates === true
     || removesPublicRows(previous.visitedCountries, next.visitedCountries, (item) => item.countryCode)
     || removesPublicRows(previous.stamps, next.stamps, (item) => item.id)

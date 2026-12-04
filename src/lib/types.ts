@@ -64,7 +64,7 @@ export interface Profile {
   visibility: ProfileVisibility;
   countTerritories: boolean;
   hideExactDates: boolean;
-  leaderboardOptIn: boolean;
+  leaderboardOptIn?: boolean;
   leaderboardConsentVersion?: number;
   preferredAlbumView: AlbumViewMode;
   themeMode: ThemeMode;

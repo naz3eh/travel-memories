@@ -9,7 +9,7 @@ describe("rankLeaderboard", () => {
     const entry = { ...DEMO_LEADERBOARD.Global[0], username };
     expect(rankLeaderboard([entry], {}, "all")[0]).toMatchObject({ username, score: entry.scoreAllTime });
     const data = { ...DEMO_PROFILES.demo, profile: { ...DEMO_PROFILES.demo.profile,
-      username, isDemo: false, leaderboardConsentVersion: 1, displayName: "Actual owner" } };
+      username, isDemo: false, displayName: "Actual owner" } };
     expect(rankLeaderboard([entry], { [username]: data }, "all")[0]).toMatchObject({
       username, displayName: "Actual owner", score: calculateTravellerScore(data).total,
     });
@@ -38,31 +38,30 @@ describe("rankLeaderboard", () => {
 
   it.each(COUNTRIES)("keeps a real user's selected home country, flag and live score: $code", country => {
     const data = { ...DEMO_PROFILES.demo, profile: {
-      ...DEMO_PROFILES.demo.profile, isDemo: false, leaderboardConsentVersion: 1, username: "qa_person", displayName: "QA Person", homeCountryCode: country.code,
+      ...DEMO_PROFILES.demo.profile, isDemo: false, username: "qa_person", displayName: "QA Person", homeCountryCode: country.code,
     } };
     const entry = rankLeaderboard([], { qa_person: data }, "all", "qa_person")[0];
     expect(entry).toMatchObject({ username: "qa_person", displayName: "QA Person", homeCountryCode: country.code,
       flag: country.flag, score: calculateTravellerScore(data).total, isCurrentUser: true });
   });
 
-  it.each(["private", "unlisted", "opt-out"])("does not enumerate an ineligible real profile: %s", mode => {
-    const data = { ...DEMO_PROFILES.demo, profile: { ...DEMO_PROFILES.demo.profile, isDemo: false, username: "qa_person",
-      visibility: mode === "private" ? "private" as const : mode === "unlisted" ? "unlisted" as const : "public" as const,
-      leaderboardOptIn: mode !== "opt-out" } };
+  it.each(["private", "unlisted"] as const)("does not enumerate an ineligible real profile: %s", visibility => {
+    const data = { ...DEMO_PROFILES.demo, profile: { ...DEMO_PROFILES.demo.profile, isDemo: false, username: "qa_person", visibility } };
     expect(rankLeaderboard([], { qa_person: data }, "all")).toEqual([]);
+  });
+
+  it("lists every public profile with a visited country, with no opt-in", () => {
+    const data = { ...DEMO_PROFILES.demo, profile: { ...DEMO_PROFILES.demo.profile, isDemo: false, username: "new_person",
+      leaderboardOptIn: false, leaderboardConsentVersion: undefined } };
+    expect(rankLeaderboard([], { new_person: data }, "all").map(entry => entry.username)).toEqual(["new_person"]);
+    const empty = { ...data, visitedCountries: [{ countryCode: "JP", status: "visited" as const, isHidden: true }] };
+    expect(rankLeaderboard([], { new_person: empty }, "all")).toEqual([]);
   });
 
   it("does not reveal hidden travel through public scores", () => {
     const visible = { ...DEMO_PROFILES.demo, visitedCountries: [], stamps: [], memories: [], legs: [], landBorders: [] };
     const hidden = { ...visible, visitedCountries: [{ countryCode: "JP", status: "visited" as const, isHidden: true }] };
     expect(passportLeaderboardEntry(hidden)).toEqual(passportLeaderboardEntry(visible));
-  });
-
-  it("does not treat the legacy default-true flag as consent", () => {
-    const data = { ...DEMO_PROFILES.demo, profile: { ...DEMO_PROFILES.demo.profile, isDemo: false, username: "legacy", leaderboardOptIn: true } };
-    expect(rankLeaderboard([], { legacy: data }, "all")).toEqual([]);
-    const confirmed = { ...data, profile: { ...data.profile, leaderboardConsentVersion: 1 } };
-    expect(rankLeaderboard([], { legacy: confirmed }, "all")).toHaveLength(1);
   });
 
   it("uses a user's current metadata instead of stale backend country and name", () => {
