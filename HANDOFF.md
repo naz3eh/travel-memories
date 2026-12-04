@@ -33,7 +33,7 @@
 - Open this repository at `handoff/cloud-pause` in Devin Desktop (Cascade), read this file, and work locally one session at a time. No cloud sessions, builds, checks or deployments until requested; do not start a cloud VM without explicit approval.
 
 ## Post-launch notes
-- **PR #32 (memory photos):** `0013_public_passport_profiles.sql` and `0014_google_profile_photo.sql` come first on production. When #32 resumes, renumber its `0012_public_memory_photos.sql` to `0015_…` before `supabase db push`, rather than pushing out of order with `--include-all`.
+- **PR #32 (memory photos):** `0013_public_passport_profiles.sql`, `0015_leaderboard_every_public_profile.sql` and `0016_google_profile_photo.sql` come first on production. When #32 resumes, renumber its `0012_public_memory_photos.sql` to `0017_…` before `supabase db push`, rather than pushing out of order with `--include-all`.
 - **Tighten `get_passport_by_username`:** it still grants execute to `anon` and returns the full profile row, including the user id. Public pages now use `get_public_passport` (0013). Restrict or remove the anon grant once nothing anonymous calls it; `get_public_share_passport` and `list_leaderboard_passports` wrap it, so move those to the narrow shape first.
 - **Share-card images after the domain change:** stored cards render at `CARD_ART_VERSION` v6. Older (v5) cards are treated as stale, so a profile shows no `og:image` (summary preview only) until its owner opens their passport and the card re-renders.
 - **Owner id in public URLs:** stored share-card and stamp-photo paths start with the owner's user id (`share-cards/{owner}/…`, `stamps-redacted/{owner}/…`), so it's visible in `og:image` and stamp image URLs. Moving to opaque folder names would need a storage migration.
