@@ -3,6 +3,7 @@ import { calculateTravellerScore } from "./scoring";
 import { getCountryByCode } from "./countries";
 import type { TravellerPassportData } from "./types";
 import type { ShareCardPercentiles } from "./share-card";
+import { googleAvatarUrl } from "./avatar";
 
 export type LeaderboardTimeframe = "all" | "year";
 
@@ -37,6 +38,7 @@ export function passportLeaderboardEntry(raw: TravellerPassportData): Leaderboar
     scoreAllTime: score.total, scoreThisYear: annual.total, countries: score.visitedCount,
     tier: score.tier, classId: score.travellerClass.id, className: score.travellerClass.name,
     mascotAsset: score.travellerClass.mascotAsset,
+    avatarUrl: googleAvatarUrl(raw.profile.avatarUrl),
   };
 }
 

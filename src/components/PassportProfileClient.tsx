@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { TravellerPassportData } from "@/lib/types";
+import { PassportAvatar } from "@/components/PassportAvatar";
 const MemoriesTab = dynamic(() => import("./MemoriesTab").then(module => module.MemoriesTab));
 const FlightsTab = dynamic(() => import("./FlightsTab").then(module => module.FlightsTab));
 const TravellerClassReveal = dynamic(() => import("./TravellerClassReveal").then(module => module.TravellerClassReveal));
@@ -193,11 +194,8 @@ export function PassportProfileClient({ username, reveal = false, publicPassport
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="flex min-w-0 max-w-full items-start gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--paper-warm)] p-2">
-              <img
-                src={score.travellerClass.mascotAsset}
-                alt={score.travellerClass.name}
-                className="h-full w-full object-contain"
-              />
+              <PassportAvatar avatarUrl={data.profile.avatarUrl} mascotAsset={score.travellerClass.mascotAsset}
+                mascotAlt={score.travellerClass.name} size={64} className="h-full w-full" photoClassName="rounded-xl" />
             </div>
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">

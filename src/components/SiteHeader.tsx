@@ -111,6 +111,7 @@ export function SiteHeader() {
               username={activeUsername}
               displayName={activePassport?.profile.displayName ?? activeUsername}
               avatarUrl={activePassport?.profile.avatarUrl}
+              passport={activePassport}
               links={accountLinks(activeUsername)}
               signingOut={signingOut}
               onSignOut={signOut}

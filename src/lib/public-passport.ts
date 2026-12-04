@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { isPassportHandle } from "./passport-handle";
 import { getSupabaseConfiguration } from "./supabase/environment";
 import type { TravellerPassportData } from "./types";
+import { googleAvatarUrl } from "./avatar";
 
 export const STAMP_PHOTO_BUCKET = "stamps-redacted";
 export const PUBLIC_PROFILE_TAG = "public-profiles";
@@ -33,7 +34,8 @@ export function toPublicPassport(raw: unknown, supabaseUrl: string): TravellerPa
   const data = camelize(raw) as PublicPassportRow;
   if (!data.profile?.username) return null;
   return {
-    profile: { ...data.profile, id: "", bio: data.profile.bio ?? "", themeMode: "day", leaderboardOptIn: false },
+    profile: { ...data.profile, id: "", bio: data.profile.bio ?? "", themeMode: "day", leaderboardOptIn: false,
+      avatarUrl: googleAvatarUrl(data.profile.avatarUrl) },
     visitedCountries: data.visitedCountries ?? [],
     stamps: (data.stamps ?? []).map((stamp) => ({
       ...stamp, portOfEntry: stamp.portOfEntry ?? "",

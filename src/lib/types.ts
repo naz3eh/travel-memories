@@ -54,8 +54,10 @@ export interface Profile {
   /** Legacy names stay unchanged without explicit generated provenance. */
   usernameSource?: "email_alias" | "chosen" | "auto_v1" | "legacy_unknown";
   displayName: string;
-  /** Owner-only Google display photo; not persisted or returned publicly. */
+  /** Google profile photo URL, stored server-side from the verified account; null when the owner chose the mascot. */
   avatarUrl?: string;
+  /** Owner's avatar choice; the photo is only stored and shown while this is "google". */
+  avatarSource?: "google" | "mascot";
   homeCountryCode: string;
   bio: string;
   coverColor: CoverColor;

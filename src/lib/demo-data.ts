@@ -355,6 +355,8 @@ export interface LeaderboardEntry {
   classId: string;
   className: string;
   mascotAsset: string;
+  /** Google profile photo, when the owner shows it. */
+  avatarUrl?: string;
   tier: string;
   scoreAllTime: number;
   scoreThisYear: number;

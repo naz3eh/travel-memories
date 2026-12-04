@@ -541,3 +541,24 @@ describe("Supabase passports", () => {
     }
   });
 });
+
+describe("profile photo", () => {
+  it("reads the stored photo and choice for the owner but never writes them in a passport save", async () => {
+    const photo = "https://lh3.googleusercontent.com/a/ACg8ocK-test=s96-c";
+    const mock = mockSupabase({
+      profiles: [{ id: userId, username: "traveller", display_name: "Traveller", home_country_code: "JP", avatar_url: photo, avatar_source: "google" }],
+    });
+    const loaded = await loadOwnedPassport(mock.client, userId);
+    expect(loaded?.profile).toMatchObject({ avatarUrl: photo, avatarSource: "google" });
+
+    const previous = passport();
+    await savePassportChanges(mock.client, userId, previous, {
+      ...previous, profile: { ...previous.profile, bio: "Hello", avatarUrl: "https://evil.example/x.png", avatarSource: "mascot" },
+    });
+    const sentProfile = mock.rpc.mock.calls.at(-1)?.[1].p_profile as Record<string, unknown>;
+    expect(sentProfile).toMatchObject({ bio: "Hello" });
+    expect(sentProfile).not.toHaveProperty("avatar_url");
+    expect(sentProfile).not.toHaveProperty("avatar_source");
+  });
+});
+
