@@ -23,11 +23,11 @@ export function publicStampImageUrl(value: unknown, supabaseUrl: string): string
   return `${supabaseUrl}/storage/v1/object/public/${STAMP_PHOTO_BUCKET}/${path}`;
 }
 
-type PublicPassportRow = Omit<TravellerPassportData, "profile" | "memories"> & {
+type PublicPassportRow = Omit<TravellerPassportData, "profile"> & {
   profile: Omit<TravellerPassportData["profile"], "id" | "themeMode" | "leaderboardOptIn">;
 };
 
-/** Shape the anonymous RPC payload as a read-only passport. It carries no owner id or memories. */
+/** Shape the anonymous RPC payload as a read-only passport. It carries no owner id, and memories only as count-only stubs for scoring. */
 export function toPublicPassport(raw: unknown, supabaseUrl: string): TravellerPassportData | null {
   if (!raw || typeof raw !== "object") return null;
   const data = camelize(raw) as PublicPassportRow;
@@ -39,7 +39,7 @@ export function toPublicPassport(raw: unknown, supabaseUrl: string): TravellerPa
       ...stamp, portOfEntry: stamp.portOfEntry ?? "",
       redactedImageUrl: publicStampImageUrl(stamp.redactedImageUrl, supabaseUrl),
     })),
-    memories: [],
+    memories: data.memories ?? [],
     legs: data.legs ?? [],
     landBorders: data.landBorders ?? [],
     scoreContext: data.scoreContext,
