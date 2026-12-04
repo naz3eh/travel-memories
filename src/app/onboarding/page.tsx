@@ -172,7 +172,7 @@ export default function OnboardingPage() {
 
   const importFlights = (legs: JourneyLeg[]) => {
     if (saving) return;
-    const landedCountries = getEligibleLandedCountriesForImport(legs, [...allLegs, ...legs], visits);
+    const landedCountries = getEligibleLandedCountriesForImport(legs, [...allLegs, ...legs], home, visits);
     // CSV row IDs are parser keys, not database UUIDs. Allocate once when
     // staging so a save retry reuses the same row IDs instead of duplicating legs.
     setStagedLegs(previous => [...previous, ...legs.map(leg => ({ ...leg, id: crypto.randomUUID() }))]);
@@ -188,9 +188,9 @@ export default function OnboardingPage() {
     return next;
   });
 
-  // A changed home re-checks every flight, so a country an earlier import skipped comes back.
+  // A changed home re-checks every flight, so a country skipped as the old home comes back.
   const changeHome = (code: string) => {
-    if (code && code !== home) selectLanded(getMissingFlightCountries(allLegs, visits));
+    if (code && code !== home) selectLanded(getMissingFlightCountries(allLegs, code, visits));
     setHome(code);
     if (code) setEditHome(false);
   };

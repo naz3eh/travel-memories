@@ -54,12 +54,12 @@ export function getFlightCountryCount(legs: readonly JourneyLeg[]): number {
   return countries.size;
 }
 
-// Home is not excluded: whether home counts is a display/scoring rule, and a wrong
-// home guess at import time must not drop a country the traveller really visited.
 function getLandedArrivals(
-  legs: readonly JourneyLeg[], visitedCountries: readonly VisitedCountry[], now: Date = new Date(),
+  legs: readonly JourneyLeg[], homeCountryCode: string, visitedCountries: readonly VisitedCountry[],
+  now: Date = new Date(),
 ): LandedArrival[] {
-  const excluded = new Set(visitedCountries.map((entry) => entry.countryCode.toUpperCase()));
+  const excluded = new Set([homeCountryCode, ...visitedCountries.map((entry) => entry.countryCode)]
+    .map((code) => code.toUpperCase()));
   const flights = legs.filter((leg) => leg.mode === "flight" && !leg.isHidden)
     .sort((a, b) => a.departureDate.localeCompare(b.departureDate));
   const departures = new Map<string, JourneyLeg[]>();
@@ -159,27 +159,33 @@ function summarizeLandedArrivals(arrivals: readonly LandedArrival[]): LandedCoun
 }
 
 export function getLandedCountries(
-  legs: readonly JourneyLeg[], visitedCountries: readonly VisitedCountry[], now: Date = new Date(),
+  legs: readonly JourneyLeg[], homeCountryCode: string, visitedCountries: readonly VisitedCountry[],
+  now: Date = new Date(),
 ): LandedCountry[] {
-  return summarizeLandedArrivals(getLandedArrivals(legs, visitedCountries, now));
+  return summarizeLandedArrivals(getLandedArrivals(legs, homeCountryCode, visitedCountries, now));
 }
 
-/** Countries flown to (not layover-only or uncertain connections) that aren't in visitedCountries yet. */
+/**
+ * Countries flown to (not layover-only or uncertain connections) that aren't in
+ * visitedCountries yet. Home is never one: flights there stay in the log and
+ * flight stats, but never add a visited country or stamp.
+ */
 export function getMissingFlightCountries(
-  legs: readonly JourneyLeg[], visitedCountries: readonly VisitedCountry[], now: Date = new Date(),
+  legs: readonly JourneyLeg[], homeCountryCode: string, visitedCountries: readonly VisitedCountry[],
+  now: Date = new Date(),
 ): { code: string; year: number }[] {
-  return getLandedCountries(legs, visitedCountries, now)
+  return getLandedCountries(legs, homeCountryCode, visitedCountries, now)
     .filter(({ layoverOnly, connectionUncertain }) => !layoverOnly && !connectionUncertain)
     .map(({ country, visitYear }) => ({ code: country.code, year: visitYear }));
 }
 
 export function getEligibleLandedCountriesForImport(
   importedLegs: readonly JourneyLeg[], resultingLegs: readonly JourneyLeg[],
-  visitedCountries: readonly VisitedCountry[], now: Date = new Date(),
+  homeCountryCode: string, visitedCountries: readonly VisitedCountry[], now: Date = new Date(),
 ): { code: string; year: number }[] {
   const importedIds = new Set(importedLegs.map((leg) => leg.id));
   if (!importedIds.size) return [];
-  const arrivals = getLandedArrivals(resultingLegs, visitedCountries, now);
+  const arrivals = getLandedArrivals(resultingLegs, homeCountryCode, visitedCountries, now);
   const importedNonLayoverCountries = new Set(arrivals
     .filter(({ leg, layoverOnly, connectionUncertain }) =>
       importedIds.has(leg.id) && !layoverOnly && !connectionUncertain)

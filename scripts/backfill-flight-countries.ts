@@ -1,5 +1,6 @@
-// One-time backfill: add the non-layover flight countries each passport lost to
-// the old "exclude home at import" rule. Read-only until you run the SQL it writes.
+// One-time backfill: add the non-layover flight countries (never the home country)
+// a passport is missing, e.g. skipped because home was guessed wrong at import.
+// Read-only until you run the SQL it writes.
 //
 //   1. supabase db query --remote --read-only -f scripts/backfill-flight-countries.sql > dump.json
 //   2. npx tsx scripts/backfill-flight-countries.ts dump.json backfill.sql   (prints the report)
@@ -12,7 +13,7 @@ const camel = (row: Record<string, unknown>) => Object.fromEntries(Object.entrie
   .filter(([, value]) => value != null)
   .map(([key, value]) => [key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
 
-type DumpRow = { id: string; username: string; legs: Record<string, unknown>[]; visited: Record<string, unknown>[]; stamp_countries: string[] };
+type DumpRow = { id: string; username: string; home_country_code: string; legs: Record<string, unknown>[]; visited: Record<string, unknown>[]; stamp_countries: string[] };
 
 const [input, output] = process.argv.slice(2);
 if (!input || !output) throw new Error("Usage: tsx scripts/backfill-flight-countries.ts <dump.json> <out.sql>");
@@ -21,6 +22,7 @@ const dump = JSON.parse(text.slice(text.indexOf("{"))) as { rows?: DumpRow[]; da
 const passports: BackfillPassport[] = (dump.rows ?? dump.data ?? []).map(row => ({
   profileId: row.id,
   username: row.username,
+  homeCountryCode: row.home_country_code,
   legs: row.legs.map(leg => camel(leg) as unknown as JourneyLeg),
   visitedCountries: row.visited.map(country => camel(country) as unknown as VisitedCountry),
   stampCountries: row.stamp_countries,

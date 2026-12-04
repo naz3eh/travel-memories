@@ -814,7 +814,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
       const target = previous!;
       const added = userId ? legs.map((leg) => ({ ...leg, id: databaseSafeLegId(userId, leg) })) : legs;
       const withFlights = { ...target, legs: [...added, ...target.legs.map((leg) => updates?.get(leg) ?? leg)] };
-      const landedCountries = options?.landedCountries ?? [];
+      const homeCountryCode = withFlights.profile.homeCountryCode.toUpperCase();
+      const landedCountries = (options?.landedCountries ?? [])
+        .filter(({ code }) => code.toUpperCase() !== homeCountryCode);
       return {
         next: landedCountries.length ? withVisitedCountries(withFlights, landedCountries, userId) : withFlights,
         value: true,

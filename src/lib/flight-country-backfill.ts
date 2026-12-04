@@ -5,6 +5,7 @@ import type { JourneyLeg, VisitedCountry } from "./types";
 export type BackfillPassport = {
   profileId: string;
   username: string;
+  homeCountryCode: string;
   legs: JourneyLeg[];
   visitedCountries: VisitedCountry[];
   stampCountries: string[];
@@ -16,11 +17,11 @@ export type BackfillPlan = {
   countries: { code: string; year: number; addStamp: boolean }[];
 }[];
 
-/** One-time: the non-layover flight countries each passport is missing (lost to the old home exclusion). */
+/** One-time: the non-layover flight countries each passport is missing, home excluded (e.g. skipped as a wrongly guessed home). */
 export function planFlightCountryBackfill(passports: readonly BackfillPassport[], now = new Date()): BackfillPlan {
-  return passports.flatMap(({ profileId, username, legs, visitedCountries, stampCountries }) => {
+  return passports.flatMap(({ profileId, username, homeCountryCode, legs, visitedCountries, stampCountries }) => {
     const stamped = new Set(stampCountries.map(code => code.toUpperCase()));
-    const countries = getMissingFlightCountries(legs, visitedCountries, now)
+    const countries = getMissingFlightCountries(legs, homeCountryCode, visitedCountries, now)
       .map(country => ({ ...country, addStamp: !stamped.has(country.code) }));
     return countries.length ? [{ profileId, username, countries }] : [];
   });

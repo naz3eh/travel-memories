@@ -104,8 +104,8 @@ export function FlightsTab({
 
   const stats = useMemo(() => summarizeFlights(visibleLegs), [visibleLegs]);
   const landedCountries = useMemo(
-    () => canEdit ? getLandedCountries(legs, visitedCountries) : [],
-    [canEdit, legs, visitedCountries],
+    () => canEdit ? getLandedCountries(legs, profile.homeCountryCode, visitedCountries) : [],
+    [canEdit, legs, profile.homeCountryCode, visitedCountries],
   );
   const showCountryReview = Boolean(onAddVisitedCountries && countryReview.open && landedCountries.length);
 
@@ -405,6 +405,7 @@ export function FlightsTab({
             const landedCountries = getEligibleLandedCountriesForImport(
               importedLegs,
               [...updatedExistingLegs, ...newLegs],
+              profile.homeCountryCode,
               visitedCountries,
             );
             return onAddLegs(newLegs, updates, { landedCountries });
