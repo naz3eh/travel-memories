@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { applyUploadedMemoryPhotos } from "@/lib/memory-photo";
 import demoSeed from "@/lib/demo-passports.json";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { createMemoryId } from "@/lib/memory-identity";
@@ -62,6 +63,7 @@ interface PassportContextValue {
   addVisitedCountries: (username: string, countries: readonly { code: string; year: number }[]) => Promise<boolean>;
   addStamp: (username: string, stamp: Omit<Stamp, "id">) => Promise<Stamp | null>;
   addMemory: (username: string, memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
+  updateMemory: (username: string, memoryId: string, patch: Partial<Omit<Memory, "id" | "serialNumber">>) => Promise<Memory | null>;
   deleteStamp: (username: string, stampId: string) => Promise<boolean>;
   deleteMemory: (username: string, memoryId: string) => Promise<boolean>;
   addFlightLegs: (
@@ -400,7 +402,9 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
           const code = typeof error === "object" && error !== null && "code" in error ? error.code : null;
           setStorageError(code === "23505"
             ? "That passport handle is taken or reserved. Choose another handle, then retry."
-            : "We couldn't save to your account. Your changes were rolled back; retry to save them again.");
+            : error instanceof Error && error.name === "MemoryPhotoUploadError"
+              ? "Your memory photo couldn't be uploaded. Retry to save it again."
+              : "We couldn't save to your account. Your changes were rolled back; retry to save them again.");
           operations.forEach((operation) => operation.resolve(null));
           queue.operations.splice(0).forEach((operation) => operation.resolve(null));
           stopPendingTimer();
@@ -419,16 +423,18 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
           queue.operations.splice(0).forEach((operation) => operation.resolve(null));
           return;
         }
-        const saved = {
+        // Uploaded memory photos now live in storage: keep the path, drop the data URL.
+        const photoSwaps = new Map<Memory, Memory>();
+        const saved = applyUploadedMemoryPhotos({
           ...snapshot,
           profile: { ...snapshot.profile, shareCardDataVersion: result.shareCardDataVersion },
-        };
+        }, result.uploadedMemoryPhotos, photoSwaps);
         durablePassport.current = saved;
         const optimistic = ownerPassport.current;
-        const currentPassport = optimistic ? {
+        const currentPassport = optimistic ? applyUploadedMemoryPhotos({
           ...optimistic,
           profile: { ...optimistic.profile, shareCardDataVersion: result.shareCardDataVersion },
-        } : saved;
+        }, result.uploadedMemoryPhotos, photoSwaps) : saved;
         ownerPassport.current = currentPassport;
         setUserPassports({ [currentPassport.profile.username]: currentPassport });
         setActiveUsernameState(currentPassport.profile.username);
@@ -758,6 +764,17 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const updateMemory: PassportContextValue["updateMemory"] = (username, memoryId, patch) => {
+    const key = username.toLowerCase().replace(/^@/, "");
+    return mutatePassport(key, (previous) => {
+      const target = previous!;
+      const current = target.memories.find((memory) => memory.id === memoryId);
+      if (!current) return { next: target, value: null };
+      const updated: Memory = { ...current, ...patch };
+      return { next: { ...target, memories: target.memories.map((memory) => memory === current ? updated : memory) }, value: updated };
+    });
+  };
+
   const deleteStamp: PassportContextValue["deleteStamp"] = async (username, stampId) => {
     const key = username.toLowerCase().replace(/^@/, "");
     if (!accountEnabled && key !== activeUsername && key !== "demo") return false;
@@ -1024,6 +1041,7 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
         addVisitedCountries,
         addStamp,
         addMemory,
+        updateMemory,
         deleteStamp,
         deleteMemory,
         addFlightLegs,

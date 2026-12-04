@@ -3,7 +3,7 @@
 import React, { useId, useRef, useState } from "react";
 import { CountryFlag } from "@/components/CountryFlag";
 import Link from "next/link";
-import { Calendar, MapPin, Plus, Share2, Trash2, X } from "lucide-react";
+import { Calendar, MapPin, Pencil, Plus, Share2, Trash2, X } from "lucide-react";
 import { COUNTRIES, getCountryByCode } from "@/lib/countries";
 import { isMemoryIdVersion7 } from "@/lib/memory-identity";
 import type { Memory, Profile } from "@/lib/types";
@@ -13,13 +13,18 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { MemoryPhoto } from "@/components/MemoryPhoto";
+import { MemoryPhotoField } from "@/components/MemoryPhotoField";
 
 interface MemoriesTabProps {
   profile: Profile;
   memories: Memory[];
   canEdit?: boolean;
   onAddMemory?: (memory: Omit<Memory, "id" | "serialNumber">) => Promise<Memory | null>;
+  onUpdateMemory?: (memoryId: string, patch: Partial<Omit<Memory, "id" | "serialNumber">>) => Promise<Memory | null>;
   onDeleteMemory?: (memoryId: string) => Promise<boolean>;
+  /** A save is in flight, so new photos are uploading. */
+  uploading?: boolean;
 }
 
 export function MemoriesTab({
@@ -27,12 +32,23 @@ export function MemoriesTab({
   memories,
   canEdit = false,
   onAddMemory,
+  onUpdateMemory,
   onDeleteMemory,
+  uploading = false,
 }: MemoriesTabProps) {
   const [openModal, setOpenModal] = useState(false);
+  const [editing, setEditing] = useState<Memory | null>(null);
   const memoryOpener = useRef<HTMLElement | null>(null);
-  const openMemoryModal = () => {
+  const openMemoryModal = (memory: Memory | null = null) => {
     memoryOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setEditing(memory);
+    setTitle(memory?.title ?? "");
+    setPlaceName(memory?.placeName ?? "");
+    setCountryCode(memory?.countryCode ?? "JP");
+    setVisitedDate(memory?.visitedDate ?? new Date().toISOString().slice(0, 10));
+    setNote(memory?.note ?? "");
+    setPhotoUrl(memory?.photoUrl);
+    setPhotoBusy(false);
     setOpenModal(true);
   };
   const fieldId = useId();
@@ -41,55 +57,30 @@ export function MemoriesTab({
   const [countryCode, setCountryCode] = useState("JP");
   const [visitedDate, setVisitedDate] = useState(new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState("");
-  const [photoUrl, setPhotoUrl] = useState("/assets/samples/kyoto.jpg");
+  const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const visibleMemories = memories.filter((m) => !m.isHidden);
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const maxDim = 1000;
-        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-        canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          setPhotoUrl(canvas.toDataURL("image/jpeg", 0.8));
-        }
-      } finally {
-        URL.revokeObjectURL(objectUrl);
-      }
-    };
-    img.onerror = () => URL.revokeObjectURL(objectUrl);
-    img.src = objectUrl;
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onAddMemory || !title.trim() || saving) return;
-    setSaving(true);
-    const saved = await onAddMemory({
+    // Never save while a picked photo is still being prepared (it would be lost).
+    if (!title.trim() || saving || photoBusy) return;
+    const fields = {
       title: title.trim(),
       placeName: placeName.trim() || getCountryByCode(countryCode)?.name || countryCode,
       countryCode,
       visitedDate,
       note: note.trim(),
       photoUrl,
-    });
+    };
+    const save = editing ? onUpdateMemory && (() => onUpdateMemory(editing.id, fields)) : onAddMemory && (() => onAddMemory(fields));
+    if (!save) return;
+    setSaving(true);
+    const saved = await save();
     setSaving(false);
-    if (!saved) return;
-    setTitle("");
-    setPlaceName("");
-    setNote("");
-    setPhotoUrl("/assets/samples/kyoto.jpg");
-    setOpenModal(false);
+    if (saved) setOpenModal(false);
   };
 
   return (
@@ -103,7 +94,7 @@ export function MemoriesTab({
         {visibleMemories.length > 0 && canEdit && onAddMemory ? (
           <Button
             type="button"
-            onClick={openMemoryModal}
+            onClick={() => openMemoryModal()}
             variant="accent" size="sm"
           >
             <Plus className="h-3.5 w-3.5" /> Add memory
@@ -117,7 +108,7 @@ export function MemoriesTab({
           {canEdit && onAddMemory ? (
             <Button
               type="button"
-              onClick={openMemoryModal}
+              onClick={() => openMemoryModal()}
               variant="accent" size="sm" className="min-h-11"
             >
               <Plus className="h-3.5 w-3.5" /> Add memory
@@ -135,14 +126,22 @@ export function MemoriesTab({
                 className="group flex flex-col overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--paper)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
               >
                 <div className="relative h-48 overflow-hidden bg-[var(--paper-warm)]">
-                  <img
-                    src={mem.photoUrl || "/assets/samples/kyoto.jpg"}
-                    alt={mem.title}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
+                  <MemoryPhoto memory={mem} profileId={profile.id} uploading={uploading}
+                    className="transition duration-300 group-hover:scale-105" />
                   <Badge variant="overlay" className="absolute left-3 top-3">
                     Memory #{serialPadded}
                   </Badge>
+                  {canEdit && onUpdateMemory ? (
+                    <button
+                      type="button"
+                      aria-label={`Edit memory ${mem.title}`}
+                      title="Edit memory"
+                      onClick={() => openMemoryModal(mem)}
+                      className={`absolute top-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--rule)] bg-[var(--paper)] text-[var(--ink)] shadow-sm hover:text-[var(--coral)] ${onDeleteMemory ? "right-16" : "right-3"}`}
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ) : null}
                   {canEdit && onDeleteMemory ? (
                     <button
                       type="button"
@@ -206,16 +205,16 @@ export function MemoriesTab({
         <DialogContent
           aria-describedby={undefined}
           aria-labelledby={undefined}
-          aria-label="Add a travel memory"
+          aria-label={editing ? "Edit travel memory" : "Add a travel memory"}
           onCloseAutoFocus={(event) => { event.preventDefault(); memoryOpener.current?.focus(); }}
           onInteractOutside={(event) => event.preventDefault()}
-          className="max-w-lg p-6"
+          className="max-h-[90vh] max-w-lg overflow-y-auto p-6"
         >
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-[var(--coral)]">
-                  MINT A TRAVEL MEMORY
+                  {editing ? "EDIT TRAVEL MEMORY" : "MINT A TRAVEL MEMORY"}
                 </p>
                 <DialogTitle className="font-display text-2xl text-[var(--ink)]">Proof you were there</DialogTitle>
               </div>
@@ -307,23 +306,17 @@ export function MemoriesTab({
 
             <div>
               <Label variant="field" htmlFor={`${fieldId}-photo`}>
-                Photo (optional — defaults to sample Kyoto scene)
+                Photo (optional)
               </Label>
-              <input
-                id={`${fieldId}-photo`}
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoUpload}
-                className="mt-1 block w-full text-xs text-[var(--ink-soft)]"
-              />
+              <MemoryPhotoField id={`${fieldId}-photo`} value={photoUrl} onChange={setPhotoUrl} onBusyChange={setPhotoBusy} />
             </div>
 
             <Button
               type="submit"
-              disabled={saving}
+              disabled={saving || photoBusy}
               variant="accent" size="lg"
             >
-              Mint memory
+              {editing ? "Save changes" : "Mint memory"}
             </Button>
           </form>
         </DialogContent>

@@ -10,6 +10,7 @@ import { usePassports } from "@/lib/passport-store";
 import { getCountryByCode } from "@/lib/countries";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { MemoryPhoto } from "@/components/MemoryPhoto";
 
 export default function MemoryDetailClient() {
   const params = useParams<{ username: string; serial: string }>();
@@ -60,11 +61,7 @@ export default function MemoryDetailClient() {
 
       <Card asChild className="mt-6 overflow-hidden shadow-xl"><article>
         <div className="relative aspect-[16/10] w-full bg-[var(--paper-warm)]">
-          <img
-            src={memory.photoUrl || "/assets/samples/kyoto.jpg"}
-            alt={memory.title}
-            className="h-full w-full object-cover"
-          />
+          <MemoryPhoto memory={memory} profileId={passport.profile.id} width={1280} height={800} />
           <Badge variant="overlay" className="absolute left-4 top-4 px-3 text-xs tracking-[0.14em]">
             Memory #{serialPadded}
           </Badge>

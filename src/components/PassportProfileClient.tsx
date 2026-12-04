@@ -45,6 +45,8 @@ export function PassportProfileClient({ username, reveal = false, publicPassport
     activeUsername,
     addStamp,
     addMemory,
+    updateMemory,
+    savePending,
     deleteStamp,
     deleteMemory,
     addFlightLegs,
@@ -353,7 +355,9 @@ export function PassportProfileClient({ username, reveal = false, publicPassport
               memories={data.memories}
               canEdit={isOwner}
               onAddMemory={(mem) => addMemory(data.profile.username, mem)}
+              onUpdateMemory={(memoryId, patch) => updateMemory(data.profile.username, memoryId, patch)}
               onDeleteMemory={(memoryId) => deleteMemory(data.profile.username, memoryId)}
+              uploading={isOwner && savePending}
             />
           </TabsContent> : null}
 
