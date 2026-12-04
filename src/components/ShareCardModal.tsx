@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Check, Copy, Download, ExternalLink, X } from "lucide-react";
-import { CARD_DIMENSIONS, cardImagePath, cardSharePath, cardRevision, getCardClass, makeCardSnapshot, xShareIntent, xShareText, type CardFormat, type CardSnapshot } from "@/lib/share-card";
+import { CARD_DIMENSIONS, cardImagePath, cardRevision, getCardClass, makeCardSnapshot, profileSharePath, xShareIntent, xShareText, type CardFormat, type CardSnapshot } from "@/lib/share-card";
 import { ensureStoredCard, type StoredCard } from "@/lib/stored-share-cards";
 import { isPositiveShareCardStat, shareCardHighlights, shareCardStats } from "@/lib/share-card-highlights";
 import type { Profile, ScoreBreakdown } from "@/lib/types";
@@ -112,10 +112,7 @@ export function ShareCardModal({ profile, score, onClose }: ShareCardModalProps)
     prepared.card.paletteId === paletteId
     ? { ...prepared.card, theme: themeMode } : null;
   const card = shareable ? storedCard : null;
-  const fallbackQuery = new URLSearchParams({ palette: paletteId });
-  if (themeMode === "night") fallbackQuery.set("theme", "night");
-  const sharePath = card ? cardSharePath(card) : `/@${encodeURIComponent(profile.username)}/card?${fallbackQuery.toString()}`;
-  const shareUrl = siteUrl(sharePath).href;
+  const shareUrl = siteUrl(profileSharePath(profile.username)).href;
   const imagePath = card ? cardImagePath(card, format) : "";
   const intentUrl = card ? xShareIntent(card, shareUrl) : textOnlyXIntent(shareUrl);
   const tweetText = card ? xShareText(card, shareUrl) : "What kind of traveller are you? Find yours 👇";

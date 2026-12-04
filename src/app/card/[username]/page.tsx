@@ -1,15 +1,13 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { notFound, permanentRedirect } from "next/navigation";
-import { CARD_DIMENSIONS, cardImagePath, cardSharePath, getCardClass, type CardSnapshot } from "@/lib/share-card";
-import { resolvePalette } from "@/lib/palettes";
+import { CARD_DIMENSIONS, cardImagePath, getCardClass, profileSharePath, type CardSnapshot } from "@/lib/share-card";
 import { resolvePublicPassportHandle } from "@/lib/public-passport-handle";
 import { loadCanonicalShareCard } from "@/lib/canonical-share-card";
 import { publicProfileCard } from "@/lib/public-profile-card";
-import { shareCardMetadata } from "@/lib/share-card-metadata";
+import { passportShareMetadata } from "@/lib/share-card-metadata";
 import { isPositiveShareCardStat, shareCardStats } from "@/lib/share-card-highlights";
 import { Card } from "@/components/ui/card";
-import { siteUrl } from "@/lib/site";
 
 type SharePageProps = {
   params: Promise<{ username: string }>;
@@ -21,28 +19,19 @@ async function getCard({ params, searchParams }: SharePageProps): Promise<{ card
   const requestedHandle = (await params).username;
   const handle = requestedHandle.toLowerCase();
   const username = await resolvePublicPassportHandle(handle);
-  const requestedPalette = query.palette === undefined ? undefined : resolvePalette(query.palette);
-  const publishedCard = await publicProfileCard(username, requestedPalette);
+  // A leftover ?palette= on old links is ignored: there is one palette.
+  const publishedCard = await publicProfileCard(username);
   if (username !== requestedHandle) {
-    const redirectQuery = new URLSearchParams({ palette: resolvePalette(query.palette) });
-    if (query.theme === "night") redirectQuery.set("theme", "night");
-    permanentRedirect(`/@${encodeURIComponent(username)}/card?${redirectQuery.toString()}`);
+    permanentRedirect(`${profileSharePath(username)}/card${query.theme === "night" ? "?theme=night" : ""}`);
   }
   const canonical = publishedCard ? null : await loadCanonicalShareCard(username);
-  let card = publishedCard ?? canonical?.card;
+  const card = publishedCard ?? canonical?.card;
   if (!card) notFound();
   const hasCurrentImage = Boolean(publishedCard && (!publishedCard.storageOwner || publishedCard.publishedRevision));
-  if (!card.storageOwner || !hasCurrentImage) card = { ...card, paletteId: resolvePalette(query.palette) };
   return {
     card: { ...card, theme: query.theme === "night" ? "night" : "day" },
     hasCurrentImage,
   };
-}
-
-function cardDescription(card: CardSnapshot): string {
-  const stats = shareCardStats(card).map(({ value, label }) => `${value} ${label}`);
-  if (isPositiveShareCardStat(card.points)) stats.push(`${card.points} Traveller Score points`);
-  return stats.length ? stats.join(" · ") : "Explore this travel passport, then create your own.";
 }
 
 function cardAlt(card: CardSnapshot): string {
@@ -53,26 +42,8 @@ function cardAlt(card: CardSnapshot): string {
 
 export async function generateMetadata(props: SharePageProps) {
   const { card, hasCurrentImage } = await getCard(props);
-  const title = `${card.name} · ${getCardClass(card).name} | Travel Memories`;
-  const description = cardDescription(card);
-  if (!hasCurrentImage) {
-    const canonical = siteUrl(`/@${card.username}`);
-    return {
-      title,
-      description,
-      alternates: { canonical },
-      openGraph: { type: "website" as const, url: canonical, title, description },
-      twitter: { card: "summary" as const, title, description },
-      robots: { index: false, follow: true },
-    };
-  }
   return {
-    ...await shareCardMetadata(
-      title,
-      description,
-      cardSharePath(card),
-      cardImagePath(card),
-    ),
+    ...await passportShareMetadata(card, hasCurrentImage ? cardImagePath(card) : undefined),
     robots: { index: false, follow: true },
   };
 }
@@ -102,15 +73,15 @@ export default async function SharedCardPage(props: SharePageProps) {
         </div>
       </section></Card>}
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        <Link prefetch={false} href="/onboarding"
+        <Link prefetch={false} href={profileSharePath(card.username)}
           className="inline-flex items-center gap-2 rounded-full bg-[var(--coral)] px-6 py-3 text-sm font-semibold text-[var(--button-ink)] hover:bg-[var(--coral-hover)]"
         >
-          Create my passport <ArrowRight className="h-4 w-4" />
+          View passport <ArrowRight className="h-4 w-4" />
         </Link>
-        <Link prefetch={false} href={`/@${card.username}`}
+        <Link prefetch={false} href="/onboarding"
           className="font-mono-code inline-flex min-h-11 items-center rounded-full border border-[var(--rule)] px-5 text-xs uppercase tracking-[0.1em] text-[var(--ink)]"
         >
-          View @{card.username}’s passport
+          Create my passport
         </Link>
       </div>
       <p className="mt-3 text-sm text-[var(--muted)]">

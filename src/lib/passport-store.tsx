@@ -302,7 +302,6 @@ export function PassportProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    // Palette switching is local-only, including for signed-in owners.
   };
 
   const toggleTheme = () => setThemeMode(themeMode === "day" ? "night" : "day");

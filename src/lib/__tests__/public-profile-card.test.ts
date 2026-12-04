@@ -39,25 +39,12 @@ describe("public share-card manifest", () => {
     expect(published).toMatchObject({ paletteId: "c", publishedRevision: revision });
   });
 
-  it("resolves a requested palette against its own revision", async () => {
-    const requested = { ...card, paletteId: "c" as const };
-    const revision = cardRevision(requested);
-    mocks.loadCanonicalShareCard.mockResolvedValue({ card, revisionPointer: revision });
-    const fetcher = vi.fn().mockResolvedValue(manifest("c"));
-    vi.stubGlobal("fetch", fetcher);
-
-    const published = await publicProfileCard(profile.username, "c");
-
-    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining(`/${revision}/snapshot.json`), { cache: "no-store" });
-    expect(published).toMatchObject({ paletteId: "c", publishedRevision: revision });
-  });
-
-  it("falls back rather than serving a stale copy when the requested manifest is absent", async () => {
+  it("falls back rather than serving a stale copy when the current manifest is absent", async () => {
     const latest = { ...card, paletteId: "c" as const };
     mocks.loadCanonicalShareCard.mockResolvedValue({ card, revisionPointer: cardRevision(latest) });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
 
-    expect(await publicProfileCard(profile.username, "c")).toBeNull();
+    expect(await publicProfileCard(profile.username)).toBeNull();
   });
 
   it("does not serve a manifest from an older artwork version", async () => {
