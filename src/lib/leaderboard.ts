@@ -67,15 +67,15 @@ export function rankLeaderboard(
   const profilesByUsername = new Map(Object.entries(profiles));
   const combined = new Map(entries.map(entry => [entry.username, entry]));
   for (const data of Object.values(profiles)) {
-    if (!data.profile.isDemo && data.profile.visibility === "public" && data.profile.leaderboardOptIn && data.profile.leaderboardConsentVersion === 1) {
+    if (!data.profile.isDemo && data.profile.visibility === "public"
+      && data.visitedCountries.some(item => !item.isHidden && item.status === "visited")) {
       combined.set(data.profile.username, passportLeaderboardEntry(data));
     }
   }
   return [...combined.values()]
     .filter((entry) => {
       const profile = profilesByUsername.get(entry.username)?.profile;
-      return !profile || (profile.visibility === "public" && profile.leaderboardOptIn &&
-        (profile.isDemo || profile.leaderboardConsentVersion === 1));
+      return !profile || profile.visibility === "public";
     })
     .map((entry) => {
       const data = profilesByUsername.get(entry.username);

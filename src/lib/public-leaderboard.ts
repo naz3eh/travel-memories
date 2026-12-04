@@ -29,7 +29,7 @@ export async function loadPublicLeaderboardEntries(): Promise<LeaderboardEntry[]
       const page = data as unknown[];
       for (const row of page) {
         const passport = camelize(row) as TravellerPassportData;
-        if (passport.profile.visibility === "public" && passport.profile.leaderboardOptIn && passport.profile.leaderboardConsentVersion === 1) {
+        if (passport.profile.visibility === "public") {
           entries.push(passportLeaderboardEntry(passport));
         }
       }
