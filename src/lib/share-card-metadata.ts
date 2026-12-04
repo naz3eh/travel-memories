@@ -17,7 +17,9 @@ export async function shareCardMetadata(
   } : undefined;
 
   return {
-    alternates: { canonical: url },
+    // A string, not the URL: Next resolves a URL canonical against the current
+    // route (/u/name, /@name/card) instead of using it as given.
+    alternates: { canonical: url.href },
     title,
     description,
     openGraph: { type: "website", url, title, description, ...(image ? { images: [image] } : {}) },
