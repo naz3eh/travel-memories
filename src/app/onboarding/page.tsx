@@ -11,8 +11,8 @@ import { PassportHandleField } from "@/components/PassportHandleField";
 import { SearchableCombobox } from "@/components/SearchableCombobox";
 import { ALL_CONTINENTS, COUNTRIES, getCountryByCode } from "@/lib/countries";
 import { countryMatchesSearch, countryOptions } from "@/lib/country-search";
-import { getEligibleLandedCountriesForImport } from "@/lib/flight-countries";
-import { googleProfileDefaults, localeHomeCountry } from "@/lib/onboarding-defaults";
+import { getEligibleLandedCountriesForImport, getMissingFlightCountries } from "@/lib/flight-countries";
+import { googleProfileDefaults, guessHomeCountry } from "@/lib/onboarding-defaults";
 import { usePassports } from "@/lib/passport-store";
 import { safeNextPath } from "@/lib/auth-routing";
 import { emailAliasHandle } from "@/lib/passport-handle";
@@ -102,7 +102,7 @@ export default function OnboardingPage() {
         .map(country => [country.countryCode.toUpperCase(), country])));
       return;
     }
-    setHome(localeHomeCountry(navigator.language));
+    setHome(guessHomeCountry(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language));
     const client = createClient();
     if (!client) {
       initialized.current = true;
@@ -172,18 +172,27 @@ export default function OnboardingPage() {
 
   const importFlights = (legs: JourneyLeg[]) => {
     if (saving) return;
-    const landedCountries = getEligibleLandedCountriesForImport(legs, [...allLegs, ...legs], home, visits);
+    const landedCountries = getEligibleLandedCountriesForImport(legs, [...allLegs, ...legs], visits);
     // CSV row IDs are parser keys, not database UUIDs. Allocate once when
     // staging so a save retry reuses the same row IDs instead of duplicating legs.
     setStagedLegs(previous => [...previous, ...legs.map(leg => ({ ...leg, id: crypto.randomUUID() }))]);
-    setSelected(previous => {
-      const next = new Map(previous);
-      for (const { code, year } of landedCountries) {
-        if (next.has(code)) continue;
-        next.set(code, { countryCode: code, status: "visited", visitYear: year });
-      }
-      return next;
-    });
+    selectLanded(landedCountries);
+  };
+
+  const selectLanded = (countries: readonly { code: string; year: number }[]) => setSelected(previous => {
+    const next = new Map(previous);
+    for (const { code, year } of countries) {
+      if (next.has(code)) continue;
+      next.set(code, { countryCode: code, status: "visited", visitYear: year });
+    }
+    return next;
+  });
+
+  // A changed home re-checks every flight, so a country an earlier import skipped comes back.
+  const changeHome = (code: string) => {
+    if (code && code !== home) selectLanded(getMissingFlightCountries(allLegs, visits));
+    setHome(code);
+    if (code) setEditHome(false);
   };
 
   const finish = async () => {
@@ -301,7 +310,7 @@ export default function OnboardingPage() {
             <CountryFlag code={home} decorative /><span>Home: {getCountryByCode(home)?.name ?? "Choose a country"}</span><Pencil size={13} aria-hidden="true" />
           </button>
           {editHome || !home ? <div className="mt-3"><SearchableCombobox label="Home country" options={countryOptions} value={home} required disabled={saving}
-            placeholder="Search your home country" onChange={code => { setHome(code); if (code) setEditHome(false); }} /></div> : null}
+            placeholder="Search your home country" onChange={changeHome} /></div> : null}
           <p className="mt-2 text-xs text-[var(--ink-soft)]">Home counts only when you select it as a place you’ve visited.</p>
         </div>
         <div><label htmlFor="country-search" className="mb-1.5 block text-sm font-medium">Find a country</label>

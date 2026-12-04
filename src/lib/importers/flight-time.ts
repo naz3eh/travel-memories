@@ -1,7 +1,7 @@
 import type { AirportInfo } from "../airports";
 import airportTimezones from "../airport-timezones.generated.json";
 
-const COUNTRY_ZONES: Record<string, string> = {
+export const COUNTRY_ZONES: Record<string, string> = {
   AE: "Asia/Dubai", AT: "Europe/Vienna", BD: "Asia/Dhaka", BE: "Europe/Brussels",
   BH: "Asia/Bahrain", BT: "Asia/Thimphu", CH: "Europe/Zurich", CL: "America/Santiago",
   CN: "Asia/Shanghai", CO: "America/Bogota", CR: "America/Costa_Rica", CZ: "Europe/Prague",
