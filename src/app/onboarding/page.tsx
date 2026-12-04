@@ -237,7 +237,7 @@ export default function OnboardingPage() {
         <h1 className="font-display text-4xl sm:text-5xl">{activePassport ? "Add a few places. Remove a few." : `Where have you been, ${identity.displayName.split(" ")[0]}?`}</h1>
       </div>
       <p className="mt-3 text-sm leading-relaxed text-[var(--ink-soft)]">Tap the places you’ve visited, or let your flights do the remembering.</p>
-      <PassportHandleField value={identity.username} currentHandle={activePassport?.profile.username}
+      <PassportHandleField value={identity.username} currentHandle={activePassport?.profile.username} displayName={identity.displayName}
         alias={identity.usernameSource === "legacy_unknown" || identity.usernameSource === "auto_v1" ? alias : undefined}
         disabled={saving} onAvailability={setHandleAvailable}
         onChange={username => { setImportHandleEdited(true); setIdentity({ ...identity, username, usernameSource: "chosen" }); }} />

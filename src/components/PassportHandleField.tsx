@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function PassportHandleField({ value, onChange, currentHandle, alias, disabled, readOnly, onAvailability }: {
-  value: string; onChange: (value: string) => void; currentHandle?: string; alias?: string; disabled?: boolean; readOnly?: boolean;
+export function PassportHandleField({ value, onChange, currentHandle, alias, displayName, disabled, readOnly, onAvailability }: {
+  value: string; onChange: (value: string) => void; currentHandle?: string; alias?: string; displayName?: string; disabled?: boolean; readOnly?: boolean;
   onAvailability: (available: boolean | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -33,7 +33,7 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
         const available = result.data === true;
         setStatus(available ? "available" : "taken"); onAvailability(available);
         if (!available) {
-          const suggestions = await Promise.all(cleanHandleAlternatives(value).map(async handle => {
+          const suggestions = await Promise.all(cleanHandleAlternatives(value, displayName).map(async handle => {
             const check = await client.rpc("is_passport_handle_available", { p_handle: handle });
             return !check.error && check.data === true ? handle : null;
           }));
@@ -42,7 +42,7 @@ export function PassportHandleField({ value, onChange, currentHandle, alias, dis
       })().catch(() => { if (current) { setStatus("error"); onAvailability(null); } });
     }, 300);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [value, currentHandle, onAvailability, attempt]);
+  }, [value, currentHandle, displayName, onAvailability, attempt]);
 
   return <div className="mt-4 text-sm">
     {readOnly ? <>
