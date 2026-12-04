@@ -105,8 +105,8 @@ end;
 $$;
 
 -- Public profile pages show the photo (already null when the owner chose the mascot).
--- Same function as 0013 plus avatar_url. Leaderboard and compare read paths return
--- the profile row, so they include it automatically.
+-- Same function as 0015 plus avatar_url. The leaderboard reads this function and
+-- compare read paths return the profile row, so both include it automatically.
 create or replace function public.get_public_passport(p_username text)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -185,13 +185,29 @@ returns jsonb language sql stable security definer set search_path = '' as $$
       from public.land_borders b
       where b.profile_id = p.id and not b.is_hidden
     ), '[]'::jsonb),
-    -- Same score inputs the leaderboard and share cards use, as counts only.
+    -- One stub per visible memory, so scoring counts them: a sequence number
+    -- and its country only (no real id, title, note, photo or date).
+    'memories', coalesce((
+      select jsonb_agg(jsonb_build_object('id', m.n::text, 'country_code', m.country_code) order by m.n)
+      from (
+        select row_number() over (order by mm.id) as n, mm.country_code
+        from public.memories mm where mm.profile_id = p.id and not mm.is_hidden
+      ) m
+    ), '[]'::jsonb),
+    -- Same score inputs the owner view uses, as counts and years only.
     'scoreContext', jsonb_build_object(
       'countedMemories', (
         select count(distinct (upper(m.country_code::text), coalesce(m.visited_date::text, m.id::text)))
         from public.memories m where m.profile_id = p.id and not m.is_hidden
       ),
-      'memoryYears', '{}'::jsonb,
+      'memoryYears', coalesce((
+        select jsonb_object_agg(m.n::text, extract(year from m.visited_date)::int)
+        from (
+          select row_number() over (order by mm.id) as n, mm.visited_date
+          from public.memories mm where mm.profile_id = p.id and not mm.is_hidden
+        ) m
+        where m.visited_date is not null
+      ), '{}'::jsonb),
       'memoryDaysByYear', coalesce((
         select jsonb_object_agg(counts.year, counts.days) from (
           select extract(year from m.visited_date)::int as year,
@@ -201,7 +217,11 @@ returns jsonb language sql stable security definer set search_path = '' as $$
           group by extract(year from m.visited_date)::int
         ) counts
       ), '{}'::jsonb),
-      'borderYears', '{}'::jsonb
+      'borderYears', coalesce((
+        select jsonb_object_agg(b.id::text, extract(year from b.crossed_date)::int)
+        from public.land_borders b
+        where b.profile_id = p.id and not b.is_hidden and b.crossed_date is not null
+      ), '{}'::jsonb)
     )
   )
   from public.profiles p
