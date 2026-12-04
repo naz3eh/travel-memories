@@ -15,6 +15,19 @@ describe("email-alias handles", () => {
     expect(isPassportHandle(handle)).toBe(false);
   });
   it("offers clean suffixes without random numbers", () => {
-    expect(cleanHandleAlternatives("nazeeh.xyz")).toEqual(["nazeeh.xyz.travels", "nazeeh_xyz", "nazeeh.xyz.journal"]);
+    expect(cleanHandleAlternatives("nazeeh.xyz")).toEqual(["nazeeh_xyz", "nazeeh_travels", "nazeeh.journal"]);
+  });
+  it("suggests name-based handles, never digits, when the alias is taken", () => {
+    expect(cleanHandleAlternatives("vraj_desai", "Vraj Desai")).toEqual(["vraj.desai", "vraj_travels", "vraj.journal"]);
+    for (const [taken, name] of [["shripawar0411", "shriraj pawar"], ["traveller_2024", ""], ["a1582730", "Zoë 2 Smith-Jones"], ["vraj", "विराज"]]) {
+      const suggestions = cleanHandleAlternatives(taken, name);
+      expect(suggestions.length).toBeGreaterThan(0);
+      for (const handle of suggestions) {
+        expect(handle).not.toMatch(/\d/);
+        expect(handle).not.toBe(taken);
+        expect(isPassportHandle(handle)).toBe(true);
+      }
+    }
+    expect(cleanHandleAlternatives("shripawar0411", "shriraj pawar")).toEqual(["shriraj.pawar", "shriraj_pawar", "shripawar", "shriraj_travels"]);
   });
 });
